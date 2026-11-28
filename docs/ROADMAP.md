@@ -1,0 +1,78 @@
+# Roadmap
+
+Milestones are ordered, not dated. Tessaly is developed by a small team, and an
+honest roadmap says what comes next, not when. A milestone is done when its
+exit criteria pass in CI.
+
+## M0: Foundations (current)
+
+- Cargo workspace with one crate per subsystem, shared lints and toolchain.
+- Architecture decision records for every foundational choice.
+- Licenses, contribution guide (DCO), governance, security policy, code of conduct.
+- CI: formatting, clippy, tests, docs, `cargo deny`, DCO check, secret scan.
+- `clear_screen`: a Vulkan 1.3 window cleared with dynamic rendering.
+
+**Exit:** CI green on Windows, Linux and macOS; `clear_screen` runs without
+validation errors on Windows and Linux.
+
+## M1: RHI and the first triangle
+
+- `tessaly_rhi`: backend-neutral traits for devices, queues, buffers, textures,
+  pipelines, command recording and synchronization.
+- `tessaly_rhi_vulkan`: the Vulkan implementation, with `gpu-allocator`,
+  descriptor indexing for bindless resources, timeline semaphores and
+  synchronization2.
+- `tessaly_shader`: Slang compilation to SPIR-V with reflection and a cache.
+- `tessaly_render`: a first render graph with automatic barriers and transient
+  resources.
+- Examples: triangle, then an indexed and textured mesh.
+- Android: build and run the examples on a device (`android-activity`).
+- CI: image-comparison tests on a software Vulkan driver (Lavapipe), and an
+  Android build.
+
+## M2: Vertical slice, the first public release (v0.1)
+
+- Minimal ECS and job system, enough to drive a scene.
+- `tessaly_assets`: glTF import and a cooker to a binary runtime format
+  (KTX2 textures with BCn/ASTC).
+- Physically based shading, Clustered Forward+ lighting, cascaded shadow maps,
+  tone mapping.
+- An FPS camera walking through a standard test scene (Sponza or Bistro) on
+  Windows, Linux and Android from one codebase.
+- Benchmarks with regression alerts. Tracy profiling.
+
+## M3: The world
+
+- Full ECS: parallel schedules, events, hierarchies, change detection,
+  serialization with stable entity IDs (designed for networking later).
+- `tessaly_physics`: Jolt Physics behind a Rust interface.
+- Scenes as text (RON) for clean diffs in version control.
+- Hot-reload for assets and shaders.
+
+## M4: Editor alpha
+
+- Editor built with egui on top of the engine: viewport, scene hierarchy,
+  inspector driven by component reflection, asset browser, undo/redo,
+  play-in-editor.
+
+## M5: Gameplay
+
+- `tessaly_script`: WebAssembly scripting with wasmtime and a WIT-defined API.
+- `tessaly_audio`: mixer and spatial audio.
+- `tessaly_anim`: skinning, blend trees and animation state machines.
+- `tessaly_ui`: in-game UI with bidirectional text (right-to-left languages).
+
+## M6: Platforms and 1.0
+
+- D3D12 and Metal backends; macOS and iOS.
+- Performance work across the engine.
+- Stable public API under semantic versioning, complete documentation and a
+  small demo game.
+
+## After 1.0
+
+- Multiplayer networking (replication, prediction, rollback).
+- Visibility-buffer rendering with meshlets and mesh shaders.
+- Ray-traced global illumination.
+- Console support as separately distributed platform plugins (console SDKs
+  cannot be open source).
