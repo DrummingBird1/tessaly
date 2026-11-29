@@ -1,0 +1,85 @@
+# Contributing to Tessaly
+
+Thank you for helping. This document explains how changes get into Tessaly.
+
+## Before you start
+
+- **Small changes** (bug fixes, documentation, tests, small features inside one
+  crate): open a pull request directly. For anything that takes more than a day
+  of work, open an issue first so nobody duplicates it.
+- **Large changes** (new subsystems, public API changes across crates, new
+  dependencies in core crates, changes to an accepted ADR): write an
+  [RFC](docs/rfcs/README.md) first.
+- Architecture decisions are recorded in [docs/adr](docs/adr/README.md). Read
+  the ones that touch your area before you start.
+
+## Developer Certificate of Origin (DCO)
+
+Every commit must be signed off. By adding the line
+
+```text
+Signed-off-by: Your Name <your.email@example.com>
+```
+
+you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/):
+that you wrote the change or otherwise have the right to submit it under the
+project's licenses. `git commit -s` adds the line for you. There is no separate
+contributor license agreement. CI rejects pull requests with commits that are
+not signed off.
+
+## The quality bar
+
+A pull request is merged only when all of the following pass. CI runs them on
+Windows, Linux and macOS.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo doc --workspace --no-deps          # with RUSTDOCFLAGS="-D warnings"
+cargo deny check
+```
+
+In addition:
+
+- **`unsafe` is documented.** Every `unsafe` block has a `// SAFETY:` comment
+  that explains why it is sound. Clippy enforces this
+  (`undocumented_unsafe_blocks`).
+- **Rendering is validation-clean.** Examples and tests that use the GPU must run
+  without errors from the Vulkan validation layers (see below).
+- **New behavior has tests.** Rendering features get image-comparison tests once
+  that harness exists (milestone M1).
+- **Performance-sensitive code has benchmarks** once the benchmark harness exists
+  (milestone M2), and a pull request must not regress them without a reason.
+- **Public items are documented.** `missing_docs` is on for every crate.
+
+## Running the Vulkan examples with validation
+
+Install the [Vulkan SDK](https://vulkan.lunarg.com/). Debug builds enable the
+`VK_LAYER_KHRONOS_validation` layer automatically when it is installed, and the
+examples exit with an error code if it reported anything.
+
+```sh
+cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
+```
+
+**Overlays can cause false errors.** Screen recorders and game overlays
+(for example OBS, Steam, RivaTuner or Medal) install implicit Vulkan layers that
+change the swapchain before the validation layer sees it. If you see validation
+errors about usage flags your code never set, run without implicit layers:
+
+```sh
+VK_LOADER_LAYERS_DISABLE="~implicit~" cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
+```
+
+## Commit and pull request style
+
+- Keep pull requests focused on one change.
+- Write commit messages in the imperative mood ("Add swapchain recreation"),
+  with a short summary line and a body that explains why.
+- Update documentation and the relevant ADR in the same pull request when your
+  change affects them.
+
+## Code of Conduct
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).

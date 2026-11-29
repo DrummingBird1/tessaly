@@ -1,0 +1,14 @@
+[package]
+name = "tessaly_assets"
+description = "Asset pipeline: glTF import, cooking to platform formats, streaming and hot-reload."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "tessaly"
+description = "Tessaly: an open-source game and application engine written in Rust."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["gamedev", "engine", "vulkan", "graphics", "3d"]
+categories = ["game-engines", "rendering"]
+
+[dependencies]
+tessaly_core.workspace = true
+tessaly_math.workspace = true
+
+[lints]
+workspace = true
