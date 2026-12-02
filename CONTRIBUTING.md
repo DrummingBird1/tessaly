@@ -72,6 +72,27 @@ errors about usage flags your code never set, run without implicit layers:
 VK_LOADER_LAYERS_DISABLE="~implicit~" cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 ```
 
+## Image tests and shaders
+
+The tests in `crates/tessaly_render/tests/image_compare.rs` render scenes
+offscreen and compare them with the PNG files in `tests/reference`. They are
+skipped on machines without a Vulkan 1.3 GPU; CI runs them on Lavapipe. When a
+rendering change is intended, regenerate the references, look at them, and
+commit them with the change:
+
+```sh
+TESSALY_UPDATE_REFERENCES=1 cargo test -p tessaly_render --test image_compare
+```
+
+Shaders are written in Slang and checked in together with their compiled
+SPIR-V, so building Tessaly does not need the Slang compiler. After editing a
+`.slang` file, recompile with `slangc` from the Vulkan SDK (or set
+`TESSALY_SLANGC` to its path); a test fails if you forget:
+
+```sh
+cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
+```
+
 ## Commit and pull request style
 
 - Keep pull requests focused on one change.

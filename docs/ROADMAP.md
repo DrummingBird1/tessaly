@@ -4,7 +4,7 @@ Milestones are ordered, not dated. Tessaly is developed by a small team, and an
 honest roadmap says what comes next, not when. A milestone is done when its
 exit criteria pass in CI.
 
-## M0: Foundations (current)
+## M0: Foundations
 
 - Cargo workspace with one crate per subsystem, shared lints and toolchain.
 - Architecture decision records for every foundational choice.
@@ -15,7 +15,17 @@ exit criteria pass in CI.
 **Exit:** CI green on Windows, Linux and macOS; `clear_screen` runs without
 validation errors on Windows and Linux.
 
-## M1: RHI and the first triangle
+Status: CI is green on all three systems, and `clear_screen` runs without
+validation errors on Windows (NVIDIA). The Linux run is the job of the
+Lavapipe CI job added in M1; M0 is done when it passes.
+
+## M1: RHI and the first triangle (current)
+
+Status: the RHI, the Vulkan backend, Slang compilation, the render graph, both
+examples and the Lavapipe image tests exist (see
+[RFC 0001](rfcs/0001-rhi-and-render-graph.md)). Still open: running the
+examples on an Android device, which needs the `android-activity` glue and an
+APK build; CI already cross-compiles the engine crates for Android.
 
 - `tessaly_rhi`: backend-neutral traits for devices, queues, buffers, textures,
   pipelines, command recording and synchronization.

@@ -7,9 +7,10 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: pre-alpha (milestone M0).** The workspace, the architecture
-> decisions and the first Vulkan code exist. There is no usable engine yet.
-> See the [roadmap](docs/ROADMAP.md).
+> **Status: pre-alpha (milestone M1).** The Render Hardware Interface, its
+> Vulkan backend, Slang shader compilation and a first render graph exist, and
+> the examples draw a triangle and a textured cube. There is no scene, asset
+> or gameplay layer yet. See the [roadmap](docs/ROADMAP.md).
 
 ## Goals
 
@@ -36,13 +37,16 @@ Requirements: Rust (the version in `rust-toolchain.toml` is installed
 automatically by `rustup`) and a GPU with a Vulkan 1.3 driver.
 
 ```sh
+cargo run -p tessaly_render --example triangle
+cargo run -p tessaly_render --example textured_mesh
 cargo run -p tessaly_rhi_vulkan --example clear_screen
 ```
 
-The example opens a window and clears it to a slowly changing color. To check
-your setup against the Vulkan validation layers, install the
-[Vulkan SDK](https://vulkan.lunarg.com/) and run it in a debug build; it reports
-the number of validation errors when it exits.
+`triangle` draws a rotating triangle and `textured_mesh` a rotating textured
+cube, both through the RHI and the render graph; `clear_screen` uses raw
+Vulkan. To check your setup against the Vulkan validation layers, install the
+[Vulkan SDK](https://vulkan.lunarg.com/) and run an example in a debug build;
+it reports the number of validation errors when it exits.
 
 ## Repository layout
 
@@ -50,13 +54,15 @@ the number of validation errors when it exits.
 |---|---|
 | `crates/tessaly` | The facade crate that re-exports the engine |
 | `crates/tessaly_*` | Engine subsystems (core, math, jobs, ecs, rhi, render, assets, ...) |
+| `crates/tessaly_render/shaders` | Slang shaders and their compiled SPIR-V |
 | `apps/editor` | The editor |
 | `apps/runtime` | The game launcher |
 | `docs/adr` | Architecture decision records |
 | `docs/rfcs` | Proposals for larger changes |
 
-Most crates are still placeholders; each one says in its documentation which
-milestone implements it.
+Implemented so far: `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_shader` and
+the render graph in `tessaly_render`. The other crates are still placeholders;
+each one says in its documentation which milestone implements it.
 
 ## Contributing
 

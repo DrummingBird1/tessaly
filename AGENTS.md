@@ -43,9 +43,17 @@ cargo test --workspace
 cargo doc --workspace --no-deps        # RUSTDOCFLAGS="-D warnings"
 cargo deny check
 cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
+cargo run -p tessaly_render --example triangle -- --frames 300
+cargo run -p tessaly_render --example textured_mesh -- --frames 300
+cargo run -p tessaly_shader -- build crates/tessaly_render/shaders   # after editing .slang files
 ```
 
-The `clear_screen` example exits with code 1 if the Vulkan validation layers
+Image tests (`cargo test -p tessaly_render`) skip without a Vulkan 1.3 GPU; set
+`TESSALY_REQUIRE_GPU=1` to make that an error. Regenerate references with
+`TESSALY_UPDATE_REFERENCES=1` only for intended rendering changes, and look at
+the new images before committing them.
+
+The examples exit with code 1 if the Vulkan validation layers
 reported errors. If overlays (OBS, Steam, RivaTuner and similar) cause false
 errors, run it with `VK_LOADER_LAYERS_DISABLE="~implicit~"`. Report which commands
 you ran and what you could not verify.

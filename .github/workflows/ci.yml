@@ -56,6 +56,52 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  gpu:
+    name: GPU tests (Linux, Lavapipe)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Lavapipe, the validation layers and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools \
+            xvfb libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2
+      - name: Show the Vulkan driver
+        run: vulkaninfo --summary || true
+      - name: Image-comparison tests
+        env:
+          TESSALY_REQUIRE_GPU: "1"
+        run: cargo test -p tessaly_render --test image_compare --locked
+      - name: Examples, validation-clean
+        run: |
+          for example in "tessaly_rhi_vulkan clear_screen" "tessaly_render triangle" "tessaly_render textured_mesh"; do
+            set -- $example
+            echo "::group::$1 $2"
+            xvfb-run -a cargo run -p "$1" --example "$2" --locked -- --frames 120
+            echo "::endgroup::"
+          done
+      - name: Upload image-test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-test-output
+          path: target/image-tests
+
+  android:
+    name: Android build (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install && rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the engine crates for Android
+        run: >
+          cargo build --locked --target aarch64-linux-android
+          -p tessaly -p tessaly_rhi -p tessaly_rhi_vulkan -p tessaly_render -p tessaly_shader --lib
+
   dco:
     name: DCO sign-off
     if: github.event_name == 'pull_request'
