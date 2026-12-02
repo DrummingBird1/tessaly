@@ -1,0 +1,237 @@
+//! Image-comparison tests: render scenes offscreen and compare them with
+//! reference images in `tests/reference`.
+//!
+//! - Without a Vulkan 1.3 device the tests are skipped, unless
+//!   `TESSALY_REQUIRE_GPU=1` is set (CI sets it and runs them on Lavapipe,
+//!   Mesa's software Vulkan driver).
+//! - `TESSALY_UPDATE_REFERENCES=1` writes the rendered images as the new
+//!   references instead of comparing.
+//! - On a mismatch, the rendered image and a difference image are written to
+//!   `target/image-tests`.
+//!
+//! The comparison tolerates small differences, because GPUs and drivers
+//! differ slightly in rasterization and filtering.
+
+#[path = "../examples/common/scenes.rs"]
+mod scenes;
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use scenes::{MeshScene, TriangleScene};
+use tessaly_render::{RenderGraph, TextureId, TransientTextures};
+use tessaly_rhi::{Access, Device, Format, TextureDesc, TextureUsage};
+use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
+
+const WIDTH: u32 = 256;
+const HEIGHT: u32 = 256;
+const FORMAT: Format = Format::Rgba8Srgb;
+
+/// A channel may differ by this much before the pixel counts as different.
+const CHANNEL_TOLERANCE: u8 = 24;
+/// Fraction of pixels that may differ, for edges and filtering.
+const PIXEL_TOLERANCE: f64 = 0.005;
+
+/// Serializes the tests: the validation error counter is process-wide.
+static GPU: Mutex<()> = Mutex::new(());
+
+fn env_flag(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|value| value == "1")
+}
+
+fn device() -> Option<VulkanDevice> {
+    let desc = ContextDesc {
+        app_name: "image tests".to_owned(),
+        ..ContextDesc::default()
+    };
+    match VulkanDevice::new_headless(&desc) {
+        Ok(device) => Some(device),
+        Err(err) if !env_flag("TESSALY_REQUIRE_GPU") => {
+            eprintln!("skipped: no Vulkan 1.3 device ({err})");
+            None
+        }
+        Err(err) => panic!("TESSALY_REQUIRE_GPU=1 but no Vulkan 1.3 device: {err}"),
+    }
+}
+
+/// Renders one frame into an offscreen texture and reads it back.
+fn render(
+    device: &mut VulkanDevice,
+    add_passes: impl FnOnce(&VulkanDevice, &mut RenderGraph<'_>, TextureId),
+) -> Vec<u8> {
+    let target = device
+        .create_texture(
+            &TextureDesc::new_2d(
+                WIDTH,
+                HEIGHT,
+                FORMAT,
+                TextureUsage::COLOR_ATTACHMENT | TextureUsage::TRANSFER_SRC,
+            ),
+            "image test target",
+        )
+        .unwrap();
+    let mut transients = TransientTextures::new();
+
+    let frame = device
+        .begin_frame()
+        .unwrap()
+        .expect("headless frames always run");
+    assert!(frame.backbuffer.is_none());
+    let mut graph = RenderGraph::new();
+    let id = graph.import_texture(
+        "target",
+        target,
+        Access::Undefined,
+        Some(Access::TransferSrc),
+    );
+    add_passes(device, &mut graph, id);
+    graph.execute(device, &mut transients).unwrap();
+    device.end_frame().unwrap();
+    device.wait_idle().unwrap();
+
+    let pixels = device.read_texture(target, Access::TransferSrc).unwrap();
+    transients.clear(device);
+    device.destroy_texture(target);
+    pixels
+}
+
+fn reference_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/reference")
+        .join(format!("{name}.png"))
+}
+
+fn output_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/image-tests")
+}
+
+fn write_png(path: &Path, pixels: &[u8]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let file = std::fs::File::create(path).unwrap();
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), WIDTH, HEIGHT);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(pixels).unwrap();
+}
+
+fn read_png(path: &Path) -> Option<Vec<u8>> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    assert_eq!(
+        (info.width, info.height),
+        (WIDTH, HEIGHT),
+        "{}",
+        path.display()
+    );
+    assert_eq!(info.color_type, png::ColorType::Rgba, "{}", path.display());
+    pixels.truncate(info.buffer_size());
+    Some(pixels)
+}
+
+fn compare(name: &str, actual: &[u8]) {
+    let reference = reference_path(name);
+    if env_flag("TESSALY_UPDATE_REFERENCES") {
+        write_png(&reference, actual);
+        eprintln!("updated {}", reference.display());
+        return;
+    }
+    let expected = read_png(&reference).unwrap_or_else(|| {
+        panic!(
+            "missing reference {}; run with TESSALY_UPDATE_REFERENCES=1 to create it",
+            reference.display()
+        )
+    });
+
+    let mut diff = Vec::with_capacity(actual.len());
+    let mut different = 0usize;
+    for (a, e) in actual
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<4>().0)
+    {
+        let max = a
+            .iter()
+            .zip(e)
+            .map(|(a, e)| a.abs_diff(*e))
+            .max()
+            .unwrap_or(0);
+        if max > CHANNEL_TOLERANCE {
+            different += 1;
+            diff.extend_from_slice(&[255, 0, 255, 255]);
+        } else {
+            let gray = max.saturating_mul(8);
+            diff.extend_from_slice(&[gray, gray, gray, 255]);
+        }
+    }
+    let fraction = different as f64 / f64::from(WIDTH * HEIGHT);
+    if fraction > PIXEL_TOLERANCE {
+        let dir = output_dir();
+        write_png(&dir.join(format!("{name}.actual.png")), actual);
+        write_png(&dir.join(format!("{name}.diff.png")), &diff);
+        panic!(
+            "{name}: {:.2}% of pixels differ from {} (allowed {:.2}%); see {}",
+            fraction * 100.0,
+            reference.display(),
+            PIXEL_TOLERANCE * 100.0,
+            dir.display()
+        );
+    }
+}
+
+fn run_image_test(name: &str, scene: impl FnOnce(&mut VulkanDevice) -> Vec<u8>) {
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+    let pixels = scene(&mut device);
+    drop(device);
+    assert_eq!(
+        validation_error_count(),
+        errors_before,
+        "{name}: the validation layers reported errors"
+    );
+    compare(name, &pixels);
+}
+
+#[test]
+fn triangle() {
+    run_image_test("triangle", |device| {
+        let scene = TriangleScene::new(device, FORMAT).unwrap();
+        let pixels = render(device, |_, graph, target| {
+            scene.add_to_graph(graph, target, 1.0, 0.3);
+        });
+        scene.destroy(device);
+        pixels
+    });
+}
+
+#[test]
+fn textured_mesh() {
+    run_image_test("textured_mesh", |device| {
+        let scene = MeshScene::new(device, FORMAT).unwrap();
+        let pixels = render(device, |device, graph, target| {
+            scene.add_to_graph(device, graph, target, WIDTH, HEIGHT, 1.0);
+        });
+        scene.destroy(device);
+        pixels
+    });
+}
+
+/// The checked-in SPIR-V must match the Slang sources.
+#[test]
+fn compiled_shaders_are_up_to_date() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders");
+    let stale = tessaly_shader::manifest::check(&dir).unwrap();
+    assert!(
+        stale.is_empty(),
+        "shaders changed without recompiling: {}; run `cargo run -p tessaly_shader -- build {}`",
+        stale.join(", "),
+        dir.display()
+    );
+}

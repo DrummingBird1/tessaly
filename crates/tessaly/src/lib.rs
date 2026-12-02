@@ -5,3 +5,5 @@
 
 pub use tessaly_core as core;
 pub use tessaly_math as math;
+pub use tessaly_render as render;
+pub use tessaly_rhi as rhi;
