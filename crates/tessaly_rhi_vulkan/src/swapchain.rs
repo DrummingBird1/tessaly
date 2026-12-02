@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ash::{khr, vk};
 
 use crate::context::Context;
-use crate::error::Result;
+use crate::error::{Error, Result};
 
 /// A swapchain image that was acquired for rendering.
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +44,9 @@ impl Swapchain {
     /// `extent` is the window's size in physical pixels. It is only used when
     /// the platform lets the application choose the size.
     pub fn new(context: Arc<Context>, extent: vk::Extent2D) -> Result<Self> {
+        if context.surface().is_none() {
+            return Err(Error::Headless);
+        }
         let loader = khr::swapchain::Device::new(context.instance(), context.device());
         let mut swapchain = Self {
             context,
@@ -67,7 +70,7 @@ impl Swapchain {
         let device = ctx.device();
         let surface_loader = ctx.surface_loader();
         let physical = ctx.physical_device();
-        let surface = ctx.surface();
+        let surface = ctx.surface().ok_or(Error::Headless)?;
 
         // SAFETY: Waiting for idle has no preconditions on a valid device.
         unsafe { device.device_wait_idle()? };
@@ -233,6 +236,13 @@ impl Swapchain {
     /// Number of images in the swapchain.
     pub fn image_count(&self) -> usize {
         self.images.len()
+    }
+
+    /// The swapchain images and their color views, in image-index order.
+    ///
+    /// They change when the swapchain is recreated.
+    pub fn images(&self) -> impl Iterator<Item = (vk::Image, vk::ImageView)> + '_ {
+        self.images.iter().copied().zip(self.views.iter().copied())
     }
 
     fn destroy_resources(&mut self) {

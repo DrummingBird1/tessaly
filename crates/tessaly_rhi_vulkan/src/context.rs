@@ -49,15 +49,18 @@ pub struct Context {
     instance: ash::Instance,
     debug: Option<DebugMessenger>,
     surface_loader: khr::surface::Instance,
-    surface: vk::SurfaceKHR,
+    surface: Option<vk::SurfaceKHR>,
     physical_device: vk::PhysicalDevice,
+    properties: vk::PhysicalDeviceProperties,
+    descriptor_indexing: vk::PhysicalDeviceDescriptorIndexingProperties<'static>,
     device: ash::Device,
+    debug_utils: Option<ext::debug_utils::Device>,
     queue_family: u32,
     queue: vk::Queue,
     device_name: String,
     // Declared last so the window outlives every Vulkan object, including the
     // surface, even though `Drop` destroys the Vulkan objects explicitly.
-    _target: Arc<dyn SurfaceTarget>,
+    _target: Option<Arc<dyn SurfaceTarget>>,
 }
 
 /// Portability extensions, needed when running on MoltenVK (macOS, iOS).
@@ -69,13 +72,28 @@ impl Context {
     ///
     /// The context keeps `target` alive until it is dropped.
     pub fn new(target: Arc<dyn SurfaceTarget>, desc: &ContextDesc) -> Result<Self> {
+        Self::create(Some(target), desc)
+    }
+
+    /// Creates a Vulkan 1.3 context without a window, for offscreen rendering
+    /// and tests.
+    pub fn new_headless(desc: &ContextDesc) -> Result<Self> {
+        Self::create(None, desc)
+    }
+
+    fn create(target: Option<Arc<dyn SurfaceTarget>>, desc: &ContextDesc) -> Result<Self> {
         // SAFETY: Loading the system Vulkan loader runs its initialization
         // code. This is sound as long as the loader is a conforming
         // implementation, which is the documented requirement of `ash`.
         let entry = unsafe { ash::Entry::load()? };
 
-        let display_handle = target.display_handle()?.as_raw();
-        let window_handle = target.window_handle()?.as_raw();
+        let handles = match &target {
+            Some(target) => Some((
+                target.display_handle()?.as_raw(),
+                target.window_handle()?.as_raw(),
+            )),
+            None => None,
+        };
 
         // SAFETY: `entry` holds a loaded Vulkan loader.
         let available_layers = unsafe { entry.enumerate_instance_layer_properties()? };
@@ -95,8 +113,12 @@ impl Context {
                 .any(|ext| ext.extension_name_as_c_str().ok() == Some(name))
         };
 
-        let mut extensions: Vec<*const c_char> =
-            ash_window::enumerate_required_extensions(display_handle)?.to_vec();
+        let mut extensions: Vec<*const c_char> = match handles {
+            Some((display_handle, _)) => {
+                ash_window::enumerate_required_extensions(display_handle)?.to_vec()
+            }
+            None => Vec::new(),
+        };
         if validation_enabled {
             extensions.push(ext::debug_utils::NAME.as_ptr());
         }
@@ -145,21 +167,39 @@ impl Context {
         };
 
         let surface_loader = khr::surface::Instance::new(&entry, &instance);
-        // SAFETY: The handles come from `target`, which `Context` keeps alive
-        // for longer than the surface, and the instance was created with the
-        // extensions that `ash_window` reported for this display.
-        let surface = unsafe {
-            ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?
+        let surface = match handles {
+            // SAFETY: The handles come from `target`, which `Context` keeps
+            // alive for longer than the surface, and the instance was created
+            // with the extensions that `ash_window` reported for this display.
+            Some((display_handle, window_handle)) => Some(unsafe {
+                ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?
+            }),
+            None => None,
         };
 
         let (physical_device, queue_family, device_name) =
             pick_physical_device(&instance, &surface_loader, surface)?;
         log::info!("using GPU: {device_name}");
 
+        let mut descriptor_indexing = vk::PhysicalDeviceDescriptorIndexingProperties::default();
+        let mut properties2 =
+            vk::PhysicalDeviceProperties2::default().push_next(&mut descriptor_indexing);
+        // SAFETY: `physical_device` was enumerated from `instance` and
+        // supports Vulkan 1.3, which includes the descriptor-indexing struct.
+        unsafe { instance.get_physical_device_properties2(physical_device, &mut properties2) };
+        let properties = properties2.properties;
+        let descriptor_indexing = vk::PhysicalDeviceDescriptorIndexingProperties {
+            p_next: std::ptr::null_mut(),
+            ..descriptor_indexing
+        };
+
         // SAFETY: `physical_device` was enumerated from `instance`.
         let device_extensions =
             unsafe { instance.enumerate_device_extension_properties(physical_device)? };
-        let mut enabled_device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let mut enabled_device_extensions = Vec::new();
+        if surface.is_some() {
+            enabled_device_extensions.push(khr::swapchain::NAME.as_ptr());
+        }
         if device_extensions
             .iter()
             .any(|ext| ext.extension_name_as_c_str().ok() == Some(PORTABILITY_SUBSET))
@@ -174,15 +214,21 @@ impl Context {
         let mut features13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
+        let mut features12 = required_features12();
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_infos)
             .enabled_extension_names(&enabled_device_extensions)
+            .push_next(&mut features12)
             .push_next(&mut features13);
         // SAFETY: `pick_physical_device` checked that the device supports
-        // Vulkan 1.3, the requested features and the swapchain extension.
+        // Vulkan 1.3, the requested features and, with a surface, the
+        // swapchain extension.
         let device = unsafe { instance.create_device(physical_device, &device_info, None)? };
         // SAFETY: One queue was requested from `queue_family`.
         let queue = unsafe { device.get_device_queue(queue_family, 0) };
+        let debug_utils = debug
+            .is_some()
+            .then(|| ext::debug_utils::Device::new(&instance, &device));
 
         Ok(Self {
             entry,
@@ -191,7 +237,10 @@ impl Context {
             surface_loader,
             surface,
             physical_device,
+            properties,
+            descriptor_indexing,
             device,
+            debug_utils,
             queue_family,
             queue,
             device_name,
@@ -219,9 +268,46 @@ impl Context {
         self.physical_device
     }
 
-    /// The window surface.
-    pub fn surface(&self) -> vk::SurfaceKHR {
+    /// The window surface, or `None` for a headless context.
+    pub fn surface(&self) -> Option<vk::SurfaceKHR> {
         self.surface
+    }
+
+    /// Properties of the physical device, including its limits.
+    pub fn properties(&self) -> &vk::PhysicalDeviceProperties {
+        &self.properties
+    }
+
+    /// Descriptor-indexing limits, which size the bindless arrays.
+    pub fn descriptor_indexing_properties(
+        &self,
+    ) -> &vk::PhysicalDeviceDescriptorIndexingProperties<'static> {
+        &self.descriptor_indexing
+    }
+
+    /// Entry points of `VK_EXT_debug_utils` for object names and labels, when
+    /// validation is enabled.
+    pub fn debug_utils(&self) -> Option<&ext::debug_utils::Device> {
+        self.debug_utils.as_ref()
+    }
+
+    /// Gives a Vulkan object a name that shows up in validation messages and
+    /// GPU debuggers. Does nothing without validation.
+    pub fn set_object_name<H: vk::Handle>(&self, handle: H, name: &str) {
+        let Some(debug_utils) = &self.debug_utils else {
+            return;
+        };
+        let Ok(name) = std::ffi::CString::new(name.replace('\0', "")) else {
+            return;
+        };
+        let info = vk::DebugUtilsObjectNameInfoEXT::default()
+            .object_handle(handle)
+            .object_name(&name);
+        // SAFETY: `handle` is an object of this device, and `info` points to
+        // data that lives until the end of the call.
+        if let Err(err) = unsafe { debug_utils.set_debug_utils_object_name(&info) } {
+            log::debug!("failed to name a Vulkan object: {err}");
+        }
     }
 
     /// Entry points of `VK_KHR_surface`.
@@ -255,7 +341,9 @@ impl Drop for Context {
                 log::error!("device_wait_idle failed during shutdown: {err}");
             }
             self.device.destroy_device(None);
-            self.surface_loader.destroy_surface(self.surface, None);
+            if let Some(surface) = self.surface {
+                self.surface_loader.destroy_surface(surface, None);
+            }
             if let Some(debug) = self.debug.take() {
                 debug
                     .loader
@@ -266,10 +354,39 @@ impl Drop for Context {
     }
 }
 
+/// The Vulkan 1.2 features the engine needs: timeline semaphores and the
+/// descriptor-indexing features behind bindless resources.
+fn required_features12() -> vk::PhysicalDeviceVulkan12Features<'static> {
+    vk::PhysicalDeviceVulkan12Features::default()
+        .timeline_semaphore(true)
+        .descriptor_indexing(true)
+        .runtime_descriptor_array(true)
+        .descriptor_binding_partially_bound(true)
+        .descriptor_binding_sampled_image_update_after_bind(true)
+        .descriptor_binding_storage_buffer_update_after_bind(true)
+        .shader_sampled_image_array_non_uniform_indexing(true)
+        .shader_storage_buffer_array_non_uniform_indexing(true)
+}
+
+fn supports_features12(features: &vk::PhysicalDeviceVulkan12Features<'_>) -> bool {
+    [
+        features.timeline_semaphore,
+        features.descriptor_indexing,
+        features.runtime_descriptor_array,
+        features.descriptor_binding_partially_bound,
+        features.descriptor_binding_sampled_image_update_after_bind,
+        features.descriptor_binding_storage_buffer_update_after_bind,
+        features.shader_sampled_image_array_non_uniform_indexing,
+        features.shader_storage_buffer_array_non_uniform_indexing,
+    ]
+    .iter()
+    .all(|&supported| supported == vk::TRUE)
+}
+
 fn pick_physical_device(
     instance: &ash::Instance,
     surface_loader: &khr::surface::Instance,
-    surface: vk::SurfaceKHR,
+    surface: Option<vk::SurfaceKHR>,
 ) -> Result<(vk::PhysicalDevice, u32, String)> {
     // SAFETY: `instance` is a valid instance.
     let devices = unsafe { instance.enumerate_physical_devices()? };
@@ -290,8 +407,12 @@ fn pick_physical_device(
         }
 
         let mut features13 = vk::PhysicalDeviceVulkan13Features::default();
-        let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut features13);
-        // SAFETY: `device` supports Vulkan 1.3, so the 1.3 feature struct is valid.
+        let mut features12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut features = vk::PhysicalDeviceFeatures2::default()
+            .push_next(&mut features12)
+            .push_next(&mut features13);
+        // SAFETY: `device` supports Vulkan 1.3, so the 1.2 and 1.3 feature
+        // structs are valid.
         unsafe { instance.get_physical_device_features2(device, &mut features) };
         if features13.dynamic_rendering == vk::FALSE || features13.synchronization2 == vk::FALSE {
             rejected.push(format!(
@@ -299,15 +420,23 @@ fn pick_physical_device(
             ));
             continue;
         }
-
-        // SAFETY: `device` was enumerated from `instance`.
-        let extensions = unsafe { instance.enumerate_device_extension_properties(device)? };
-        if !extensions
-            .iter()
-            .any(|ext| ext.extension_name_as_c_str().ok() == Some(khr::swapchain::NAME))
-        {
-            rejected.push(format!("{name}: VK_KHR_swapchain missing"));
+        if !supports_features12(&features12) {
+            rejected.push(format!(
+                "{name}: timeline semaphores or descriptor indexing missing"
+            ));
             continue;
+        }
+
+        if surface.is_some() {
+            // SAFETY: `device` was enumerated from `instance`.
+            let extensions = unsafe { instance.enumerate_device_extension_properties(device)? };
+            if !extensions
+                .iter()
+                .any(|ext| ext.extension_name_as_c_str().ok() == Some(khr::swapchain::NAME))
+            {
+                rejected.push(format!("{name}: VK_KHR_swapchain missing"));
+                continue;
+            }
         }
 
         // SAFETY: `device` was enumerated from `instance`.
@@ -317,10 +446,13 @@ fn pick_physical_device(
             if !family.queue_flags.contains(vk::QueueFlags::GRAPHICS) {
                 continue;
             }
-            // SAFETY: `index` is a valid queue family index of `device`, and
-            // `surface` was created from the same instance.
-            let presents = unsafe {
-                surface_loader.get_physical_device_surface_support(device, index, surface)?
+            let presents = match surface {
+                // SAFETY: `index` is a valid queue family index of `device`,
+                // and `surface` was created from the same instance.
+                Some(surface) => unsafe {
+                    surface_loader.get_physical_device_surface_support(device, index, surface)?
+                },
+                None => true,
             };
             if presents {
                 queue_family = Some(index);
