@@ -1,3 +1,68 @@
-//! Shader pipeline: Slang compilation to SPIR-V, DXIL and MSL, reflection and caching.
+//! Shader pipeline: Slang compilation to SPIR-V, reflection and caching
+//! (see ADR 0013).
 //!
-//! Status: placeholder. See `docs/ROADMAP.md` for when this crate is implemented.
+//! Tessaly's shaders are written in [Slang](https://shader-slang.org). This
+//! crate drives the `slangc` compiler, which is a native tool dependency:
+//! shipped games contain only compiled shaders.
+//!
+//! - [`Compiler`] finds `slangc` and compiles one source file into one
+//!   SPIR-V module that contains every entry point of the file, together
+//!   with [`Reflection`] data and the list of files the source included.
+//! - [`ShaderCache`] stores compiled modules on disk, keyed by the compiler
+//!   version, the options and the contents of the source and its includes.
+//! - [`manifest`] keeps checked-in SPIR-V in sync with its sources; the
+//!   `tessaly-shaderc` tool writes it and tests check it without `slangc`.
+//!
+//! DXIL and MSL targets follow with the D3D12 and Metal backends (M6).
+
+mod cache;
+mod compiler;
+mod hash;
+pub mod manifest;
+mod reflection;
+
+pub use cache::ShaderCache;
+pub use compiler::{CompileOptions, CompiledShader, Compiler};
+pub use hash::content_hash;
+pub use reflection::{Binding, EntryPoint, Reflection, Stage};
+
+use std::path::PathBuf;
+
+/// Errors of the shader pipeline.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// `slangc` was not found.
+    #[error(
+        "the Slang compiler (slangc) was not found; install the Vulkan SDK or set TESSALY_SLANGC \
+         to the path of slangc"
+    )]
+    CompilerNotFound,
+    /// Reading or writing a file failed.
+    #[error("{path}: {source}")]
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// The underlying error.
+        source: std::io::Error,
+    },
+    /// `slangc` reported errors.
+    #[error("compiling {source_file} failed:\n{log}")]
+    Compile {
+        /// The source file.
+        source_file: PathBuf,
+        /// The compiler output.
+        log: String,
+    },
+    /// The reflection data could not be read.
+    #[error("invalid reflection data: {0}")]
+    Reflection(String),
+}
+
+/// Result type of the shader pipeline.
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+pub(crate) fn io_error(path: impl Into<PathBuf>) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.into();
+    move |source| Error::Io { path, source }
+}
