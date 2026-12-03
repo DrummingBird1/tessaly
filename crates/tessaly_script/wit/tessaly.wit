@@ -1,0 +1,95 @@
+/// The API that Tessaly gives scripts (RFC 0008).
+///
+/// Entities are their stable IDs, the numbers saved scenes use.
+package tessaly:engine@0.1.0;
+
+interface types {
+    /// An entity's stable ID.
+    type entity = u64;
+
+    record vec3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    }
+
+    record quat {
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
+    }
+
+    /// Position, rotation and scale relative to the parent.
+    record transform {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+}
+
+/// The entities and components of the world.
+interface scene {
+    use types.{entity, transform};
+
+    /// Writes a line to the engine's log.
+    log: func(message: string);
+    /// The first entity with this name.
+    find: func(name: string) -> option<entity>;
+    /// The entity's name, if it has one.
+    name: func(entity: entity) -> option<string>;
+    /// Spawns an entity with a name and an identity transform.
+    spawn: func(name: string) -> entity;
+    /// Despawns the entity and its children.
+    despawn: func(entity: entity);
+    get-transform: func(entity: entity) -> option<transform>;
+    set-transform: func(entity: entity, transform: transform);
+    /// Any component registered for scenes, by its saved name (such as
+    /// "tessaly::RigidBody"), as RON text.
+    get-component: func(entity: entity, component: string) -> option<string>;
+    set-component: func(entity: entity, component: string, ron: string) -> result<_, string>;
+    remove-component: func(entity: entity, component: string);
+}
+
+/// Rigid bodies (see `tessaly_physics`).
+interface physics {
+    use types.{entity, vec3};
+
+    record hit {
+        entity: entity,
+        distance: f32,
+        point: vec3,
+        normal: vec3,
+    }
+
+    /// The linear velocity of the entity's body, in metres per second.
+    velocity: func(entity: entity) -> option<vec3>;
+    set-velocity: func(entity: entity, velocity: vec3);
+    /// Pushes the entity's dynamic body, in kilogram metres per second.
+    apply-impulse: func(entity: entity, impulse: vec3);
+    /// The closest body along a ray.
+    raycast: func(origin: vec3, direction: vec3, max-distance: f32) -> option<hit>;
+}
+
+/// The player's input and the clock.
+interface input {
+    /// Whether a key is held, by name: a letter or digit ("w", "7"),
+    /// "space", "shift", "ctrl", "up", "down", "left" or "right".
+    key-down: func(key: string) -> bool;
+    /// Seconds since the scripts started.
+    time: func() -> f64;
+}
+
+world script {
+    import scene;
+    import physics;
+    import input;
+    use types.{entity};
+
+    /// Called once, before the first update.
+    export start: func(entity: entity);
+    /// Called every frame with its length in seconds.
+    export update: func(entity: entity, dt: f32);
+    /// Called when the entity's body starts touching another.
+    export on-collision: func(entity: entity, other: entity);
+}

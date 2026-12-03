@@ -335,6 +335,67 @@ impl SceneRegistry {
             reflect::deserializer(value, None),
         ))
         .map_err(|e| ReflectError::new(e.to_string()))?;
+        Self::insert_loaded(registration, world, entity, loaded);
+        Ok(())
+    }
+
+    /// The component `name` of `entity` as RON text, as a saved scene
+    /// writes it, or `None` if the entity does not have it.
+    pub fn get_ron(
+        &self,
+        world: &World,
+        entity: Entity,
+        name: &str,
+    ) -> Result<Option<String>, ReflectError> {
+        let registration = self.registration(name)?;
+        let mut map = |e: Entity| {
+            world
+                .get::<StableId>(e)
+                .map_or(DANGLING, |id| Entity::from_bits(id.0))
+        };
+        match (registration.save)(world, entity, &mut map) {
+            Some(saved) => ron::to_string(&saved)
+                .map(Some)
+                .map_err(|e| ReflectError::new(e.to_string())),
+            None => Ok(None),
+        }
+    }
+
+    /// Sets the component `name` of `entity` from RON text, as
+    /// [`get_ron`](Self::get_ron) writes it, adding it if missing.
+    pub fn set_ron(
+        &self,
+        world: &mut World,
+        entity: Entity,
+        name: &str,
+        text: &str,
+    ) -> Result<(), ReflectError> {
+        let registration = self.registration(name)?;
+        if !world.contains(entity) {
+            return Err(ReflectError::new(format!(
+                "entity {entity:?} does not exist"
+            )));
+        }
+        let mut deserializer =
+            ron::Deserializer::from_str(text).map_err(|e| ReflectError::new(e.to_string()))?;
+        let loaded = (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
+            &mut deserializer,
+        ))
+        .map_err(|e| ReflectError::new(e.to_string()))?;
+        deserializer
+            .end()
+            .map_err(|e| ReflectError::new(e.to_string()))?;
+        Self::insert_loaded(registration, world, entity, loaded);
+        Ok(())
+    }
+
+    /// Inserts a loaded component, mapping stable IDs back to entities.
+    fn insert_loaded(
+        registration: &Registration,
+        world: &mut World,
+        entity: Entity,
+        loaded: Loaded,
+    ) {
         let by_id: HashMap<u64, Entity> = world
             .query::<(Entity, &StableId)>()
             .into_iter()
@@ -342,7 +403,6 @@ impl SceneRegistry {
             .collect();
         let mut map = |e: Entity| by_id.get(&e.to_bits()).copied().unwrap_or(DANGLING);
         (registration.insert)(world, entity, loaded, &mut map);
-        Ok(())
     }
 
     /// The enums inside a value of the component `name`, with the names of

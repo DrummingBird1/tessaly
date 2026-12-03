@@ -20,6 +20,7 @@ tessaly_ecs.workspace = true
 tessaly_math.workspace = true
 tessaly_physics.workspace = true
 tessaly_render = { workspace = true, features = ["egui"] }
+tessaly_script.workspace = true
 tessaly_rhi.workspace = true
 tessaly_rhi_vulkan.workspace = true
 winit = "0.30"

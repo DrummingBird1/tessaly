@@ -7,7 +7,8 @@ break the API.
 
 ## Unreleased
 
-Milestones M3, the world, and M4, the editor alpha.
+Milestones M3, the world, and M4, the editor alpha, and the start of M5,
+gameplay.
 
 ### World
 
@@ -45,6 +46,23 @@ Milestones M3, the world, and M4, the editor alpha.
   names a glTF file, a cooked scene or a built-in shape, and `Models`,
   which loads them for the entities that use them, with bounds and picking.
 - `SceneRenderer::add_scenes_to_graph` draws several scenes in one frame.
+
+### Gameplay
+
+- `tessaly_script` (RFC 0008): game logic as WebAssembly components run by
+  wasmtime, against the WIT API in `crates/tessaly_script/wit`. A `Script`
+  component (`tessaly::Script`) names a `.wasm` file; its `start`, `update`
+  and `on-collision` exports run each frame, and its imports read and change
+  entities, components (as RON), physics and input by stable ID. Scripts
+  have no WASI access, run deterministically, are stopped by fuel when they
+  loop, and are disabled alone when they trap. Example scripts and their
+  compiled components are in `crates/tessaly_script/scripts`.
+- The editor runs scripts in Play, reloads them when their file changes,
+  and adds a `.wasm` from the asset list to the selected entity. In the
+  demo the lamp spins and the ball bounces.
+- `SceneRegistry::get_ron` and `set_ron` read and write a component as RON
+  text.
+- The `tessaly` crate re-exports scripting with the `script` feature.
 
 ### Rendering
 

@@ -4,6 +4,31 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Scripts in WebAssembly (M5, PR #24)
+
+- RFC 0008 designs scripting as ADR 0009 decided: WebAssembly components,
+  an API in WIT, wasmtime as the host. Entities cross the boundary as their
+  stable IDs, so a script never holds a pointer into the engine.
+- Scripts build for `wasm32-unknown-unknown` and are turned into components
+  with `wit-component`. The first attempt used `wasm32-wasip2`, which makes
+  components directly, but Rust's standard library on WASI imports I/O
+  interfaces the host would then have to provide. Without WASI the sandbox
+  holds by construction: a script reaches only what the WIT API gives it.
+- For each call the host moves the `World` into the script's store and back
+  out (`std::mem::take`), so host functions get `&mut World` without
+  `unsafe`. Each instance has its own store and memory, so a trap disables
+  one script and the rest keep running.
+- Fuel, not a time limit, stops scripts that loop: it stops them at the
+  same instruction on every machine. The first test run failed everywhere
+  because instantiating a module also burns fuel and new stores start with
+  none.
+- The compiled example scripts are committed with a manifest of source
+  hashes, like the compiled shaders. CI rebuilds them on Linux and checks
+  the bytes match the ones built on Windows.
+- In the editor's demo the lamp now spins (`spinner`, faster while Space is
+  held over the viewport) and the ball kicks itself up whenever it lands
+  (`bouncer`).
+
 ## 2026-12-04: The editor, and M4 is done (M4, PR #23)
 
 - `apps/editor` is the editor of RFC 0007. Panels are egui; the 3D viewport

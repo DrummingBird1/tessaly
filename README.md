@@ -7,12 +7,12 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: pre-alpha (milestone M4 done, M5 next).** Tessaly renders
+> **Status: pre-alpha (milestone M4 done, M5 in progress).** Tessaly renders
 > cooked glTF scenes with physically based shading, cascaded shadows,
 > clustered lights and GPU-compressed textures on Windows, Linux and Android,
-> driven by a job system and a minimal ECS, with Jolt physics, hot-reload and
-> a first editor. There is no scripting, audio or animation yet, and the APIs
-> will change. See the [roadmap](docs/ROADMAP.md) and the
+> driven by a job system and a minimal ECS, with Jolt physics, hot-reload,
+> a first editor and WebAssembly scripting. There is no audio or animation
+> yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
 > [changelog](CHANGELOG.md).
 
 ## Goals
@@ -59,6 +59,14 @@ edit scenes saved as `.scene.ron` files next to the project's glTF and
 `.tscene` models, with undo and redo, and Play runs the physics without
 changing the saved scene. Right-drag in the viewport to orbit, middle-drag to
 pan, scroll to zoom and press F to frame the selection.
+
+Game logic can be written as WebAssembly scripts (see
+[RFC 0008](docs/rfcs/0008-scripting.md)): a `Script` component names a
+`.wasm` component built against `crates/tessaly_script/wit/tessaly.wit`, and
+the engine calls its `start`, `update` and `on-collision` functions. The
+example scripts in `crates/tessaly_script/scripts` rebuild with
+`cargo run -p tessaly_script --example build_scripts` (this needs
+`rustup target add wasm32-unknown-unknown`).
 
 `atrium` is a walkable test scene: move with WASD (or the arrow keys), E or
 Space to rise, Q or Ctrl to sink, Shift to run, and drag the mouse to look.

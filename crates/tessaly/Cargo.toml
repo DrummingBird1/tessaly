@@ -14,6 +14,8 @@ categories = ["game-engines", "rendering"]
 [features]
 # Tracy profiling; see `docs/PROFILING.md`.
 tracy = ["tessaly_render/tracy"]
+# WebAssembly scripting with wasmtime (RFC 0008); adds to build time.
+script = ["dep:tessaly_script"]
 
 [dependencies]
 tessaly_assets.workspace = true
@@ -25,6 +27,7 @@ tessaly_physics.workspace = true
 tessaly_render.workspace = true
 tessaly_rhi.workspace = true
 tessaly_rhi_vulkan.workspace = true
+tessaly_script = { workspace = true, optional = true }
 
 [lints]
 workspace = true
