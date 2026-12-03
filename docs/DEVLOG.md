@@ -14,8 +14,9 @@ request or a group of related ones. The milestones are described in
 - CI runs the `tessaly_jobs` tests under Miri, as ADR 0016 requires for
   crates with `unsafe` code that does not call the GPU.
 - First numbers on the development machine: iterating 10,000 entities takes
-  7 µs, culling 10,000 boxes 53 µs, and the mip chain of a 512x512 sRGB
-  texture 18 ms (the slowest, a candidate for optimization).
+  7 µs and culling 10,000 boxes 53 µs. The mip chain of a 512x512 sRGB
+  texture took 18 ms; decoding sRGB through a 256-entry table instead of
+  `powf` brought it to 5 ms, with identical output.
 
 ## 2026-12-03: GPU pass timings and Tracy (M2, PR #15)
 
