@@ -6,7 +6,9 @@
 
 #![allow(dead_code)] // Each example and test uses only some of the scenes.
 
-use glam::{Mat4, Vec3};
+use tessaly_ecs::World;
+use tessaly_jobs::JobSystem;
+use tessaly_math::{Mat4, Quat, Transform, Vec3, perspective_short_side};
 use tessaly_render::{RenderGraph, TextureId};
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
@@ -309,31 +311,50 @@ impl MeshScene {
         height: u32,
         time: f32,
     ) {
+        let model = Mat4::from_rotation_y(time * 0.8) * Mat4::from_rotation_x(0.5 + time * 0.3);
+        let view = Mat4::look_at_rh(Vec3::new(0.0, 0.0, 2.6), Vec3::ZERO, Vec3::Y);
+        self.add_cubes(device, graph, target, (width, height), view, &[model]);
+    }
+
+    /// Draws one cube per model matrix into `target` (`size` in pixels),
+    /// seen through `view`.
+    pub fn add_cubes<D: Device>(
+        &self,
+        device: &D,
+        graph: &mut RenderGraph<'_>,
+        target: TextureId,
+        size: (u32, u32),
+        view: Mat4,
+        models: &[Mat4],
+    ) {
+        let (width, height) = size;
         let depth = graph.create_texture(
             "depth",
             TextureDesc::new_2d(width, height, DEPTH_FORMAT, TextureUsage::DEPTH_ATTACHMENT),
         );
         let aspect = width as f32 / height.max(1) as f32;
-        let model = Mat4::from_rotation_y(time * 0.8) * Mat4::from_rotation_x(0.5 + time * 0.3);
-        let view = Mat4::look_at_rh(Vec3::new(0.0, 0.0, 2.6), Vec3::ZERO, Vec3::Y);
-        // A 45° field of view across the shorter side, so the cube also fits
-        // a portrait target.
-        let half_fov = 22.5f32.to_radians();
-        let fov_y = if aspect < 1.0 {
-            2.0 * (half_fov.tan() / aspect).atan()
-        } else {
-            2.0 * half_fov
-        };
-        let projection = Mat4::perspective_rh(fov_y, aspect, 0.1, 100.0);
+        // A 45° field of view across the shorter side, so the scene also
+        // fits a portrait target.
+        let projection = perspective_short_side(45f32.to_radians(), aspect, 0.1, 100.0);
+        let view_projection = projection * view;
         let light_world = Vec3::new(0.5, 0.8, 1.0).normalize();
-        let light_object = model.inverse().transform_vector3(light_world).normalize();
-        let push = MeshPush {
-            mvp: (projection * view * model).to_cols_array(),
-            light_dir: light_object.extend(0.0).into(),
-            texture: device.texture_index(self.texture),
-            sampler: device.sampler_index(self.sampler),
-            _pad: [0; 2],
-        };
+        let texture = device.texture_index(self.texture);
+        let sampler = device.sampler_index(self.sampler);
+        let pushes: Vec<MeshPush> = models
+            .iter()
+            .map(|model| MeshPush {
+                mvp: (view_projection * *model).to_cols_array(),
+                light_dir: model
+                    .inverse()
+                    .transform_vector3(light_world)
+                    .normalize()
+                    .extend(0.0)
+                    .into(),
+                texture,
+                sampler,
+                _pad: [0; 2],
+            })
+            .collect();
 
         let (pipeline, vertices, indices, index_count) =
             (self.pipeline, self.vertices, self.indices, self.index_count);
@@ -345,8 +366,10 @@ impl MeshScene {
                 cmd.bind_pipeline(pipeline);
                 cmd.bind_vertex_buffer(0, vertices, 0);
                 cmd.bind_index_buffer(indices, 0, IndexFormat::U16);
-                cmd.push_constants(bytes_of(&[push]));
-                cmd.draw_indexed(0..index_count, 0, 0..1);
+                for push in &pushes {
+                    cmd.push_constants(bytes_of(std::slice::from_ref(push)));
+                    cmd.draw_indexed(0..index_count, 0, 0..1);
+                }
             });
     }
 
@@ -357,5 +380,104 @@ impl MeshScene {
         device.destroy_buffer(self.indices);
         device.destroy_texture(self.texture);
         device.destroy_sampler(self.sampler);
+    }
+}
+
+/// Makes a cube spin around `axis` and bob up and down around `home`.
+#[derive(Clone, Copy, Debug)]
+pub struct Spin {
+    pub axis: Vec3,
+    pub speed: f32,
+    pub phase: f32,
+    pub home: Vec3,
+}
+
+/// A grid of spinning cubes stored as ECS entities. A system updates their
+/// transforms in parallel on the job system; the renderer draws one cube per
+/// entity with a `Transform`.
+pub struct CubeFieldScene {
+    mesh: MeshScene,
+    world: World,
+    jobs: JobSystem,
+}
+
+impl CubeFieldScene {
+    /// Cubes per side of the grid.
+    pub const GRID: i32 = 9;
+
+    /// Creates the scene for targets of `color_format`.
+    pub fn new<D: Device>(device: &mut D, color_format: Format) -> Result<Self> {
+        let mesh = MeshScene::new(device, color_format)?;
+        let mut world = World::new();
+        let half = (Self::GRID - 1) as f32 * 0.5;
+        for z in 0..Self::GRID {
+            for x in 0..Self::GRID {
+                let i = (z * Self::GRID + x) as f32;
+                let home = Vec3::new((x as f32 - half) * 1.2, 0.0, (z as f32 - half) * 1.2);
+                let axis = Vec3::new(1.0 + (i * 0.37).sin(), 1.0, (i * 0.91).cos()).normalize();
+                world.spawn((
+                    Transform::from_translation(home).with_scale(0.6),
+                    Spin {
+                        axis,
+                        speed: 0.6 + (i * 0.53).sin().abs(),
+                        phase: i * 0.7,
+                        home,
+                    },
+                ));
+            }
+        }
+        let mut scene = Self {
+            mesh,
+            world,
+            jobs: JobSystem::with_default_workers(),
+        };
+        scene.update(0.0);
+        Ok(scene)
+    }
+
+    /// Number of cube entities.
+    pub fn cube_count(&self) -> usize {
+        self.world.query::<&Transform>().len()
+    }
+
+    /// Moves every cube to its pose at `time` seconds.
+    pub fn update(&mut self, time: f32) {
+        self.world
+            .query_mut::<(&mut Transform, &Spin)>()
+            .par_for_each(&self.jobs, 16, |(transform, spin)| {
+                transform.rotation =
+                    Quat::from_axis_angle(spin.axis, spin.phase + spin.speed * time);
+                transform.translation =
+                    spin.home + Vec3::Y * 0.25 * (time * 2.0 + spin.phase).sin();
+            });
+    }
+
+    /// Draws the cubes into `target` (`width` by `height` pixels).
+    pub fn add_to_graph<D: Device>(
+        &self,
+        device: &D,
+        graph: &mut RenderGraph<'_>,
+        target: TextureId,
+        width: u32,
+        height: u32,
+    ) {
+        let models: Vec<Mat4> = self
+            .world
+            .query::<&Transform>()
+            .into_iter()
+            .map(Transform::to_matrix)
+            .collect();
+        let view = Mat4::look_at_rh(
+            Vec3::new(0.0, 11.0, 14.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::Y,
+        );
+        self.mesh
+            .add_cubes(device, graph, target, (width, height), view, &models);
+    }
+
+    /// Destroys the scene's resources.
+    pub fn destroy<D: Device>(self, device: &mut D) {
+        self.mesh.destroy(device);
     }
 }

@@ -1,0 +1,65 @@
+# Development log
+
+What changed in Tessaly, newest first. Each entry covers one merged pull
+request or a group of related ones. The milestones are described in
+[ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
+
+## 2026-12-03: The ECS drives a scene (M2, PR #6)
+
+- `tessaly_math`: `glam` re-exports, a `Transform` type (translation,
+  rotation, scale) and a projection that keeps the field of view across the
+  shorter side of the screen.
+- A new `cube_field` scene and example: a grid of cubes stored as ECS
+  entities. A spin system updates their transforms in parallel on the job
+  system every frame, and the renderer draws one cube per entity.
+- Examples get an `update` step before rendering. The Android app cycles
+  through all three scenes on tap.
+- An image test for the cube field.
+
+## 2026-12-03: Job system and minimal ECS (M2, PR #5)
+
+- `tessaly_jobs`: a work-stealing job system with three priorities, scoped
+  jobs that borrow from the stack, and detached jobs. Waiting threads run
+  jobs, so nested scopes do not deadlock.
+- `tessaly_ecs`: generational entities, archetype storage without `unsafe`
+  code, insert and remove, read-only and mutable queries with parallel
+  iteration, resources and sequential schedules.
+- [RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md) describes both (Draft).
+- M2 became the current milestone.
+
+## 2026-12-03: The examples run on Android (M1, PR #4)
+
+- One Android app (`android_app`) runs both examples; a tap switches between
+  them. Built with `cargo apk`, tested on the x86_64 emulator with host-GPU
+  Vulkan, including rotation and going to the background and back.
+- Swapchains handle rotated Android surfaces and prefer RGBA sRGB formats when
+  BGRA sRGB is missing.
+- Portrait screens keep the scene framed.
+- CI runs clippy for the Android target.
+
+## 2026-12-02: RHI, Slang shaders and the render graph (M1, PR #3)
+
+- `tessaly_rhi`: backend-neutral handles, bindless resources, explicit
+  resource accesses, frames and command lists.
+- `tessaly_rhi_vulkan`: Vulkan 1.3 with dynamic rendering, synchronization2,
+  timeline semaphores, descriptor indexing and `gpu-allocator`.
+- `tessaly_shader`: Slang compilation to SPIR-V with reflection and a cache;
+  checked-in SPIR-V with a freshness test.
+- `tessaly_render`: a render graph with pass culling, automatic barriers and
+  transient textures.
+- `triangle` and `textured_mesh` examples, and image-comparison tests that run
+  in CI on Lavapipe.
+- [RFC 0001](rfcs/0001-rhi-and-render-graph.md) describes the design (Draft).
+- M0 was marked done.
+
+## 2026-11-28 to 2026-11-29: Foundations (M0, PRs #1 and #2)
+
+- The Cargo workspace with one crate per subsystem, shared lints and the
+  toolchain.
+- Architecture decision records 0001 to 0016.
+- Licenses (MIT or Apache-2.0), contribution guide with DCO sign-off,
+  governance, security policy and code of conduct.
+- CI on Windows, Linux and macOS: formatting, clippy, tests, docs,
+  `cargo deny`, DCO and secret scanning.
+- `clear_screen`: a Vulkan window cleared with dynamic rendering.
+- Instructions for coding agents (`AGENTS.md`).

@@ -43,9 +43,10 @@ an arm64 phone.
 
 ## M2: Vertical slice, the first public release (v0.1) (current)
 
-Status: in progress. `tessaly_jobs` and the minimal `tessaly_ecs` exist (see
-[RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)); nothing renders through them
-yet.
+Status: in progress. `tessaly_jobs`, the minimal `tessaly_ecs` (see
+[RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)) and `tessaly_math` exist, and
+the `cube_field` example renders ECS entities updated on the job system. The
+[development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.
 - `tessaly_assets`: glTF import and a cooker to a binary runtime format

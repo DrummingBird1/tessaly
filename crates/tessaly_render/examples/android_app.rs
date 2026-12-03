@@ -1,5 +1,5 @@
-//! The examples as an Android app: the textured mesh, and the triangle after
-//! a tap. Each further tap switches between them.
+//! The examples as an Android app: the textured mesh first; each tap moves on
+//! to the next scene (cube field, triangle, then back to the mesh).
 //!
 //! Needs the Android NDK and `cargo-apk` (see CONTRIBUTING.md):
 //!
@@ -17,16 +17,19 @@ mod common;
 #[cfg(target_os = "android")]
 mod app {
     use super::common::Example;
-    use super::common::scenes::{MeshScene, TriangleScene};
+    use super::common::scenes::{CubeFieldScene, MeshScene, TriangleScene};
     use tessaly_render::{RenderGraph, TextureId};
     use tessaly_rhi::{Format, Result};
     use tessaly_rhi_vulkan::VulkanDevice;
     use winit::platform::android::activity::AndroidApp;
 
+    const SCENE_NAMES: [&str; 3] = ["textured mesh", "cube field", "triangle"];
+
     struct Scenes {
         triangle: TriangleScene,
         mesh: MeshScene,
-        show_triangle: bool,
+        field: CubeFieldScene,
+        current: usize,
     }
 
     impl Example for Scenes {
@@ -41,11 +44,26 @@ mod app {
                     return Err(err);
                 }
             };
+            let field = match CubeFieldScene::new(device, format) {
+                Ok(field) => field,
+                Err(err) => {
+                    triangle.destroy(device);
+                    mesh.destroy(device);
+                    return Err(err);
+                }
+            };
             Ok(Self {
                 triangle,
                 mesh,
-                show_triangle: false,
+                field,
+                current: 0,
             })
+        }
+
+        fn update(&mut self, time: f32) {
+            if self.current == 1 {
+                self.field.update(time);
+            }
         }
 
         fn render(
@@ -57,31 +75,30 @@ mod app {
             height: u32,
             time: f32,
         ) {
-            if self.show_triangle {
-                let aspect = width as f32 / height.max(1) as f32;
-                self.triangle
-                    .add_to_graph(graph, target, aspect, time * 0.8);
-            } else {
-                self.mesh
-                    .add_to_graph(device, graph, target, width, height, time);
+            match self.current {
+                0 => self
+                    .mesh
+                    .add_to_graph(device, graph, target, width, height, time),
+                1 => self
+                    .field
+                    .add_to_graph(device, graph, target, width, height),
+                _ => {
+                    let aspect = width as f32 / height.max(1) as f32;
+                    self.triangle
+                        .add_to_graph(graph, target, aspect, time * 0.8);
+                }
             }
         }
 
         fn destroy(self, device: &mut VulkanDevice) {
             self.triangle.destroy(device);
             self.mesh.destroy(device);
+            self.field.destroy(device);
         }
 
         fn tapped(&mut self) {
-            self.show_triangle = !self.show_triangle;
-            log::info!(
-                "showing the {}",
-                if self.show_triangle {
-                    "triangle"
-                } else {
-                    "textured mesh"
-                }
-            );
+            self.current = (self.current + 1) % SCENE_NAMES.len();
+            log::info!("showing the {}", SCENE_NAMES[self.current]);
         }
     }
 
