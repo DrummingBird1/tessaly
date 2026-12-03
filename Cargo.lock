@@ -3305,6 +3305,7 @@ dependencies = [
 name = "tessaly"
 version = "0.1.0"
 dependencies = [
+ "tessaly_anim",
  "tessaly_assets",
  "tessaly_audio",
  "tessaly_core",
@@ -3321,6 +3322,13 @@ dependencies = [
 [[package]]
 name = "tessaly_anim"
 version = "0.1.0"
+dependencies = [
+ "criterion",
+ "serde",
+ "tessaly_assets",
+ "tessaly_ecs",
+ "tessaly_math",
+]
 
 [[package]]
 name = "tessaly_assets"
@@ -3392,6 +3400,8 @@ dependencies = [
  "log",
  "png",
  "serde",
+ "tessaly_anim",
+ "tessaly_assets",
  "tessaly_audio",
  "tessaly_core",
  "tessaly_ecs",
@@ -3451,6 +3461,7 @@ dependencies = [
  "log",
  "png",
  "serde",
+ "tessaly_anim",
  "tessaly_assets",
  "tessaly_core",
  "tessaly_ecs",

@@ -4,6 +4,27 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Animation (M5, PR #26)
+
+- RFC 0010 splits animation in two: moving nodes now, skinning next.
+  Moving nodes already covers doors, fans, vehicles and characters built
+  from parts, and it needs no new shader.
+- The importer used to forget which glTF node became which engine node;
+  animations point at nodes by index, so it now keeps that map. Cooked
+  scenes store the animations after the nodes, as format version 3.
+- Poses are never stored in the world. `Models` samples each animated
+  entity's pose while it builds the instances it draws anyway, so loading
+  an animated model does not create an entity per node.
+- The first test of a turning arm failed: it rotated the wrong way. The
+  key turned exactly half a circle, and spherical interpolation takes the
+  shorter way, which for half a circle is either way. glTF files avoid
+  such keys; the test now turns a quarter.
+- The player only knows its own clock. Looping and holding at the end are
+  applied when sampling, so `advance_animations` does not need to look up
+  the length of each animation.
+- The editor's demo gained a windmill, a cooked model built from the
+  built-in shapes, whose sails turn in Play.
+
 ## 2026-12-04: Sound (M5, PR #25)
 
 - RFC 0009 plans audio in three layers: decoded `Sound`s, a `Mixer` that
@@ -47,8 +68,10 @@ request or a group of related ones. The milestones are described in
   because instantiating a module also burns fuel and new stores start with
   none.
 - The compiled example scripts are committed with a manifest of source
-  hashes, like the compiled shaders. CI rebuilds them on Linux and checks
-  the bytes match the ones built on Windows.
+  hashes, like the compiled shaders. CI rebuilds them on Linux, checks that
+  they were built from the committed sources and runs the tests on the
+  fresh build. Comparing the bytes failed: Linux and Windows builds of the
+  same source differ.
 - In the editor's demo the lamp now spins (`spinner`, faster while Space is
   held over the viewport) and the ball kicks itself up whenever it lands
   (`bouncer`).

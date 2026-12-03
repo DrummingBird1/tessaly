@@ -6,12 +6,16 @@
 //! once and turns the world's model entities into instances every frame;
 //! [`SceneRenderer::add_scenes_to_graph`](crate::SceneRenderer::add_scenes_to_graph)
 //! then draws them.
+//!
+//! An entity that also has an [`AnimationPlayer`] is drawn in the pose of
+//! its player's animation, sampled from the model file's animations.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tessaly_assets::{MaterialData, NodeData, SceneData, shapes};
+use tessaly_anim::{AnimationPlayer, node_matrices, pose};
+use tessaly_assets::{AnimationData, MaterialData, NodeData, SceneData, shapes};
 use tessaly_ecs::{Entity, GlobalTransform, SceneRegistry, World};
 use tessaly_math::{Aabb, Mat4, Transform, Vec3};
 use tessaly_rhi::{Device, Error, Result};
@@ -91,6 +95,15 @@ pub fn load_scene_file<D: Device>(device: &mut D, path: &Path) -> Result<SceneDa
     }
 }
 
+/// The node hierarchy of a model file and its animations.
+struct Rig {
+    nodes: Vec<NodeData>,
+    animations: Vec<AnimationData>,
+}
+
+/// A model entity: where it is and how it is posed.
+type User<'w> = (Entity, Mat4, Option<&'w AnimationPlayer>);
+
 enum Entry {
     Loaded {
         scene: GpuScene,
@@ -98,6 +111,8 @@ enum Entry {
         base: Vec<Instance>,
         /// The bounds of `base`.
         bounds: Aabb,
+        /// What posing animated entities needs.
+        rig: Box<Rig>,
     },
     Failed(String),
 }
@@ -131,7 +146,7 @@ impl Models {
     /// is reported by [`errors`](Self::errors) and not tried again until
     /// [`reload`](Self::reload).
     pub fn update<D: Device>(&mut self, device: &mut D, world: &World) {
-        let mut users: BTreeMap<String, Vec<(Entity, Mat4)>> = BTreeMap::new();
+        let mut users: BTreeMap<String, Vec<User<'_>>> = BTreeMap::new();
         for (entity, model) in world.query::<(Entity, &Model)>() {
             let matrix = world.get::<GlobalTransform>(entity).map_or_else(
                 || {
@@ -141,10 +156,11 @@ impl Models {
                 },
                 |global| global.0,
             );
-            users
-                .entry(model.path.clone())
-                .or_default()
-                .push((entity, matrix));
+            users.entry(model.path.clone()).or_default().push((
+                entity,
+                matrix,
+                world.get::<AnimationPlayer>(entity),
+            ));
         }
         for path in users.keys() {
             if !self.entries.contains_key(path) {
@@ -158,16 +174,32 @@ impl Models {
                 scene,
                 base,
                 bounds,
+                rig,
             } = entry
             else {
                 continue;
             };
             scene.instances.clear();
-            for &(entity, matrix) in users.get(path).map_or(&[][..], Vec::as_slice) {
-                scene.instances.extend(base.iter().map(|instance| Instance {
-                    mesh: instance.mesh,
-                    transform: matrix * instance.transform,
-                }));
+            for &(entity, matrix, player) in users.get(path).map_or(&[][..], Vec::as_slice) {
+                match player.filter(|_| !rig.animations.is_empty()) {
+                    Some(player) => {
+                        let posed =
+                            node_matrices(&rig.nodes, &pose(&rig.nodes, &rig.animations, player));
+                        scene
+                            .instances
+                            .extend(rig.nodes.iter().zip(posed).filter_map(|(node, transform)| {
+                                Some(Instance {
+                                    mesh: node.mesh?,
+                                    transform: matrix * transform,
+                                })
+                            }));
+                    }
+                    None => scene.instances.extend(base.iter().map(|instance| Instance {
+                        mesh: instance.mesh,
+                        transform: matrix * instance.transform,
+                    })),
+                }
+                // Animated models keep the bounds of their rest pose.
                 self.placed.push((entity, bounds.transformed(&matrix)));
             }
         }
@@ -181,8 +213,8 @@ impl Models {
             }
             None => load_scene_file(device, &self.root.join(path)),
         };
-        match data.and_then(|data| GpuScene::upload(device, &data)) {
-            Ok(scene) => {
+        match data.and_then(|data| Ok((GpuScene::upload(device, &data)?, data))) {
+            Ok((scene, data)) => {
                 let base = scene.instances.clone();
                 let bounds = scene.bounds();
                 log::info!("loaded model {path}");
@@ -190,6 +222,10 @@ impl Models {
                     scene,
                     base,
                     bounds,
+                    rig: Box::new(Rig {
+                        nodes: data.nodes,
+                        animations: data.animations,
+                    }),
                 }
             }
             Err(err) => {
@@ -226,6 +262,16 @@ impl Models {
             .collect();
         errors.sort_unstable();
         errors
+    }
+
+    /// The names of the animations of the model at `path`, if it is loaded.
+    pub fn animation_names(&self, path: &str) -> Option<Vec<&str>> {
+        match self.entries.get(path)? {
+            Entry::Loaded { rig, .. } => {
+                Some(rig.animations.iter().map(|a| a.name.as_str()).collect())
+            }
+            Entry::Failed(_) => None,
+        }
     }
 
     /// The world-space bounds of every model entity drawn in the last

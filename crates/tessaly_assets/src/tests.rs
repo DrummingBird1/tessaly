@@ -62,19 +62,45 @@ fn test_gltf() -> String {
         buffer.extend(i.to_le_bytes());
     }
     assert_eq!(buffer.len(), 92);
+
+    // Animation keyframes: times, translations, rotations and cubic-spline
+    // scales (in-tangent, value, out-tangent per key).
+    let mut keys = Vec::new();
+    let floats = |keys: &mut Vec<u8>, values: &[f32]| {
+        keys.extend(values.iter().flat_map(|f| f.to_le_bytes()));
+    };
+    floats(&mut keys, &[0.0, 1.0, 2.0]);
+    floats(&mut keys, &[0.0, 2.0, 0.0, 1.0, 2.0, 0.0, 2.0, 2.0, 0.0]);
+    floats(
+        &mut keys,
+        &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+    );
+    for key in 0..3 {
+        let s = 1.0 + key as f32;
+        floats(&mut keys, &[0.0, 0.0, 0.0, s, s, s, 0.0, 0.0, 0.0]);
+    }
+    assert_eq!(keys.len(), 204);
     format!(
         r#"{{
   "asset": {{ "version": "2.0" }},
-  "buffers": [{{ "byteLength": 92, "uri": "data:application/octet-stream;base64,{buffer}" }}],
+  "buffers": [
+    {{ "byteLength": 92, "uri": "data:application/octet-stream;base64,{buffer}" }},
+    {{ "byteLength": 204, "uri": "data:application/octet-stream;base64,{keys}" }}
+  ],
   "bufferViews": [
     {{ "buffer": 0, "byteOffset": 0, "byteLength": 48, "target": 34962 }},
     {{ "buffer": 0, "byteOffset": 48, "byteLength": 32, "target": 34962 }},
-    {{ "buffer": 0, "byteOffset": 80, "byteLength": 12, "target": 34963 }}
+    {{ "buffer": 0, "byteOffset": 80, "byteLength": 12, "target": 34963 }},
+    {{ "buffer": 1, "byteOffset": 0, "byteLength": 204 }}
   ],
   "accessors": [
     {{ "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] }},
     {{ "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2" }},
-    {{ "bufferView": 2, "componentType": 5123, "count": 6, "type": "SCALAR" }}
+    {{ "bufferView": 2, "componentType": 5123, "count": 6, "type": "SCALAR" }},
+    {{ "bufferView": 3, "byteOffset": 0, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [2] }},
+    {{ "bufferView": 3, "byteOffset": 12, "componentType": 5126, "count": 3, "type": "VEC3" }},
+    {{ "bufferView": 3, "byteOffset": 48, "componentType": 5126, "count": 3, "type": "VEC4" }},
+    {{ "bufferView": 3, "byteOffset": 96, "componentType": 5126, "count": 9, "type": "VEC3" }}
   ],
   "images": [{{ "uri": "data:image/png;base64,{image}", "name": "checker" }}],
   "textures": [{{ "source": 0 }}],
@@ -104,11 +130,25 @@ fn test_gltf() -> String {
     {{ "name": "child", "mesh": 0, "rotation": [0, 0, 0.70710678, 0.70710678], "scale": [2, 2, 2] }},
     {{ "name": "second", "mesh": 0, "translation": [5, 0, 0] }}
   ],
+  "animations": [{{
+    "name": "wobble",
+    "samplers": [
+      {{ "input": 3, "output": 4 }},
+      {{ "input": 3, "output": 5, "interpolation": "STEP" }},
+      {{ "input": 3, "output": 6, "interpolation": "CUBICSPLINE" }}
+    ],
+    "channels": [
+      {{ "sampler": 0, "target": {{ "node": 0, "path": "translation" }} }},
+      {{ "sampler": 1, "target": {{ "node": 2, "path": "rotation" }} }},
+      {{ "sampler": 2, "target": {{ "node": 1, "path": "scale" }} }}
+    ]
+  }}],
   "scenes": [{{ "nodes": [0, 2] }}],
   "scene": 0
 }}"#,
         buffer = base64(&buffer),
         image = base64(&png_2x2()),
+        keys = base64(&keys),
     )
 }
 
@@ -175,6 +215,42 @@ fn imports_meshes_materials_textures_and_nodes() {
     let bounds = scene.bounds();
     assert!(bounds.min.abs_diff_eq(Vec3::new(-2.0, 0.0, 0.0), 1e-5));
     assert!(bounds.max.abs_diff_eq(Vec3::new(6.0, 4.0, 0.0), 1e-5));
+}
+
+#[test]
+fn imports_animations() {
+    use crate::{AnimatedProperty, Interpolation};
+
+    let scene = import_test_scene("animations");
+    assert_eq!(scene.animations.len(), 1);
+    let wobble = &scene.animations[0];
+    assert_eq!(wobble.name, "wobble");
+    assert_eq!(wobble.duration, 2.0);
+    let summary: Vec<_> = wobble
+        .channels
+        .iter()
+        .map(|c| {
+            (
+                scene.nodes[c.node as usize].name.as_str(),
+                c.property,
+                c.interpolation,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("root", AnimatedProperty::Translation, Interpolation::Linear),
+            ("second", AnimatedProperty::Rotation, Interpolation::Step),
+            ("child", AnimatedProperty::Scale, Interpolation::CubicSpline),
+        ]
+    );
+    assert_eq!(wobble.channels[0].times, [0.0, 1.0, 2.0]);
+    assert_eq!(wobble.channels[0].values[1], [1.0, 2.0, 0.0, 0.0]);
+    assert_eq!(wobble.channels[1].values[2], [0.0, 0.0, 0.0, 1.0]);
+    // Three values per key: the value is the middle one.
+    assert_eq!(wobble.channels[2].values.len(), 9);
+    assert_eq!(wobble.channels[2].values[4], [2.0, 2.0, 2.0, 0.0]);
 }
 
 #[test]

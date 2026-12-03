@@ -87,12 +87,13 @@ fn main() -> ExitCode {
         .map(|t| format!("{:?}", t.format))
         .collect();
     println!(
-        "{output}: {} nodes, {} meshes ({vertices} vertices, {triangles} triangles), {} materials, {} textures ({}), {} bytes",
+        "{output}: {} nodes, {} meshes ({vertices} vertices, {triangles} triangles), {} materials, {} textures ({}), {} animations, {} bytes",
         scene.nodes.len(),
         scene.meshes.len(),
         scene.materials.len(),
         scene.textures.len(),
         formats.into_iter().collect::<Vec<_>>().join(", "),
+        scene.animations.len(),
         bytes.len()
     );
     ExitCode::SUCCESS

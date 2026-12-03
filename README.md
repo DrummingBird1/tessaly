@@ -11,8 +11,8 @@ improve it and ship with it.
 > cooked glTF scenes with physically based shading, cascaded shadows,
 > clustered lights and GPU-compressed textures on Windows, Linux and Android,
 > driven by a job system and a minimal ECS, with Jolt physics, hot-reload,
-> a first editor, WebAssembly scripting and 3D audio. There is no animation
-> or in-game UI yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
+> a first editor, WebAssembly scripting, 3D audio and node animation. There
+> is no skinning or in-game UI yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
 > [changelog](CHANGELOG.md).
 
 ## Goals
@@ -105,7 +105,9 @@ Implemented so far: `tessaly_rhi` and its Vulkan backend
 `tessaly_rhi_vulkan`, `tessaly_shader`, the render graph and scene renderer
 in `tessaly_render`, the job system in `tessaly_jobs`, a minimal ECS in
 `tessaly_ecs`, the math types in `tessaly_math`, glTF import and cooked
-scenes in `tessaly_assets`, profiling hooks in `tessaly_core`, and the
+scenes in `tessaly_assets`, physics in `tessaly_physics`, scripting in
+`tessaly_script`, audio in `tessaly_audio`, animation in `tessaly_anim`,
+the editor in `apps/editor`, profiling hooks in `tessaly_core`, and the
 `tessaly_cook` tool. The other crates are still placeholders; each one says in
 its documentation which milestone implements it. The
 [development log](docs/DEVLOG.md) lists what changed.

@@ -944,3 +944,68 @@ fn egui_ui() {
         pixels
     });
 }
+
+#[test]
+fn animated_models_are_posed() {
+    use tessaly_anim::AnimationPlayer;
+    use tessaly_assets::{AnimatedProperty, AnimationData, ChannelData, Interpolation};
+    use tessaly_ecs::World;
+    use tessaly_math::Transform;
+    use tessaly_render::{Model, Models};
+
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    // A cube that slides from x = 0 to x = 4 over two seconds.
+    let mut scene = tessaly_render::model::builtin_scene("builtin:cube").unwrap();
+    scene.nodes[0].name = "cube".to_owned();
+    scene.animations.push(AnimationData {
+        name: "slide".to_owned(),
+        duration: 2.0,
+        channels: vec![ChannelData {
+            node: 0,
+            property: AnimatedProperty::Translation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 2.0],
+            values: vec![[0.0; 4], [4.0, 0.0, 0.0, 0.0]],
+        }],
+    });
+    let dir = std::env::temp_dir().join(format!("tessaly-anim-model-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("slide.tscene"),
+        tessaly_assets::write_scene(&scene),
+    )
+    .unwrap();
+
+    let mut world = World::new();
+    let still = world.spawn((
+        Transform::from_translation(Vec3::new(0.0, 10.0, 0.0)),
+        Model::new("slide.tscene"),
+    ));
+    let moving = world.spawn((
+        Transform::from_translation(Vec3::new(0.0, 20.0, 0.0)),
+        Model::new("slide.tscene"),
+        AnimationPlayer {
+            time: 1.5,
+            ..AnimationPlayer::new("slide")
+        },
+    ));
+    let mut models = Models::new(&dir);
+    models.update(&mut device, &world);
+    assert!(models.errors().is_empty(), "{:?}", models.errors());
+    assert_eq!(models.animation_names("slide.tscene"), Some(vec!["slide"]));
+    let positions: Vec<Vec3> = models.scenes()[0]
+        .instances
+        .iter()
+        .map(|i| i.transform.transform_point3(Vec3::ZERO))
+        .collect();
+    // Without a player the model stays as authored; with one it is three
+    // quarters of the way along.
+    assert_eq!(
+        positions,
+        [Vec3::new(0.0, 10.0, 0.0), Vec3::new(3.0, 20.0, 0.0)]
+    );
+    assert!(models.entity_bounds(still).is_some() && models.entity_bounds(moving).is_some());
+    models.destroy(&mut device);
+    let _ = std::fs::remove_dir_all(&dir);
+}

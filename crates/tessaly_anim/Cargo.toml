@@ -1,6 +1,6 @@
 [package]
 name = "tessaly_anim"
-description = "Skeletal animation: skinning, blend trees and state machines."
+description = "Animation: keyframe sampling, players and crossfades."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,17 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+tessaly_assets.workspace = true
+tessaly_ecs.workspace = true
+tessaly_math.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "anim"
+harness = false
 
 [lints]
 workspace = true

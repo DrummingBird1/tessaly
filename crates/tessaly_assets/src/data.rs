@@ -270,6 +270,55 @@ pub struct NodeData {
     pub mesh: Option<u32>,
 }
 
+/// The property of a node an animation channel drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AnimatedProperty {
+    /// `Transform::translation`; values are `[x, y, z, 0]`.
+    Translation,
+    /// `Transform::rotation`; values are quaternions `[x, y, z, w]`.
+    Rotation,
+    /// `Transform::scale`; values are `[x, y, z, 0]`.
+    Scale,
+}
+
+/// How values between keyframes are found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Interpolation {
+    /// The value of the previous keyframe.
+    Step,
+    /// Straight lines; rotations use spherical interpolation.
+    Linear,
+    /// Hermite splines: each keyframe has an in-tangent, a value and an
+    /// out-tangent, in that order.
+    CubicSpline,
+}
+
+/// Keyframes of one property of one node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChannelData {
+    /// Index into [`SceneData::nodes`].
+    pub node: u32,
+    /// What the channel animates.
+    pub property: AnimatedProperty,
+    /// How it interpolates.
+    pub interpolation: Interpolation,
+    /// Keyframe times in seconds, increasing.
+    pub times: Vec<f32>,
+    /// One value per keyframe, or three for [`Interpolation::CubicSpline`].
+    pub values: Vec<[f32; 4]>,
+}
+
+/// A named animation of a scene's nodes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimationData {
+    /// Name from the source file, possibly empty.
+    pub name: String,
+    /// The time of the last keyframe of any channel, in seconds.
+    pub duration: f32,
+    /// The animated properties.
+    pub channels: Vec<ChannelData>,
+}
+
 /// Everything imported from one source file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneData {
@@ -282,6 +331,8 @@ pub struct SceneData {
     pub textures: Vec<TextureData>,
     /// Nodes, parents before children.
     pub nodes: Vec<NodeData>,
+    /// Animations of the nodes.
+    pub animations: Vec<AnimationData>,
 }
 
 impl SceneData {
