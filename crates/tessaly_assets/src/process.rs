@@ -94,9 +94,11 @@ pub fn generate_mips(
         "RGBA8 data has the wrong size"
     );
     let srgb = format.is_srgb();
+    // Every source value is one of 256 bytes: decode them once.
+    let srgb_table: [f32; 256] = std::array::from_fn(|c| srgb_to_linear(c as u8));
     let decode = |c: u8, channel: usize| {
         if srgb && channel < 3 {
-            srgb_to_linear(c)
+            srgb_table[usize::from(c)]
         } else {
             f32::from(c) / 255.0
         }

@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Benchmarks and Miri (M2, PR #16)
+
+- Criterion benchmarks for the ECS (spawning, iterating with one thread and
+  with jobs, adding components), the job system, frustum culling, and asset
+  processing (mips, tangents, cooked scenes, KTX2).
+- CI benchmarks the base branch and each pull request on the same runner and
+  annotates every benchmark more than 10% slower, with a summary table.
+- CI runs the `tessaly_jobs` tests under Miri, as ADR 0016 requires for
+  crates with `unsafe` code that does not call the GPU.
+- First numbers on the development machine: iterating 10,000 entities takes
+  7 µs and culling 10,000 boxes 53 µs. The mip chain of a 512x512 sRGB
+  texture took 18 ms; decoding sRGB through a 256-entry table instead of
+  `powf` brought it to 5 ms, with identical output.
+
 ## 2026-12-03: GPU pass timings and Tracy (M2, PR #15)
 
 - `Device::gpu_timings()`: the Vulkan backend writes timestamp queries

@@ -31,6 +31,8 @@ repository = "https://github.com/DrummingBird1/tessaly"
 authors = ["Tessaly contributors"]
 
 [workspace.dependencies]
+# Benchmarks. Plots and parallel analysis are left out to keep builds small.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 tessaly_anim = { path = "crates/tessaly_anim", version = "0.1.0" }
 tessaly_assets = { path = "crates/tessaly_assets", version = "0.1.0" }
 tessaly_audio = { path = "crates/tessaly_audio", version = "0.1.0" }

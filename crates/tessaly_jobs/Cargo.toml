@@ -12,5 +12,12 @@ authors.workspace = true
 crossbeam-deque = "0.8"
 log = "0.4"
 
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "jobs"
+harness = false
+
 [lints]
 workspace = true
