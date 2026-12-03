@@ -53,10 +53,12 @@ jobs:
       # ADR 0016: crates with unsafe code that does not call the GPU.
       # crossbeam-epoch turns integers into pointers, which the default
       # Stacked Borrows model reports as undefined behavior; Tree Borrows
-      # models it and still checks our own unsafe code.
+      # models it and still checks our own unsafe code. Its global garbage
+      # collector keeps a record per thread until the process exits, which
+      # Miri reports as leaks, so leaks are not checked here.
       - run: cargo +nightly miri test -p tessaly_jobs --locked
         env:
-          MIRIFLAGS: -Zmiri-tree-borrows -Zmiri-permissive-provenance
+          MIRIFLAGS: -Zmiri-tree-borrows -Zmiri-permissive-provenance -Zmiri-ignore-leaks
 
   bench:
     name: Benchmarks against the base branch
