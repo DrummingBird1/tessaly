@@ -36,6 +36,7 @@ pub struct Swapchain {
     render_finished: Vec<vk::Semaphore>,
     format: vk::SurfaceFormatKHR,
     extent: vk::Extent2D,
+    ignore_suboptimal: bool,
 }
 
 impl Swapchain {
@@ -57,6 +58,7 @@ impl Swapchain {
             render_finished: Vec::new(),
             format: vk::SurfaceFormatKHR::default(),
             extent: vk::Extent2D::default(),
+            ignore_suboptimal: false,
         };
         swapchain.recreate(extent)?;
         Ok(swapchain)
@@ -83,16 +85,31 @@ impl Swapchain {
             )
         };
 
-        let format = formats
-            .iter()
-            .copied()
-            .find(|f| {
-                f.format == vk::Format::B8G8R8A8_SRGB
-                    && f.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR
+        // An sRGB format, so shaders write linear colors. Desktop drivers
+        // usually offer BGRA, Android drivers RGBA.
+        let format = [vk::Format::B8G8R8A8_SRGB, vk::Format::R8G8B8A8_SRGB]
+            .into_iter()
+            .find_map(|wanted| {
+                formats.iter().copied().find(|f| {
+                    f.format == wanted && f.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR
+                })
             })
             .or_else(|| formats.first().copied())
             .unwrap_or_default();
 
+        // On Android, a rotated display reports a rotated `current_transform`.
+        // The renderer does not pre-rotate its output yet, so the swapchain
+        // keeps the window's orientation and the compositor rotates it. Drivers
+        // differ in which orientation `current_extent` uses, so it is matched
+        // to the window's orientation.
+        let pre_transform = if caps
+            .supported_transforms
+            .contains(vk::SurfaceTransformFlagsKHR::IDENTITY)
+        {
+            vk::SurfaceTransformFlagsKHR::IDENTITY
+        } else {
+            caps.current_transform
+        };
         let extent = if caps.current_extent.width == u32::MAX {
             vk::Extent2D {
                 width: extent
@@ -102,9 +119,27 @@ impl Swapchain {
                     .height
                     .clamp(caps.min_image_extent.height, caps.max_image_extent.height),
             }
+        } else if pre_transform != caps.current_transform
+            && (caps.current_extent.width > caps.current_extent.height)
+                != (extent.width > extent.height)
+        {
+            vk::Extent2D {
+                width: caps.current_extent.height,
+                height: caps.current_extent.width,
+            }
         } else {
             caps.current_extent
         };
+        // Presenting without the surface's transform makes Android report
+        // every frame as suboptimal; that is expected and not a reason to
+        // recreate the swapchain.
+        self.ignore_suboptimal = pre_transform != caps.current_transform;
+        log::debug!(
+            "surface: current extent {}x{}, transform {:?}",
+            caps.current_extent.width,
+            caps.current_extent.height,
+            caps.current_transform,
+        );
 
         let mut image_count = caps.min_image_count + 1;
         if caps.max_image_count != 0 {
@@ -131,7 +166,7 @@ impl Swapchain {
             .image_array_layers(1)
             .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_DST)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .pre_transform(caps.current_transform)
+            .pre_transform(pre_transform)
             .composite_alpha(composite_alpha)
             // FIFO is the only present mode every implementation must support.
             .present_mode(vk::PresentModeKHR::FIFO)
@@ -194,7 +229,7 @@ impl Swapchain {
                     image: self.images[i],
                     view: self.views[i],
                     render_finished: self.render_finished[i],
-                    suboptimal,
+                    suboptimal: suboptimal && !self.ignore_suboptimal,
                 }))
             }
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(None),
@@ -217,7 +252,7 @@ impl Swapchain {
         // SAFETY: `image` was acquired from this swapchain, and the queue
         // supports presentation to its surface.
         match unsafe { self.loader.queue_present(self.context.queue(), &info) } {
-            Ok(suboptimal) => Ok(suboptimal || image.suboptimal),
+            Ok(suboptimal) => Ok((suboptimal && !self.ignore_suboptimal) || image.suboptimal),
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(true),
             Err(err) => Err(err.into()),
         }
