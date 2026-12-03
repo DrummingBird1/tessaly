@@ -42,6 +42,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo doc --workspace --no-deps        # RUSTDOCFLAGS="-D warnings"
 cargo deny check
+cargo bench -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets --bench '*'
 cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 cargo run -p tessaly_render --example triangle -- --frames 300
 cargo run -p tessaly_render --example textured_mesh -- --frames 300

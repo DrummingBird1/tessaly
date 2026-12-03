@@ -49,8 +49,21 @@ In addition:
   without errors from the Vulkan validation layers (see below).
 - **New behavior has tests.** Rendering features get image-comparison tests once
   that harness exists (milestone M1).
-- **Performance-sensitive code has benchmarks** once the benchmark harness exists
-  (milestone M2), and a pull request must not regress them without a reason.
+- **Performance-sensitive code has benchmarks**, and a pull request must not
+  regress them without a reason. The benchmarks use criterion and live in each
+  crate's `benches` directory. On every pull request, CI runs them on the base
+  branch and on the pull request, and annotates changes slower by more than
+  10% (shared runners are noisy, so this warns rather than fails). To compare
+  locally:
+
+  ```sh
+  cargo bench -p tessaly_ecs --bench '*' -- --save-baseline before
+  # make the change
+  cargo bench -p tessaly_ecs --bench '*' -- --baseline before
+  ```
+- **Unsafe code without the GPU runs under Miri.** CI runs
+  `cargo +nightly miri test` for `tessaly_jobs`; add a crate there when it
+  gains `unsafe`.
 - **Public items are documented.** `missing_docs` is on for every crate.
 
 ## Running the Vulkan examples with validation

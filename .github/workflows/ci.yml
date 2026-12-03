@@ -42,6 +42,41 @@ jobs:
           cargo clippy -p tessaly_render --features tracy --all-targets --locked -- -D warnings
           cargo test -p tessaly_core --features tracy --locked
 
+  miri:
+    name: Miri (unsafe code)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nightly with Miri
+        run: rustup toolchain install nightly --profile minimal --component miri
+      - uses: Swatinem/rust-cache@v2
+      # ADR 0016: crates with unsafe code that does not call the GPU.
+      - run: cargo +nightly miri test -p tessaly_jobs --locked
+
+  bench:
+    name: Benchmarks against the base branch
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      BENCH_PACKAGES: -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets
+      # Shared runners are noisy: only changes above 10% count.
+      BENCH_ARGS: --warm-up-time 1 --measurement-time 3 --noise-threshold 0.10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Benchmark the base branch
+        run: |
+          git checkout --quiet ${{ github.event.pull_request.base.sha }}
+          cargo bench $BENCH_PACKAGES --bench '*' -- $BENCH_ARGS --save-baseline base             || echo "The base branch has no benchmarks to compare against."
+          git checkout --quiet ${{ github.sha }}
+      - name: Benchmark this branch and compare
+        run: |
+          cargo bench $BENCH_PACKAGES --bench '*' --locked -- $BENCH_ARGS --baseline-lenient base             | tee bench.txt
+          .github/scripts/bench-regressions.sh < bench.txt
+
   docs:
     name: Documentation
     runs-on: ubuntu-latest

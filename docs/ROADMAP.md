@@ -54,8 +54,8 @@ tone mapping. Cooked textures are KTX2, compressed on the GPU by `tessaly_cook`
 (BC for desktop, ASTC for mobile). An FPS camera walks through the atrium, a
 test scene built in code, on Windows, Linux and Android. Each render pass is
 timed on the GPU, and Tracy profiling is available behind a feature
-([PROFILING.md](PROFILING.md)). Next: benchmarks with regression alerts, and a
-standard test scene (Sponza or Bistro). The [development log](DEVLOG.md) lists what changed.
+([PROFILING.md](PROFILING.md)). Benchmarks run on every pull request and
+annotate regressions. Next: a standard test scene (Sponza or Bistro). The [development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.
 - `tessaly_assets`: glTF import and a cooker to a binary runtime format
