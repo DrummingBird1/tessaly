@@ -175,7 +175,11 @@ float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
     {
         float3 t = normalize(input.tangent.xyz - n * dot(n, input.tangent.xyz));
         float3 b = cross(n, t) * input.tangent.w;
-        float3 tn = sample_texture(m.textures0.z, pc.sampler, input.uv).xyz * 2.0 - 1.0;
+        // Only x and y are read: z follows from them, so normal maps may be
+        // stored with two channels (BC5).
+        float3 tn;
+        tn.xy = sample_texture(m.textures0.z, pc.sampler, input.uv).xy * 2.0 - 1.0;
+        tn.z = sqrt(saturate(1.0 - dot(tn.xy, tn.xy)));
         tn.xy *= m.emissive_normal_scale.w;
         n = normalize(t * tn.x + b * tn.y + n * tn.z);
     }

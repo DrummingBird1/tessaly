@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Compressed textures in KTX2 (M2, PR #12)
+
+- The RHI knows the block-compressed formats BC1, BC3, BC4, BC5 and ASTC
+  4x4, sizes mip levels by whole blocks, and enables BC or ASTC sampling
+  when the GPU has it (`DeviceInfo::supports_format`).
+- Cooked scenes (format version 2) store each texture as a KTX2 file. The
+  files and their data format descriptors match an independent KTX2
+  implementation byte for byte.
+- The scene renderer uploads compressed textures, reports a clear error when
+  the GPU cannot sample a format, and rebuilds the z of normal maps from x
+  and y, so two-channel (BC5) normal maps work.
+- A GPU test decodes hand-made blocks of every format. The encoders that
+  produce these formats come next.
+
 ## 2026-12-03: Clustered point and spot lights (M2, PR #11)
 
 - `tessaly_render::lights`: point and spot lights (`Light`, with glTF-style

@@ -8,13 +8,15 @@
 //!   the cooked binary format; `tessaly-cook` does both steps from the
 //!   command line.
 //!
-//! Textures are stored as uncompressed RGBA8 for now. KTX2 containers with
-//! BCn (desktop) and ASTC (mobile) compression follow in a later M2 step.
+//! Cooked textures are KTX2 files ([`write_ktx2`], [`read_ktx2`]) in
+//! uncompressed RGBA8 or in the block-compressed formats of
+//! [`TextureFormat`]: BC on desktop GPUs, ASTC on mobile ones.
 
 mod cooked;
 mod data;
 mod error;
 mod gltf_import;
+mod ktx2;
 mod process;
 
 pub use cooked::{FORMAT_VERSION, read_scene, write_scene};
@@ -24,6 +26,7 @@ pub use data::{
 };
 pub use error::{AssetError, Result};
 pub use gltf_import::{import_gltf, import_gltf_slice};
+pub use ktx2::{read_ktx2, write_ktx2};
 pub use process::{generate_mips, generate_normals, generate_tangents};
 
 #[cfg(test)]

@@ -37,6 +37,27 @@ pub struct DeviceInfo {
     pub backend: &'static str,
     /// Number of frames the CPU may record ahead of the GPU.
     pub frames_in_flight: u32,
+    /// Whether textures may use the BC formats (desktop GPUs).
+    pub supports_bc: bool,
+    /// Whether textures may use the ASTC LDR formats (mobile GPUs).
+    pub supports_astc: bool,
+}
+
+impl DeviceInfo {
+    /// Whether textures of `format` can be created and sampled.
+    pub fn supports_format(&self, format: crate::Format) -> bool {
+        use crate::Format;
+        match format {
+            Format::Bc1Unorm
+            | Format::Bc1Srgb
+            | Format::Bc3Unorm
+            | Format::Bc3Srgb
+            | Format::Bc4Unorm
+            | Format::Bc5Unorm => self.supports_bc,
+            Format::Astc4x4Unorm | Format::Astc4x4Srgb => self.supports_astc,
+            _ => true,
+        }
+    }
 }
 
 /// A frame started by [`Device::begin_frame`].

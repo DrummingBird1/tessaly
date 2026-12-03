@@ -62,6 +62,12 @@ trailing bytes. A version mismatch asks for re-cooking. Tests check that
 every truncation and every single-byte corruption is rejected or parsed
 without a panic.
 
+Since format version 2, each texture is stored as its name and a KTX 2.0
+file: one 2D image with a full mip chain, no supercompression, and a Basic
+Data Format Descriptor. The formats are RGBA8 and the 4x4 block formats BC1,
+BC3, BC4, BC5 (desktop) and ASTC (mobile). Tests check the files and
+descriptors against an independent KTX2 implementation.
+
 ### Tool
 
 `tessaly-cook <input.gltf|input.glb> <output.tscene>` imports, cooks and
@@ -90,8 +96,8 @@ for PNG and JPEG decoding), both MIT or Apache-2.0.
 
 ## Unresolved questions
 
-- KTX2 containers and the encoders for BCn (desktop) and ASTC (mobile), and
-  whether encoding runs on the GPU.
+- The encoders for BCn (desktop) and ASTC (mobile), and whether encoding
+  runs on the GPU. (KTX2 containers exist since format version 2.)
 - Samplers from glTF (wrap and filter modes); the runtime uses repeat and
   linear filtering for now.
 - Splitting meshes larger than one index buffer, and meshlet generation for

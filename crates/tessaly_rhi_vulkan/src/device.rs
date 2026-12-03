@@ -165,6 +165,8 @@ impl VulkanDevice {
             name: context.device_name().to_owned(),
             backend: "Vulkan",
             frames_in_flight: FRAMES_IN_FLIGHT,
+            supports_bc: context.supports_bc(),
+            supports_astc: context.supports_astc(),
         };
 
         Ok(Self {
@@ -851,14 +853,13 @@ impl tessaly_rhi::Device for VulkanDevice {
         final_access: Access,
     ) -> Result<()> {
         let desc = self.texture_entry(texture)?.desc;
-        let bpp = u64::from(desc.format.bytes_per_pixel());
         let mut offsets = Vec::new();
         let mut total = 0u64;
         for mip in 0..desc.mip_levels {
             offsets.push(total);
-            let width = u64::from((desc.width >> mip).max(1));
-            let height = u64::from((desc.height >> mip).max(1));
-            total += width * height * bpp;
+            let width = (desc.width >> mip).max(1);
+            let height = (desc.height >> mip).max(1);
+            total += desc.format.level_size(width, height);
         }
         if data.len() as u64 != total {
             return Err(RhiError::InvalidUsage(format!(
@@ -909,9 +910,13 @@ impl tessaly_rhi::Device for VulkanDevice {
             ));
         }
         let desc = self.texture_entry(texture)?.desc;
-        let size = u64::from(desc.width)
-            * u64::from(desc.height)
-            * u64::from(desc.format.bytes_per_pixel());
+        if desc.format.is_compressed() {
+            return Err(RhiError::InvalidUsage(format!(
+                "cannot read back {texture:?}: {:?} is compressed",
+                desc.format
+            )));
+        }
+        let size = desc.format.level_size(desc.width, desc.height);
         let readback_desc = BufferDesc {
             size,
             usage: BufferUsage::TRANSFER_DST,
