@@ -19,7 +19,7 @@ Status: done. CI is green on all three systems, and `clear_screen` runs
 without validation errors on Windows (NVIDIA) and on Linux (Lavapipe, in the
 GPU CI job added in M1).
 
-## M1: RHI and the first triangle (current)
+## M1: RHI and the first triangle
 
 Status: the RHI, the Vulkan backend, Slang compilation, the render graph, both
 examples and the Lavapipe image tests exist (see
@@ -41,7 +41,11 @@ an arm64 phone.
 - CI: image-comparison tests on a software Vulkan driver (Lavapipe), and an
   Android build.
 
-## M2: Vertical slice, the first public release (v0.1)
+## M2: Vertical slice, the first public release (v0.1) (current)
+
+Status: in progress. `tessaly_jobs` and the minimal `tessaly_ecs` exist (see
+[RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)); nothing renders through them
+yet.
 
 - Minimal ECS and job system, enough to drive a scene.
 - `tessaly_assets`: glTF import and a cooker to a binary runtime format
