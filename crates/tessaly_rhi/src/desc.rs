@@ -1,0 +1,325 @@
+//! Descriptions of resources and pipelines.
+
+use bitflags::bitflags;
+
+use crate::format::Format;
+
+bitflags! {
+    /// How a buffer may be used.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct BufferUsage: u32 {
+        /// Vertex buffer.
+        const VERTEX = 1 << 0;
+        /// Index buffer.
+        const INDEX = 1 << 1;
+        /// Uniform buffer.
+        const UNIFORM = 1 << 2;
+        /// Storage buffer, reachable from shaders through its bindless index.
+        const STORAGE = 1 << 3;
+        /// Source of copies.
+        const TRANSFER_SRC = 1 << 4;
+        /// Destination of copies.
+        const TRANSFER_DST = 1 << 5;
+    }
+}
+
+bitflags! {
+    /// How a texture may be used.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct TextureUsage: u32 {
+        /// Sampled in shaders, reachable through its bindless index.
+        const SAMPLED = 1 << 0;
+        /// Read and written by shaders as a storage image.
+        const STORAGE = 1 << 1;
+        /// Color attachment of a render pass.
+        const COLOR_ATTACHMENT = 1 << 2;
+        /// Depth attachment of a render pass.
+        const DEPTH_ATTACHMENT = 1 << 3;
+        /// Source of copies.
+        const TRANSFER_SRC = 1 << 4;
+        /// Destination of copies.
+        const TRANSFER_DST = 1 << 5;
+    }
+}
+
+/// Where a resource's memory lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemoryLocation {
+    /// Fast GPU memory that the CPU cannot access directly.
+    GpuOnly,
+    /// Memory the CPU writes and the GPU reads, such as per-frame constants.
+    CpuToGpu,
+    /// Memory the GPU writes and the CPU reads back.
+    GpuToCpu,
+}
+
+/// Description of a buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BufferDesc {
+    /// Size in bytes. Must not be zero.
+    pub size: u64,
+    /// Allowed uses.
+    pub usage: BufferUsage,
+    /// Where the memory lives.
+    pub memory: MemoryLocation,
+}
+
+/// Description of a 2D texture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TextureDesc {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Number of mip levels, at least 1.
+    pub mip_levels: u32,
+    /// Pixel format.
+    pub format: Format,
+    /// Allowed uses.
+    pub usage: TextureUsage,
+}
+
+impl TextureDesc {
+    /// A texture with one mip level.
+    pub fn new_2d(width: u32, height: u32, format: Format, usage: TextureUsage) -> Self {
+        Self {
+            width,
+            height,
+            mip_levels: 1,
+            format,
+            usage,
+        }
+    }
+}
+
+/// Texture filtering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Filter {
+    /// Nearest texel.
+    Nearest,
+    /// Linear interpolation.
+    Linear,
+}
+
+/// What happens to texture coordinates outside `[0, 1]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AddressMode {
+    /// Tile the texture.
+    Repeat,
+    /// Tile the texture, mirroring every other tile.
+    MirroredRepeat,
+    /// Use the edge texel.
+    ClampToEdge,
+}
+
+/// Description of a sampler.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SamplerDesc {
+    /// Filter when the texture is magnified.
+    pub mag_filter: Filter,
+    /// Filter when the texture is minified.
+    pub min_filter: Filter,
+    /// Filter between mip levels.
+    pub mip_filter: Filter,
+    /// Addressing in every direction.
+    pub address_mode: AddressMode,
+}
+
+impl SamplerDesc {
+    /// Trilinear filtering with repeating coordinates.
+    pub const LINEAR_REPEAT: Self = Self {
+        mag_filter: Filter::Linear,
+        min_filter: Filter::Linear,
+        mip_filter: Filter::Linear,
+        address_mode: AddressMode::Repeat,
+    };
+
+    /// Nearest-texel filtering with clamped coordinates.
+    pub const NEAREST_CLAMP: Self = Self {
+        mag_filter: Filter::Nearest,
+        min_filter: Filter::Nearest,
+        mip_filter: Filter::Nearest,
+        address_mode: AddressMode::ClampToEdge,
+    };
+}
+
+/// Compiled shader code for one entry point, in the backend's format
+/// (SPIR-V for Vulkan).
+#[derive(Clone, Copy, Debug)]
+pub struct ShaderCode<'a> {
+    /// The compiled code.
+    pub bytes: &'a [u8],
+    /// Name of the entry point.
+    pub entry_point: &'a str,
+}
+
+/// Format of one vertex attribute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VertexFormat {
+    /// One `f32`.
+    Float32,
+    /// Two `f32`.
+    Float32x2,
+    /// Three `f32`.
+    Float32x3,
+    /// Four `f32`.
+    Float32x4,
+    /// Four `u8`, normalized to `[0, 1]`.
+    Unorm8x4,
+    /// One `u32`.
+    Uint32,
+}
+
+impl VertexFormat {
+    /// Size in bytes.
+    pub fn size(self) -> u32 {
+        match self {
+            Self::Float32 | Self::Unorm8x4 | Self::Uint32 => 4,
+            Self::Float32x2 => 8,
+            Self::Float32x3 => 12,
+            Self::Float32x4 => 16,
+        }
+    }
+}
+
+/// One attribute of a vertex buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VertexAttribute {
+    /// Shader input location.
+    pub location: u32,
+    /// Format of the data.
+    pub format: VertexFormat,
+    /// Offset from the start of the vertex in bytes.
+    pub offset: u32,
+}
+
+/// Whether a vertex buffer advances per vertex or per instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VertexStepMode {
+    /// Advance per vertex.
+    Vertex,
+    /// Advance per instance.
+    Instance,
+}
+
+/// Layout of one vertex buffer binding.
+#[derive(Clone, Copy, Debug)]
+pub struct VertexBufferLayout<'a> {
+    /// Distance between consecutive elements in bytes.
+    pub stride: u32,
+    /// How the buffer advances.
+    pub step_mode: VertexStepMode,
+    /// The attributes read from this buffer.
+    pub attributes: &'a [VertexAttribute],
+}
+
+/// How primitives are assembled from vertices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PrimitiveTopology {
+    /// Every three vertices form a triangle.
+    TriangleList,
+    /// Each vertex after the second forms a triangle with the previous two.
+    TriangleStrip,
+    /// Every two vertices form a line.
+    LineList,
+    /// Every vertex is a point.
+    PointList,
+}
+
+/// Which faces are culled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CullMode {
+    /// No culling.
+    None,
+    /// Cull front faces.
+    Front,
+    /// Cull back faces.
+    Back,
+}
+
+/// Winding order of front faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FrontFace {
+    /// Counter-clockwise triangles face the viewer.
+    CounterClockwise,
+    /// Clockwise triangles face the viewer.
+    Clockwise,
+}
+
+/// Comparison used by depth testing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CompareOp {
+    /// Never passes.
+    Never,
+    /// Passes if the new value is less.
+    Less,
+    /// Passes if the values are equal.
+    Equal,
+    /// Passes if the new value is less or equal.
+    LessOrEqual,
+    /// Passes if the new value is greater.
+    Greater,
+    /// Passes if the values differ.
+    NotEqual,
+    /// Passes if the new value is greater or equal.
+    GreaterOrEqual,
+    /// Always passes.
+    Always,
+}
+
+/// Color blending.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BlendMode {
+    /// `src * src.a + dst * (1 - src.a)`.
+    Alpha,
+    /// `src + dst * (1 - src.a)`, for premultiplied alpha.
+    PremultipliedAlpha,
+    /// `src + dst`.
+    Additive,
+}
+
+/// One color output of a pipeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ColorTarget {
+    /// Format of the attachment.
+    pub format: Format,
+    /// Blending, or `None` to overwrite.
+    pub blend: Option<BlendMode>,
+}
+
+/// Depth testing and writing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DepthState {
+    /// Format of the depth attachment.
+    pub format: Format,
+    /// Whether passing fragments write their depth.
+    pub write: bool,
+    /// The depth test.
+    pub compare: CompareOp,
+}
+
+/// Description of a graphics pipeline.
+///
+/// Every pipeline shares the device's bindless layout and accepts up to
+/// [`PUSH_CONSTANT_SIZE`](crate::PUSH_CONSTANT_SIZE) bytes of push constants.
+#[derive(Clone, Copy, Debug)]
+pub struct GraphicsPipelineDesc<'a> {
+    /// Debug name.
+    pub label: &'a str,
+    /// The vertex shader.
+    pub vertex: ShaderCode<'a>,
+    /// The fragment shader, or `None` for depth-only pipelines.
+    pub fragment: Option<ShaderCode<'a>>,
+    /// Vertex buffer bindings, in binding-slot order.
+    pub vertex_buffers: &'a [VertexBufferLayout<'a>],
+    /// Primitive assembly.
+    pub topology: PrimitiveTopology,
+    /// Face culling.
+    pub cull_mode: CullMode,
+    /// Winding of front faces.
+    pub front_face: FrontFace,
+    /// Color outputs.
+    pub color_targets: &'a [ColorTarget],
+    /// Depth testing, or `None` without a depth attachment.
+    pub depth: Option<DepthState>,
+}

@@ -9,6 +9,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+bitflags = "2"
+thiserror = "2"
 
 [lints]
 workspace = true
