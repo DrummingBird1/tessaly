@@ -8,9 +8,14 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# Tracy profiling; see `docs/PROFILING.md`.
+tracy = ["tessaly_core/tracy"]
+
 [dependencies]
 log = "0.4"
 tessaly_assets.workspace = true
+tessaly_core.workspace = true
 tessaly_math.workspace = true
 tessaly_rhi.workspace = true
 

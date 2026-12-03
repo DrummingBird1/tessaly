@@ -20,6 +20,7 @@ mod convert;
 mod device;
 mod error;
 mod swapchain;
+mod timing;
 mod validation;
 
 pub use ash;

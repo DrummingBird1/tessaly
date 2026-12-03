@@ -43,6 +43,20 @@ pub struct DeviceInfo {
     pub supports_astc: bool,
 }
 
+/// How long the GPU spent in a named region of a frame: a pass of the render
+/// graph, a region opened with
+/// [`CommandList::begin_debug_label`](crate::CommandList::begin_debug_label),
+/// or the whole frame (named `"frame"`, depth 0).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuTiming {
+    /// Name of the region.
+    pub name: String,
+    /// Nesting depth: 0 for the frame, 1 for regions directly inside it.
+    pub depth: u32,
+    /// Time from the start to the end of the region, in milliseconds.
+    pub milliseconds: f64,
+}
+
 impl DeviceInfo {
     /// Whether textures of `format` can be created and sampled.
     pub fn supports_format(&self, format: crate::Format) -> bool {
@@ -84,6 +98,12 @@ pub trait Device {
 
     /// Facts about the device.
     fn info(&self) -> &DeviceInfo;
+
+    /// GPU timings of the most recent frame the GPU has finished, in the
+    /// order the regions began. That frame is usually
+    /// [`frames_in_flight`](DeviceInfo::frames_in_flight) frames old. Empty
+    /// before the first frame finishes and on GPUs without timestamps.
+    fn gpu_timings(&self) -> &[GpuTiming];
 
     /// Creates a buffer. `label` names it in GPU debuggers.
     fn create_buffer(&mut self, desc: &BufferDesc, label: &str) -> Result<Buffer>;

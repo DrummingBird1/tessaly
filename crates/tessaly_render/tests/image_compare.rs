@@ -296,6 +296,56 @@ fn atrium() {
     });
 }
 
+/// The GPU times every pass of the render graph, inside a whole-frame region,
+/// and reports them once the frame has finished.
+#[test]
+fn gpu_timings_cover_every_pass() {
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+    let mut scene = PbrScene::new(&mut device, FORMAT, CookTarget::Uncompressed).unwrap();
+    // The timings of a frame arrive when its slot is reused.
+    for _ in 0..=device.info().frames_in_flight {
+        render(&mut device, |device, graph, target| {
+            scene
+                .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
+                .unwrap();
+        });
+    }
+    let timings = device.gpu_timings().to_vec();
+    eprintln!("{timings:#?}");
+    if !timings.is_empty() {
+        assert_eq!(timings[0].name, "frame");
+        assert_eq!(timings[0].depth, 0);
+        let passes: Vec<&str> = timings
+            .iter()
+            .filter(|t| t.depth == 1)
+            .map(|t| t.name.as_str())
+            .collect();
+        assert_eq!(passes, ["shadows", "light culling", "scene", "tonemap"]);
+        let inside: f64 = timings
+            .iter()
+            .filter(|t| t.depth == 1)
+            .map(|t| t.milliseconds)
+            .sum();
+        assert!(timings.iter().all(|t| t.milliseconds >= 0.0));
+        // Passes run one after another, inside the frame.
+        assert!(
+            inside <= timings[0].milliseconds * 1.01 + 1e-3,
+            "{timings:?}"
+        );
+    } else {
+        eprintln!("skipped: the GPU writes no timestamps");
+    }
+    scene.destroy(&mut device);
+    drop(device);
+    assert_eq!(
+        validation_error_count(),
+        errors_before,
+        "the validation layers reported errors"
+    );
+}
+
 /// A compute pass writes a storage buffer that a draw then reads, which
 /// exercises compute pipelines, dispatches and the barrier between them.
 #[test]

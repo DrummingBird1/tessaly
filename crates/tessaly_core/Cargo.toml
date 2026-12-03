@@ -8,7 +8,13 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# Profiling with Tracy, listening on localhost only and recording only
+# while the viewer is connected. See `docs/PROFILING.md`.
+tracy = ["dep:tracy-client"]
+
 [dependencies]
+tracy-client = { version = "0.19.1", default-features = false, features = ["enable", "only-localhost", "ondemand"], optional = true }
 
 [lints]
 workspace = true

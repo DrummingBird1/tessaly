@@ -1,3 +1,5 @@
-//! Foundation types shared by every Tessaly crate: logging, handles, allocators and profiling hooks.
-//!
-//! Status: placeholder. See `docs/ROADMAP.md` for when this crate is implemented.
+//! Foundation types shared by every Tessaly crate. For now this is the
+//! profiling hooks in [`profiling`]; logging, handles and allocators follow
+//! (see `docs/ROADMAP.md`).
+
+pub mod profiling;
