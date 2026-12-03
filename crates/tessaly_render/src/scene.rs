@@ -9,15 +9,17 @@
 //! [`crate::shadow`]), point and spot lights culled into clusters (see
 //! [`crate::lights`]), and hemisphere ambient light.
 
+use std::borrow::Cow;
+
 use tessaly_assets::{AlphaMode, SceneData, Submesh, TextureFormat};
 use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
 
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp,
-    ComputePipelineDesc, CullMode, DepthState, Device, Format, FrontFace, GraphicsPipelineDesc,
-    IndexFormat, LoadOp, MemoryLocation, Pipeline, PrimitiveTopology, Result, Sampler, SamplerDesc,
-    ShaderCode, StoreOp, Texture, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout,
-    VertexFormat, VertexStepMode,
+    ComputePipelineDesc, CullMode, DepthState, Device, Error, Format, FrontFace,
+    GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, PrimitiveTopology, Result,
+    Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc, TextureUsage, VertexAttribute,
+    VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
@@ -380,12 +382,9 @@ struct Draw {
 pub struct SceneRenderer {
     /// How the sun's shadows are rendered; may be changed between frames.
     pub shadows: ShadowSettings,
-    pipeline: Pipeline,
-    pipeline_double_sided: Pipeline,
-    shadow_pipeline: Pipeline,
-    shadow_pipeline_masked: Pipeline,
-    tonemap: Pipeline,
-    light_culling: Pipeline,
+    output_format: Format,
+    shaders: SceneShaders,
+    pipelines: Pipelines,
     frame_buffer: Buffer,
     light_buffer: Buffer,
     cluster_buffer: Buffer,
@@ -398,128 +397,25 @@ pub struct SceneRenderer {
 
 impl SceneRenderer {
     /// Creates the renderer for output targets of `output_format`, which
-    /// should be an sRGB format.
+    /// should be an sRGB format, with the shaders built into the engine.
     pub fn new<D: Device>(device: &mut D, output_format: Format) -> Result<Self> {
-        let attributes = [
-            (0, VertexFormat::Float32x3, 0),
-            (1, VertexFormat::Float32x3, 12),
-            (2, VertexFormat::Float32x4, 24),
-            (3, VertexFormat::Float32x2, 40),
-        ]
-        .map(|(location, format, offset)| VertexAttribute {
-            location,
-            format,
-            offset,
-        });
-        let vertex_buffers = [VertexBufferLayout {
-            stride: tessaly_assets::Vertex::SIZE as u32,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &attributes,
-        }];
-        let shadow_vertex_buffers = [VertexBufferLayout {
-            attributes: &[attributes[0], attributes[3]],
-            ..vertex_buffers[0]
-        }];
-        let hdr_target = [ColorTarget {
-            format: HDR_FORMAT,
-            blend: None,
-        }];
-        let scene_pipeline = |cull_mode, label| GraphicsPipelineDesc {
-            label,
-            vertex: ShaderCode {
-                bytes: PBR_SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: PBR_SPV,
-                entry_point: "fs_main",
-            }),
-            vertex_buffers: &vertex_buffers,
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &hdr_target,
-            depth: Some(DepthState {
-                format: DEPTH_FORMAT,
-                write: true,
-                compare: CompareOp::Less,
-            }),
-        };
+        Self::with_shaders(device, output_format, SceneShaders::embedded())
+    }
 
-        let mut created_pipelines = Vec::new();
+    /// Creates the renderer with the given shaders.
+    pub fn with_shaders<D: Device>(
+        device: &mut D,
+        output_format: Format,
+        shaders: SceneShaders,
+    ) -> Result<Self> {
+        let pipelines = Pipelines::create(device, output_format, &shaders)?;
         let mut created_samplers = Vec::new();
         let mut created_buffers = Vec::new();
         let result = (|| -> Result<Self> {
-            let pipeline =
-                device.create_graphics_pipeline(&scene_pipeline(CullMode::Back, "pbr"))?;
-            created_pipelines.push(pipeline);
-            let pipeline_double_sided = device
-                .create_graphics_pipeline(&scene_pipeline(CullMode::None, "pbr double-sided"))?;
-            created_pipelines.push(pipeline_double_sided);
-            let shadow_pipeline_desc = |fragment, label| GraphicsPipelineDesc {
-                label,
-                vertex: ShaderCode {
-                    bytes: SHADOW_SPV,
-                    entry_point: "vs_main",
-                },
-                fragment,
-                vertex_buffers: &shadow_vertex_buffers,
-                topology: PrimitiveTopology::TriangleList,
-                // Both faces cast shadows, so open and double-sided meshes
-                // do too.
-                cull_mode: CullMode::None,
-                front_face: FrontFace::CounterClockwise,
-                color_targets: &[],
-                depth: Some(DepthState {
-                    format: SHADOW_FORMAT,
-                    write: true,
-                    compare: CompareOp::Less,
-                }),
-            };
-            let shadow_pipeline =
-                device.create_graphics_pipeline(&shadow_pipeline_desc(None, "shadow"))?;
-            created_pipelines.push(shadow_pipeline);
-            let shadow_pipeline_masked = device.create_graphics_pipeline(&shadow_pipeline_desc(
-                Some(ShaderCode {
-                    bytes: SHADOW_SPV,
-                    entry_point: "fs_masked",
-                }),
-                "shadow masked",
-            ))?;
-            created_pipelines.push(shadow_pipeline_masked);
-            let tonemap = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-                label: "tonemap",
-                vertex: ShaderCode {
-                    bytes: TONEMAP_SPV,
-                    entry_point: "vs_main",
-                },
-                fragment: Some(ShaderCode {
-                    bytes: TONEMAP_SPV,
-                    entry_point: "fs_main",
-                }),
-                vertex_buffers: &[],
-                topology: PrimitiveTopology::TriangleList,
-                cull_mode: CullMode::None,
-                front_face: FrontFace::CounterClockwise,
-                color_targets: &[ColorTarget {
-                    format: output_format,
-                    blend: None,
-                }],
-                depth: None,
-            })?;
-            created_pipelines.push(tonemap);
             let sampler = device.create_sampler(&SamplerDesc::LINEAR_REPEAT)?;
             created_samplers.push(sampler);
             let hdr_sampler = device.create_sampler(&SamplerDesc::NEAREST_CLAMP)?;
             created_samplers.push(hdr_sampler);
-            let light_culling = device.create_compute_pipeline(&ComputePipelineDesc {
-                label: "light culling",
-                shader: ShaderCode {
-                    bytes: LIGHT_CULLING_SPV,
-                    entry_point: "cs_main",
-                },
-            })?;
-            created_pipelines.push(light_culling);
             let slots = device.info().frames_in_flight + 1;
             let mut buffer = |size, memory, label| {
                 let buffer = device.create_buffer(
@@ -546,12 +442,9 @@ impl SceneRenderer {
             let cluster_buffer = buffer(CLUSTER_BUFFER_SIZE, MemoryLocation::GpuOnly, "clusters")?;
             Ok(Self {
                 shadows: ShadowSettings::default(),
-                pipeline,
-                pipeline_double_sided,
-                shadow_pipeline,
-                shadow_pipeline_masked,
-                tonemap,
-                light_culling,
+                output_format,
+                shaders: shaders.clone(),
+                pipelines,
                 frame_buffer,
                 light_buffer,
                 cluster_buffer,
@@ -563,9 +456,7 @@ impl SceneRenderer {
             })
         })();
         if result.is_err() {
-            for pipeline in created_pipelines {
-                device.destroy_pipeline(pipeline);
-            }
+            pipelines.destroy(device);
             for sampler in created_samplers {
                 device.destroy_sampler(sampler);
             }
@@ -574,6 +465,29 @@ impl SceneRenderer {
             }
         }
         result
+    }
+
+    /// Replaces the SPIR-V of one of the renderer's shaders (see
+    /// [`SceneShaders::set`]) and rebuilds its pipelines, for hot-reload.
+    /// Returns `Ok(false)` if the renderer does not use a shader of that
+    /// name. If a pipeline cannot be built, the renderer keeps the shaders
+    /// and pipelines it had.
+    pub fn reload_shader<D: Device>(
+        &mut self,
+        device: &mut D,
+        name: &str,
+        spirv: Vec<u8>,
+    ) -> Result<bool> {
+        let mut shaders = self.shaders.clone();
+        if !shaders.set(name, spirv) {
+            return Ok(false);
+        }
+        let pipelines = Pipelines::create(device, self.output_format, &shaders)?;
+        // The device destroys the old pipelines once the GPU is done with
+        // the frames that use them.
+        std::mem::replace(&mut self.pipelines, pipelines).destroy(device);
+        self.shaders = shaders;
+        Ok(true)
     }
 
     /// Adds the passes that draw `scene` from `camera` into `target`, which
@@ -719,7 +633,7 @@ impl SceneRenderer {
                 stats.shadow_draws += draws.len() as u32;
                 cascade_draws.push(draws);
             }
-            let (opaque, masked) = (self.shadow_pipeline, self.shadow_pipeline_masked);
+            let (opaque, masked) = (self.pipelines.shadow, self.pipelines.shadow_masked);
             graph
                 .add_pass("shadows")
                 .depth(atlas, LoadOp::Clear(1.0), StoreOp::Store)
@@ -745,7 +659,7 @@ impl SceneRenderer {
             for u in [common.frame_buffer, common.frame_offset] {
                 push.extend_from_slice(&u.to_le_bytes());
             }
-            let culling = self.light_culling;
+            let culling = self.pipelines.light_culling;
             graph
                 .add_pass("light culling")
                 .buffer_access(clusters, Access::ShaderWrite)
@@ -773,7 +687,8 @@ impl SceneRenderer {
         );
         // Where nothing is drawn, the sky shows.
         let background = lighting.sky.extend(1.0).to_array();
-        let (pipeline, pipeline_double_sided) = (self.pipeline, self.pipeline_double_sided);
+        let (pipeline, pipeline_double_sided) =
+            (self.pipelines.scene, self.pipelines.scene_double_sided);
         let mut pass = graph
             .add_pass("scene")
             .color(hdr, LoadOp::Clear(background), StoreOp::Store)
@@ -794,7 +709,8 @@ impl SceneRenderer {
             record_draws(cmd, &draws, pipeline, pipeline_double_sided);
         });
 
-        let (tonemap, hdr_sampler, exposure) = (self.tonemap, point_sampler, lighting.exposure);
+        let (tonemap, hdr_sampler, exposure) =
+            (self.pipelines.tonemap, point_sampler, lighting.exposure);
         graph
             .add_pass("tonemap")
             .read_texture(hdr)
@@ -813,17 +729,227 @@ impl SceneRenderer {
 
     /// Destroys the renderer's resources.
     pub fn destroy<D: Device>(self, device: &mut D) {
-        device.destroy_pipeline(self.pipeline);
-        device.destroy_pipeline(self.pipeline_double_sided);
-        device.destroy_pipeline(self.shadow_pipeline);
-        device.destroy_pipeline(self.shadow_pipeline_masked);
-        device.destroy_pipeline(self.tonemap);
-        device.destroy_pipeline(self.light_culling);
+        self.pipelines.destroy(device);
         device.destroy_buffer(self.frame_buffer);
         device.destroy_buffer(self.light_buffer);
         device.destroy_buffer(self.cluster_buffer);
         device.destroy_sampler(self.sampler);
         device.destroy_sampler(self.hdr_sampler);
+    }
+}
+
+/// The SPIR-V modules a [`SceneRenderer`] builds its pipelines from.
+#[derive(Clone, Debug)]
+pub struct SceneShaders {
+    pbr: Cow<'static, [u8]>,
+    shadow: Cow<'static, [u8]>,
+    tonemap: Cow<'static, [u8]>,
+    light_culling: Cow<'static, [u8]>,
+}
+
+impl SceneShaders {
+    /// The names of the shaders, as the stems of their `.slang` files in
+    /// `crates/tessaly_render/shaders`.
+    pub const NAMES: [&'static str; 4] = ["pbr", "shadow", "tonemap", "light_culling"];
+
+    /// The shaders built into the engine.
+    pub fn embedded() -> Self {
+        Self {
+            pbr: Cow::Borrowed(PBR_SPV),
+            shadow: Cow::Borrowed(SHADOW_SPV),
+            tonemap: Cow::Borrowed(TONEMAP_SPV),
+            light_culling: Cow::Borrowed(LIGHT_CULLING_SPV),
+        }
+    }
+
+    /// The SPIR-V of the shader called `name`, if it is one of
+    /// [`NAMES`](Self::NAMES).
+    pub fn spirv(&self, name: &str) -> Option<&[u8]> {
+        match name {
+            "pbr" => Some(&self.pbr),
+            "shadow" => Some(&self.shadow),
+            "tonemap" => Some(&self.tonemap),
+            "light_culling" => Some(&self.light_culling),
+            _ => None,
+        }
+    }
+
+    /// Replaces the shader called `name` (one of [`NAMES`](Self::NAMES)).
+    /// Returns `false`, changing nothing, for other names.
+    pub fn set(&mut self, name: &str, spirv: Vec<u8>) -> bool {
+        let slot = match name {
+            "pbr" => &mut self.pbr,
+            "shadow" => &mut self.shadow,
+            "tonemap" => &mut self.tonemap,
+            "light_culling" => &mut self.light_culling,
+            _ => return false,
+        };
+        *slot = Cow::Owned(spirv);
+        true
+    }
+}
+
+/// The pipelines of a [`SceneRenderer`], built together so that a reload
+/// replaces all or none of them.
+#[derive(Clone, Copy)]
+struct Pipelines {
+    scene: Pipeline,
+    scene_double_sided: Pipeline,
+    shadow: Pipeline,
+    shadow_masked: Pipeline,
+    tonemap: Pipeline,
+    light_culling: Pipeline,
+}
+
+impl Pipelines {
+    fn create<D: Device>(
+        device: &mut D,
+        output_format: Format,
+        shaders: &SceneShaders,
+    ) -> Result<Self> {
+        let attributes = [
+            (0, VertexFormat::Float32x3, 0),
+            (1, VertexFormat::Float32x3, 12),
+            (2, VertexFormat::Float32x4, 24),
+            (3, VertexFormat::Float32x2, 40),
+        ]
+        .map(|(location, format, offset)| VertexAttribute {
+            location,
+            format,
+            offset,
+        });
+        let vertex_buffers = [VertexBufferLayout {
+            stride: tessaly_assets::Vertex::SIZE as u32,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &attributes,
+        }];
+        let shadow_vertex_buffers = [VertexBufferLayout {
+            attributes: &[attributes[0], attributes[3]],
+            ..vertex_buffers[0]
+        }];
+        let hdr_target = [ColorTarget {
+            format: HDR_FORMAT,
+            blend: None,
+        }];
+        let scene_pipeline = |cull_mode, label| GraphicsPipelineDesc {
+            label,
+            vertex: ShaderCode {
+                bytes: &shaders.pbr,
+                entry_point: "vs_main",
+            },
+            fragment: Some(ShaderCode {
+                bytes: &shaders.pbr,
+                entry_point: "fs_main",
+            }),
+            vertex_buffers: &vertex_buffers,
+            topology: PrimitiveTopology::TriangleList,
+            cull_mode,
+            front_face: FrontFace::CounterClockwise,
+            color_targets: &hdr_target,
+            depth: Some(DepthState {
+                format: DEPTH_FORMAT,
+                write: true,
+                compare: CompareOp::Less,
+            }),
+        };
+        let shadow_pipeline = |fragment, label| GraphicsPipelineDesc {
+            label,
+            vertex: ShaderCode {
+                bytes: &shaders.shadow,
+                entry_point: "vs_main",
+            },
+            fragment,
+            vertex_buffers: &shadow_vertex_buffers,
+            topology: PrimitiveTopology::TriangleList,
+            // Both faces cast shadows, so open and double-sided meshes do
+            // too.
+            cull_mode: CullMode::None,
+            front_face: FrontFace::CounterClockwise,
+            color_targets: &[],
+            depth: Some(DepthState {
+                format: SHADOW_FORMAT,
+                write: true,
+                compare: CompareOp::Less,
+            }),
+        };
+        let tonemap = GraphicsPipelineDesc {
+            label: "tonemap",
+            vertex: ShaderCode {
+                bytes: &shaders.tonemap,
+                entry_point: "vs_main",
+            },
+            fragment: Some(ShaderCode {
+                bytes: &shaders.tonemap,
+                entry_point: "fs_main",
+            }),
+            vertex_buffers: &[],
+            topology: PrimitiveTopology::TriangleList,
+            cull_mode: CullMode::None,
+            front_face: FrontFace::CounterClockwise,
+            color_targets: &[ColorTarget {
+                format: output_format,
+                blend: None,
+            }],
+            depth: None,
+        };
+
+        let mut created = Vec::new();
+        let mut graphics = |device: &mut D, desc: &GraphicsPipelineDesc<'_>| {
+            let pipeline = device.create_graphics_pipeline(desc)?;
+            created.push(pipeline);
+            Ok::<_, Error>(pipeline)
+        };
+        let result = (|| {
+            let scene = graphics(device, &scene_pipeline(CullMode::Back, "pbr"))?;
+            let scene_double_sided =
+                graphics(device, &scene_pipeline(CullMode::None, "pbr double-sided"))?;
+            let shadow = graphics(device, &shadow_pipeline(None, "shadow"))?;
+            let shadow_masked = graphics(
+                device,
+                &shadow_pipeline(
+                    Some(ShaderCode {
+                        bytes: &shaders.shadow,
+                        entry_point: "fs_masked",
+                    }),
+                    "shadow masked",
+                ),
+            )?;
+            let tonemap = graphics(device, &tonemap)?;
+            let light_culling = device.create_compute_pipeline(&ComputePipelineDesc {
+                label: "light culling",
+                shader: ShaderCode {
+                    bytes: &shaders.light_culling,
+                    entry_point: "cs_main",
+                },
+            })?;
+            Ok(Self {
+                scene,
+                scene_double_sided,
+                shadow,
+                shadow_masked,
+                tonemap,
+                light_culling,
+            })
+        })();
+        if result.is_err() {
+            for pipeline in created {
+                device.destroy_pipeline(pipeline);
+            }
+        }
+        result
+    }
+
+    fn destroy<D: Device>(self, device: &mut D) {
+        for pipeline in [
+            self.scene,
+            self.scene_double_sided,
+            self.shadow,
+            self.shadow_masked,
+            self.tonemap,
+            self.light_culling,
+        ] {
+            device.destroy_pipeline(pipeline);
+        }
     }
 }
 

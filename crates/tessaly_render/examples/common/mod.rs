@@ -23,6 +23,10 @@ pub trait Example: Sized {
     /// Window title.
     const TITLE: &'static str;
 
+    /// Whether the example takes arguments besides `--frames`; it reads
+    /// them with [`extra_args`]. Others reject them.
+    const ARGUMENTS: bool = false;
+
     /// Creates the example's resources for a backbuffer of `format`.
     fn new(device: &mut VulkanDevice, format: Format) -> Result<Self>;
 
@@ -424,9 +428,11 @@ fn describe_timings(timings: &[GpuTiming]) -> String {
     format!("{:.2} ms ({})", frame.milliseconds, passes.join(", "))
 }
 
-fn parse_frame_limit() -> std::result::Result<Option<u64>, String> {
+/// The command line split into `--frames N` and everything else.
+fn parse_args() -> std::result::Result<(Option<u64>, Vec<String>), String> {
     let mut args = std::env::args().skip(1);
     let mut limit = None;
+    let mut extra = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--frames" => {
@@ -437,10 +443,17 @@ fn parse_frame_limit() -> std::result::Result<Option<u64>, String> {
                         .map_err(|_| format!("invalid frame count: {value}"))?,
                 );
             }
-            other => return Err(format!("unknown argument: {other}")),
+            _ => extra.push(arg),
         }
     }
-    Ok(limit)
+    Ok((limit, extra))
+}
+
+/// The command-line arguments other than `--frames N`, for examples with
+/// [`Example::ARGUMENTS`].
+#[allow(dead_code)] // Only some examples take arguments.
+pub fn extra_args() -> Vec<String> {
+    parse_args().map(|(_, extra)| extra).unwrap_or_default()
 }
 
 /// Runs an example until its window is closed, or for `--frames N` frames.
@@ -451,8 +464,12 @@ fn parse_frame_limit() -> std::result::Result<Option<u64>, String> {
 pub fn run<E: Example>() -> ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     tessaly_core::profiling::start();
-    let frame_limit = match parse_frame_limit() {
-        Ok(limit) => limit,
+    let frame_limit = match parse_args() {
+        Ok((_, extra)) if !E::ARGUMENTS && !extra.is_empty() => {
+            eprintln!("unknown argument: {}", extra[0]);
+            return ExitCode::FAILURE;
+        }
+        Ok((limit, _)) => limit,
         Err(err) => {
             eprintln!("{err}");
             return ExitCode::FAILURE;

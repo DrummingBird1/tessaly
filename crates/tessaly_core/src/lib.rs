@@ -3,3 +3,5 @@
 //! (see `docs/ROADMAP.md`).
 
 pub mod profiling;
+#[cfg(feature = "hot-reload")]
+pub mod watch;
