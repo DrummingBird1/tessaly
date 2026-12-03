@@ -1,0 +1,23 @@
+[package]
+name = "tessaly_cook"
+description = "Cooks glTF scenes into Tessaly's runtime format, compressing textures on the GPU."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "tessaly-cook"
+path = "src/main.rs"
+
+[dependencies]
+env_logger = "0.11"
+tessaly_assets.workspace = true
+tessaly_render.workspace = true
+tessaly_rhi_vulkan.workspace = true
+
+[lints]
+workspace = true

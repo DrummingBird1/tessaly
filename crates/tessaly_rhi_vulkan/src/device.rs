@@ -397,6 +397,20 @@ impl VulkanDevice {
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )
                 .map_err(crate::Error::from)?;
+            // Work recorded through `run_now` reads bindless resources.
+            for bind_point in [
+                vk::PipelineBindPoint::GRAPHICS,
+                vk::PipelineBindPoint::COMPUTE,
+            ] {
+                device.cmd_bind_descriptor_sets(
+                    cmd,
+                    bind_point,
+                    self.bindless.pipeline_layout,
+                    0,
+                    &[self.bindless.set],
+                    &[],
+                );
+            }
         }
         {
             let mut list = VulkanCommandList::new(self, cmd);
@@ -956,6 +970,69 @@ impl tessaly_rhi::Device for VulkanDevice {
             self.free_buffer_entry(entry);
         }
         data
+    }
+
+    fn read_buffer(
+        &mut self,
+        buffer: Buffer,
+        offset: u64,
+        size: u64,
+        current: Access,
+    ) -> Result<Vec<u8>> {
+        let entry = self
+            .buffers
+            .get(buffer)
+            .ok_or_else(|| RhiError::InvalidUsage(format!("unknown buffer {buffer:?}")))?;
+        if offset
+            .checked_add(size)
+            .is_none_or(|end| end > entry.desc.size)
+        {
+            return Err(RhiError::InvalidUsage(format!(
+                "read of {size} bytes at {offset} exceeds {buffer:?} ({} bytes)",
+                entry.desc.size
+            )));
+        }
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        let readback_desc = BufferDesc {
+            size,
+            usage: BufferUsage::TRANSFER_DST,
+            memory: MemoryLocation::GpuToCpu,
+        };
+        let readback = self.create_buffer(&readback_desc, "buffer readback")?;
+        let result = self.immediate(|cmd| {
+            use tessaly_rhi::CommandList;
+            let barrier = |before, after| tessaly_rhi::BufferBarrier {
+                buffer,
+                before,
+                after,
+            };
+            cmd.barriers(&[], &[barrier(current, Access::TransferSrc)]);
+            cmd.copy_buffer(buffer, offset, readback, 0, size);
+            cmd.barriers(&[], &[barrier(Access::TransferSrc, current)]);
+            cmd.host_read_barrier();
+        });
+        let data = result.and_then(|()| {
+            self.buffers
+                .get(readback)
+                .and_then(|entry| entry.allocation.as_ref())
+                .and_then(|allocation| allocation.mapped_slice())
+                .map(|mapped| mapped[..size as usize].to_vec())
+                .ok_or_else(|| RhiError::Backend("readback buffer is not mapped".to_owned()))
+        });
+        if let Some(entry) = self.buffers.remove(readback) {
+            self.free_buffer_entry(entry);
+        }
+        data
+    }
+
+    fn run_now(&mut self, record: &mut dyn FnMut(&mut dyn tessaly_rhi::CommandList)) -> Result<()> {
+        assert!(
+            self.recording.is_none(),
+            "run_now called while a frame is being recorded"
+        );
+        self.immediate(|cmd| record(cmd))
     }
 
     fn begin_frame(&mut self) -> Result<Option<Frame>> {

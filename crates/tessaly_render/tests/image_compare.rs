@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
+use tessaly_assets::{TextureData, TextureFormat};
+use tessaly_render::encode::TextureEncoder;
 use tessaly_render::{RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{
     Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
@@ -346,54 +348,15 @@ fn compute() {
     });
 }
 
-/// Hand-made 4x4 blocks of every compressed format decode to the expected
-/// colors: texel (0, 0) and texel (1, 0) of each block differ, so index order
-/// is checked too. Formats the GPU cannot sample are skipped.
-#[test]
-fn compressed_formats_decode() {
+/// Draws mip 0 of `texture` (`width` by `height`) into an RGBA8 target of
+/// the same size, sampling without filtering, and reads it back.
+fn decode_on_gpu(
+    device: &mut VulkanDevice,
+    texture: tessaly_rhi::Texture,
+    width: u32,
+    height: u32,
+) -> Vec<u8> {
     const SPV: &[u8] = include_bytes!("../shaders/spirv/blit.spv");
-    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(mut device) = device() else { return };
-    let errors_before = validation_error_count();
-
-    let bc1 = [0x00, 0xF8, 0x1F, 0x00, 0x54, 0x55, 0x55, 0x55]; // red, then blue
-    let bc4 = [200, 50, 0x08, 0, 0, 0, 0, 0]; // 200, then 50
-    let green = [0xE0, 0x07, 0xE0, 0x07, 0, 0, 0, 0];
-    let bc3: Vec<u8> = [255, 0, 0x01, 0, 0, 0, 0, 0]
-        .iter()
-        .chain(&green)
-        .copied()
-        .collect();
-    let bc5: Vec<u8> = bc4
-        .iter()
-        .chain(&[100, 100, 0, 0, 0, 0, 0, 0])
-        .copied()
-        .collect();
-    // An ASTC void-extent block: one constant color, RGBA as UNORM16.
-    let mut astc = 0xFFFF_FFFF_FFFF_FDFCu64.to_le_bytes().to_vec();
-    for channel in [0xFFFFu16, 0x8080, 0, 0xFFFF] {
-        astc.extend_from_slice(&channel.to_le_bytes());
-    }
-    // Format, block, expected texel (0, 0), expected texel (1, 0).
-    type Case<'a> = (Format, &'a [u8], [u8; 4], [u8; 4]);
-    let cases: [Case; 5] = [
-        (Format::Bc1Unorm, &bc1, [255, 0, 0, 255], [0, 0, 255, 255]),
-        (Format::Bc3Unorm, &bc3, [0, 255, 0, 0], [0, 255, 0, 255]),
-        (Format::Bc4Unorm, &bc4, [200, 0, 0, 255], [50, 0, 0, 255]),
-        (
-            Format::Bc5Unorm,
-            &bc5,
-            [200, 100, 0, 255],
-            [50, 100, 0, 255],
-        ),
-        (
-            Format::Astc4x4Unorm,
-            &astc,
-            [255, 128, 0, 255],
-            [255, 128, 0, 255],
-        ),
-    ];
-
     let pipeline = device
         .create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "blit",
@@ -422,59 +385,145 @@ fn compressed_formats_decode() {
     let target = device
         .create_texture(
             &TextureDesc::new_2d(
-                4,
-                4,
+                width,
+                height,
                 Format::Rgba8Unorm,
                 TextureUsage::COLOR_ATTACHMENT | TextureUsage::TRANSFER_SRC,
             ),
             "decode target",
         )
         .unwrap();
+    let push: Vec<u8> = [device.texture_index(texture), device.sampler_index(sampler)]
+        .iter()
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
+    device.begin_frame().unwrap().unwrap();
+    let mut graph = RenderGraph::new();
+    let id = graph.import_texture(
+        "target",
+        target,
+        Access::Undefined,
+        Some(Access::TransferSrc),
+    );
+    graph
+        .add_pass("blit")
+        .color(id, LoadOp::DontCare, StoreOp::Store)
+        .execute(move |cmd, _| {
+            cmd.bind_pipeline(pipeline);
+            cmd.push_constants(&push);
+            cmd.draw(0..3, 0..1);
+        });
+    let mut transients = TransientTextures::new();
+    graph.execute(device, &mut transients).unwrap();
+    device.end_frame().unwrap();
+    device.wait_idle().unwrap();
+    let pixels = device.read_texture(target, Access::TransferSrc).unwrap();
+    device.destroy_texture(target);
+    device.destroy_sampler(sampler);
+    device.destroy_pipeline(pipeline);
+    pixels
+}
+
+/// Uploads a cooked texture (all mips) for sampling.
+fn upload(device: &mut VulkanDevice, texture: &TextureData) -> tessaly_rhi::Texture {
+    let handle = device
+        .create_texture(
+            &TextureDesc {
+                width: texture.width,
+                height: texture.height,
+                mip_levels: texture.mips.len() as u32,
+                format: tessaly_render::scene::rhi_format(texture.format),
+                usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+            },
+            "test texture",
+        )
+        .unwrap();
+    device
+        .upload_texture(handle, &texture.mips.concat(), Access::ShaderRead)
+        .unwrap();
+    handle
+}
+
+/// Hand-made 4x4 blocks of every compressed format decode to the expected
+/// colors: texel (0, 0) and texel (1, 0) of each block differ, so index order
+/// is checked too. Formats the GPU cannot sample are skipped.
+#[test]
+fn compressed_formats_decode() {
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+
+    let bc1 = [0x00, 0xF8, 0x1F, 0x00, 0x54, 0x55, 0x55, 0x55]; // red, then blue
+    let bc4 = [200, 50, 0x08, 0, 0, 0, 0, 0]; // 200, then 50
+    let green = [0xE0, 0x07, 0xE0, 0x07, 0, 0, 0, 0];
+    let bc3: Vec<u8> = [255, 0, 0x01, 0, 0, 0, 0, 0]
+        .iter()
+        .chain(&green)
+        .copied()
+        .collect();
+    let bc5: Vec<u8> = bc4
+        .iter()
+        .chain(&[100, 100, 0, 0, 0, 0, 0, 0])
+        .copied()
+        .collect();
+    // An ASTC void-extent block: one constant color, RGBA as UNORM16.
+    let mut astc = 0xFFFF_FFFF_FFFF_FDFCu64.to_le_bytes().to_vec();
+    for channel in [0xFFFFu16, 0x8080, 0, 0xFFFF] {
+        astc.extend_from_slice(&channel.to_le_bytes());
+    }
+    // Format, block, expected texel (0, 0), expected texel (1, 0).
+    type Case<'a> = (TextureFormat, &'a [u8], [u8; 4], [u8; 4]);
+    let cases: [Case; 5] = [
+        (
+            TextureFormat::Bc1Unorm,
+            &bc1,
+            [255, 0, 0, 255],
+            [0, 0, 255, 255],
+        ),
+        (
+            TextureFormat::Bc3Unorm,
+            &bc3,
+            [0, 255, 0, 0],
+            [0, 255, 0, 255],
+        ),
+        (
+            TextureFormat::Bc4Unorm,
+            &bc4,
+            [200, 0, 0, 255],
+            [50, 0, 0, 255],
+        ),
+        (
+            TextureFormat::Bc5Unorm,
+            &bc5,
+            [200, 100, 0, 255],
+            [50, 100, 0, 255],
+        ),
+        (
+            TextureFormat::Astc4x4Unorm,
+            &astc,
+            [255, 128, 0, 255],
+            [255, 128, 0, 255],
+        ),
+    ];
     let mut checked = Vec::new();
     for (format, block, first, second) in cases {
-        if !device.info().supports_format(format) {
+        if !device
+            .info()
+            .supports_format(tessaly_render::scene::rhi_format(format))
+        {
             eprintln!("skipped {format:?}: not supported by this GPU");
             continue;
         }
-        let texture = device
-            .create_texture(
-                &TextureDesc::new_2d(
-                    4,
-                    4,
-                    format,
-                    TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-                ),
-                "compressed",
-            )
-            .unwrap();
-        device
-            .upload_texture(texture, block, Access::ShaderRead)
-            .unwrap();
-        let push: Vec<u8> = [device.texture_index(texture), device.sampler_index(sampler)]
-            .iter()
-            .flat_map(|u| u.to_le_bytes())
-            .collect();
-        device.begin_frame().unwrap().unwrap();
-        let mut graph = RenderGraph::new();
-        let id = graph.import_texture(
-            "target",
-            target,
-            Access::Undefined,
-            Some(Access::TransferSrc),
-        );
-        graph
-            .add_pass("blit")
-            .color(id, LoadOp::DontCare, StoreOp::Store)
-            .execute(move |cmd, _| {
-                cmd.bind_pipeline(pipeline);
-                cmd.push_constants(&push);
-                cmd.draw(0..3, 0..1);
-            });
-        let mut transients = TransientTextures::new();
-        graph.execute(&mut device, &mut transients).unwrap();
-        device.end_frame().unwrap();
-        device.wait_idle().unwrap();
-        let pixels = device.read_texture(target, Access::TransferSrc).unwrap();
+        let texture = TextureData {
+            name: String::new(),
+            width: 4,
+            height: 4,
+            format,
+            mips: vec![block.to_vec(), block.to_vec(), block.to_vec()],
+        };
+        let handle = upload(&mut device, &texture);
+        let pixels = decode_on_gpu(&mut device, handle, 4, 4);
+        device.destroy_texture(handle);
         let close = |actual: &[u8], expected: [u8; 4]| {
             actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 2)
         };
@@ -484,13 +533,110 @@ fn compressed_formats_decode() {
             &pixels[0..4],
             &pixels[4..8]
         );
-        device.destroy_texture(texture);
         checked.push(format);
     }
     eprintln!("decoded {checked:?}");
-    device.destroy_texture(target);
-    device.destroy_sampler(sampler);
-    device.destroy_pipeline(pipeline);
+    drop(device);
+    assert_eq!(
+        validation_error_count(),
+        errors_before,
+        "the validation layers reported errors"
+    );
+}
+
+/// A deterministic test image: smooth color gradients, a sine pattern and
+/// some noise, like the mix of detail in real textures.
+fn test_image(size: u32) -> Vec<u8> {
+    let mut seed = 12345u32;
+    let mut pixels = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (seed >> 24) as f32 / 255.0 * 24.0 - 12.0;
+            let (u, v) = (x as f32 / size as f32, y as f32 / size as f32);
+            let wave = (u * 12.0).sin() * (v * 9.0).cos();
+            let r = 40.0 + 180.0 * u + 20.0 * wave + noise;
+            let g = 60.0 + 150.0 * v - 30.0 * wave + noise;
+            let b = 120.0 + 80.0 * (1.0 - u) * v + 40.0 * wave + noise;
+            let a = 255.0 * (0.5 + 0.5 * ((u + v) * 7.0).sin());
+            pixels.extend([r, g, b, a].map(|c| c.clamp(0.0, 255.0) as u8));
+        }
+    }
+    pixels
+}
+
+/// Peak signal-to-noise ratio of `channels` between two RGBA8 images, in dB.
+fn psnr(a: &[u8], b: &[u8], channels: &[usize]) -> f64 {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for (pa, pb) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0) {
+        for &c in channels {
+            let d = f64::from(pa[c]) - f64::from(pb[c]);
+            sum += d * d;
+            count += 1;
+        }
+    }
+    let mse = sum / count as f64;
+    if mse == 0.0 {
+        f64::INFINITY
+    } else {
+        10.0 * (255.0 * 255.0 / mse).log10()
+    }
+}
+
+/// The GPU block encoders keep the image close to the source.
+#[test]
+fn bc_encoding_quality() {
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    if !device.info().supports_bc {
+        eprintln!("skipped: the GPU cannot sample BC formats");
+        return;
+    }
+    let errors_before = validation_error_count();
+    const SIZE: u32 = 64;
+    let source = TextureData {
+        name: "test".to_owned(),
+        width: SIZE,
+        height: SIZE,
+        format: TextureFormat::Rgba8Unorm,
+        mips: tessaly_assets::generate_mips(
+            SIZE,
+            SIZE,
+            TextureFormat::Rgba8Unorm,
+            test_image(SIZE),
+        ),
+    };
+    let encoder = TextureEncoder::new(&mut device).unwrap();
+    // Format, channels compared, minimum PSNR in dB.
+    let cases: [(TextureFormat, &[usize], f64); 4] = [
+        (TextureFormat::Bc1Unorm, &[0, 1, 2], 32.0),
+        (TextureFormat::Bc3Unorm, &[0, 1, 2, 3], 32.0),
+        (TextureFormat::Bc4Unorm, &[0], 42.0),
+        (TextureFormat::Bc5Unorm, &[0, 1], 42.0),
+    ];
+    for (format, channels, minimum) in cases {
+        let encoded = encoder.encode(&mut device, &source, format).unwrap();
+        assert_eq!(encoded.mips.len(), source.mips.len());
+        for (level, mip) in encoded.mips.iter().enumerate() {
+            let size = (SIZE >> level).max(1);
+            assert_eq!(
+                mip.len(),
+                format.level_size(size, size),
+                "{format:?} level {level}"
+            );
+        }
+        let handle = upload(&mut device, &encoded);
+        let decoded = decode_on_gpu(&mut device, handle, SIZE, SIZE);
+        device.destroy_texture(handle);
+        let quality = psnr(&decoded, &source.mips[0], channels);
+        eprintln!("{format:?}: {quality:.1} dB");
+        assert!(
+            quality >= minimum,
+            "{format:?}: {quality:.1} dB, expected at least {minimum} dB"
+        );
+    }
+    encoder.destroy(&mut device);
     drop(device);
     assert_eq!(
         validation_error_count(),

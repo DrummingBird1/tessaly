@@ -1713,6 +1713,16 @@ name = "tessaly_audio"
 version = "0.1.0"
 
 [[package]]
+name = "tessaly_cook"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "tessaly_assets",
+ "tessaly_render",
+ "tessaly_rhi_vulkan",
+]
+
+[[package]]
 name = "tessaly_core"
 version = "0.1.0"
 

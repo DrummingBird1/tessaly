@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Texture compression on the GPU (M2, PR #13)
+
+- `tessaly_render::encode`: compute shaders compress RGBA8 textures to BC1,
+  BC3, BC4 and BC5, one 4x4 block per thread. Each texture's format follows
+  from how materials use it (normal maps BC5, occlusion BC4, base colors with
+  alpha BC3, the rest BC1).
+- Measured on a test image: BC1 about 35 dB PSNR, BC3 about 36 dB, BC4 and
+  BC5 about 47 dB. A GPU test keeps them above fixed limits.
+- The cook tool moved to its own app, `tessaly_cook`, because it now uses the
+  renderer: `cargo run -p tessaly_cook -- in.gltf out.tscene` compresses
+  textures for desktop GPUs, and `--target none` keeps them uncompressed
+  without a GPU. On a small test scene the cooked file shrank from 67 KB to
+  12 KB.
+- The RHI can run commands outside a frame (`Device::run_now`) and read
+  buffers back (`Device::read_buffer`).
+- Next: an ASTC encoder for Android.
+
 ## 2026-12-03: Compressed textures in KTX2 (M2, PR #12)
 
 - The RHI knows the block-compressed formats BC1, BC3, BC4, BC5 and ASTC
@@ -15,8 +32,7 @@ request or a group of related ones. The milestones are described in
 - The scene renderer uploads compressed textures, reports a clear error when
   the GPU cannot sample a format, and rebuilds the z of normal maps from x
   and y, so two-channel (BC5) normal maps work.
-- A GPU test decodes hand-made blocks of every format. The encoders that
-  produce these formats come next.
+- A GPU test decodes hand-made blocks of every format.
 
 ## 2026-12-03: Clustered point and spot lights (M2, PR #11)
 

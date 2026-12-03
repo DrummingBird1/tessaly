@@ -70,8 +70,24 @@ descriptors against an independent KTX2 implementation.
 
 ### Tool
 
-`tessaly-cook <input.gltf|input.glb> <output.tscene>` imports, cooks and
-prints a summary.
+`tessaly-cook <input.gltf|input.glb> <output.tscene> [--target desktop|none]`
+(the `tessaly_cook` app) imports, cooks and prints a summary. It lives in its
+own app crate because compression runs on the GPU through `tessaly_render`,
+and `tessaly_assets` must not depend on the renderer.
+
+### GPU texture compression
+
+`tessaly_render::encode` chooses each texture's format from how materials use
+it: normal maps become BC5, occlusion-only textures BC4, base colors with
+alpha BC3, and other color and data textures BC1. A texture used in
+conflicting ways (a normal map that is also a base color) stays uncompressed.
+A compute shader encodes one 4x4 block per thread (BC1 endpoints along the
+principal axis of the block's colors, refined by least squares; BC4 endpoints
+at the block's range), and the blocks are read back into the cooked file.
+Values are compressed as stored, so sRGB textures are compressed in sRGB
+space, as the GPU decodes them. A GPU test measures the quality on a test
+image (PSNR in dB: BC1 about 35, BC3 about 36, BC4 and BC5 about 47). An ASTC
+encoder for `--target mobile` is the next step.
 
 ## Performance and safety
 
