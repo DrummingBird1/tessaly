@@ -4,6 +4,22 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: egui in the engine (M4, PR #21)
+
+- RFC 0007 plans the editor alpha: egui drawn by the engine, an inspector
+  driven by the serde form of components, `Name` and `Model` components,
+  and the editor's panels, undo and redo, and play-in-editor.
+- `EguiRenderer` (feature `egui`) draws egui output as one pass of the
+  render graph. Textures of the graph can be shown as egui images, which is
+  how the editor's 3D viewport becomes an ordinary panel. Changed egui
+  textures are recreated rather than written in place, so frames in flight
+  never see them change.
+- The RHI gained `set_scissor`, for egui's clip rectangles.
+- An image test draws text, a button, a slider and a rendered triangle.
+- egui's built-in fonts come under the SIL Open Font License and the Ubuntu
+  Font Licence; `deny.toml` allows them for that one crate.
+- CI now also checks the `hot-reload` and `egui` features.
+
 ## 2026-12-04: Hot-reload, and M3 is done (M3, PR #20)
 
 - RFC 0006 adds hot-reload behind a `hot-reload` feature. `FileWatcher` in

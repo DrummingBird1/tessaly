@@ -4,6 +4,7 @@ d7ad722a408c9c19 bc_encode.slang
 a8760b98388e1d82 bindless.slang
 99ef0e64e1f4f0fd blit.slang
 14f802facbcec22f compute_pattern.slang
+d1ee651fa19601aa egui.slang
 053cefc72bee354d encode_common.slang
 29bad8a6efc9f820 light_culling.slang
 283713cd040ceb03 pbr.slang

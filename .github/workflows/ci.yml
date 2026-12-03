@@ -41,6 +41,11 @@ jobs:
         run: |
           cargo clippy -p tessaly_render --features tracy --all-targets --locked -- -D warnings
           cargo test -p tessaly_core --features tracy --locked
+      - name: Hot-reload and egui features
+        run: |
+          cargo clippy -p tessaly_core -p tessaly_shader -p tessaly_render --features tessaly_shader/hot-reload,tessaly_render/hot-reload,tessaly_render/egui --all-targets --locked -- -D warnings
+          cargo test -p tessaly_core -p tessaly_shader --features hot-reload --locked
+          cargo test -p tessaly_render --features egui --lib --locked
 
   miri:
     name: Miri (unsafe code)
@@ -122,7 +127,7 @@ jobs:
           TESSALY_REQUIRE_GPU: "1"
         # --nocapture shows which compressed formats the driver decoded and
         # the measured encoding quality.
-        run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture
+        run: cargo test -p tessaly_render --features egui --test image_compare --locked -- --nocapture
       - name: Examples, validation-clean
         run: |
           for example in "tessaly_rhi_vulkan clear_screen" "tessaly_render triangle" "tessaly_render textured_mesh" "tessaly_render cube_field" "tessaly_render pbr" "tessaly_render atrium"; do

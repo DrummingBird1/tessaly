@@ -868,3 +868,79 @@ fn compiled_shaders_are_up_to_date() {
         dir.display()
     );
 }
+
+/// An egui interface with text, widgets and an image of a render: checks
+/// the font atlas, clipping, blending and user textures.
+#[cfg(feature = "egui")]
+#[test]
+fn egui_ui() {
+    use tessaly_render::EguiRenderer;
+
+    run_image_test("egui", |device| {
+        let mut ui = EguiRenderer::new(device, FORMAT).unwrap();
+        let triangle = TriangleScene::new(device, FORMAT).unwrap();
+        let ctx = egui::Context::default();
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(WIDTH as f32, HEIGHT as f32),
+            )),
+            ..egui::RawInput::default()
+        };
+        let draw = |ui: &mut egui::Ui| {
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgb(30, 34, 44))
+                .inner_margin(8.0)
+                .show(ui, |ui| {
+                    ui.heading("Tessaly");
+                    ui.label("Text, widgets and a render.");
+                    let _ = ui.button("A button");
+                    let mut value = 0.4;
+                    ui.add(egui::Slider::new(&mut value, 0.0..=1.0));
+                    ui.image((egui::TextureId::User(1), egui::vec2(96.0, 96.0)));
+                });
+        };
+        // egui lays some things out in a first pass; draw the second.
+        let mut first = ctx.run_ui(input(), draw);
+        ui.update_textures(device, &mut first.textures_delta)
+            .unwrap();
+        ui.free_textures(device, &mut first.textures_delta);
+        let mut output = ctx.run_ui(input(), draw);
+        ui.update_textures(device, &mut output.textures_delta)
+            .unwrap();
+        let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
+        assert!(ui.texture_count() > 0, "the font atlas exists");
+
+        let pixels = render(device, |device, graph, target| {
+            graph
+                .add_pass("clear")
+                .color(target, LoadOp::Clear([0.0, 0.0, 0.0, 1.0]), StoreOp::Store)
+                .execute(|_, _| {});
+            let viewport = graph.create_texture(
+                "viewport",
+                TextureDesc::new_2d(
+                    96,
+                    96,
+                    FORMAT,
+                    TextureUsage::COLOR_ATTACHMENT | TextureUsage::SAMPLED,
+                ),
+            );
+            triangle.add_to_graph(graph, viewport, 1.0, 0.3);
+            ui.add_to_graph(
+                device,
+                graph,
+                target,
+                WIDTH,
+                HEIGHT,
+                output.pixels_per_point,
+                &primitives,
+                &[(1, viewport)],
+            )
+            .unwrap();
+        });
+        ui.free_textures(device, &mut output.textures_delta);
+        ui.destroy(device);
+        triangle.destroy(device);
+        pixels
+    });
+}
