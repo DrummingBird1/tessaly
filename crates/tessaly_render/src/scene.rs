@@ -370,7 +370,6 @@ pub struct RenderStats {
 struct Draw {
     /// Double-sided for scene draws, alpha-masked for shadow draws.
     variant: bool,
-    mesh: u32,
     vertices: Buffer,
     indices: Buffer,
     first_index: u32,
@@ -509,6 +508,37 @@ impl SceneRenderer {
         width: u32,
         height: u32,
     ) -> Result<RenderStats> {
+        self.add_scenes_to_graph(
+            device,
+            graph,
+            &[scene],
+            camera,
+            lighting,
+            target,
+            width,
+            height,
+        )
+    }
+
+    /// Like [`add_to_graph`](Self::add_to_graph), drawing several scenes
+    /// together, such as the models of an editor's world. They share the
+    /// shadows, the lights and the depth buffer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_scenes_to_graph<D: Device>(
+        &mut self,
+        device: &mut D,
+        graph: &mut RenderGraph<'_>,
+        scenes: &[&GpuScene],
+        camera: &Camera,
+        lighting: &Lighting,
+        target: TextureId,
+        width: u32,
+        height: u32,
+    ) -> Result<RenderStats> {
+        let bounds = scenes
+            .iter()
+            .map(|scene| scene.bounds())
+            .fold(Aabb::EMPTY, Aabb::union);
         let aspect = width as f32 / height.max(1) as f32;
         let projection = camera.projection(aspect);
         let view_projection = projection * camera.view;
@@ -517,7 +547,7 @@ impl SceneRenderer {
         let resolution = settings.resolution.max(1);
         let cascades = settings
             .enabled
-            .then(|| compute_cascades(camera, aspect, sun, &scene.bounds(), &settings));
+            .then(|| compute_cascades(camera, aspect, sun, &bounds, &settings));
 
         let slot = self.next_slot;
         self.next_slot = (self.next_slot + 1) % self.slots;
@@ -593,20 +623,31 @@ impl SceneRenderer {
         let common = DrawCommon {
             frame_buffer: device.buffer_index(self.frame_buffer),
             frame_offset: frame_offset as u32,
-            material_buffer: scene
-                .materials
-                .map_or(0, |materials| device.buffer_index(materials)),
             sampler: device.sampler_index(self.sampler),
         };
+        let material_buffers: Vec<u32> = scenes
+            .iter()
+            .map(|scene| {
+                scene
+                    .materials
+                    .map_or(0, |materials| device.buffer_index(materials))
+            })
+            .collect();
         let point_sampler = device.sampler_index(self.hdr_sampler);
 
         let frustum = Frustum::from_view_projection(&view_projection);
         let mut stats = RenderStats {
-            instances: scene.instances.len() as u32,
+            instances: scenes.iter().map(|s| s.instances.len() as u32).sum(),
             ..RenderStats::default()
         };
-        let (mut draws, visible) =
-            collect_draws(scene, &frustum, &common, NO_TEXTURE, &scene.double_sided);
+        let (mut draws, visible) = collect_draws(
+            scenes,
+            &material_buffers,
+            &frustum,
+            &common,
+            NO_TEXTURE,
+            |scene| &scene.double_sided,
+        );
         stats.visible_instances = visible;
         stats.draws = draws.len() as u32;
         if cascades.is_some() {
@@ -629,7 +670,14 @@ impl SceneRenderer {
             let mut cascade_draws = Vec::with_capacity(CASCADES);
             for (i, matrix) in cascades.matrices.iter().enumerate() {
                 let frustum = Frustum::from_view_projection(matrix);
-                let (draws, _) = collect_draws(scene, &frustum, &common, i as u32, &scene.masked);
+                let (draws, _) = collect_draws(
+                    scenes,
+                    &material_buffers,
+                    &frustum,
+                    &common,
+                    i as u32,
+                    |scene| &scene.masked,
+                );
                 stats.shadow_draws += draws.len() as u32;
                 cascade_draws.push(draws);
             }
@@ -973,23 +1021,53 @@ pub fn rhi_format(format: TextureFormat) -> Format {
 struct DrawCommon {
     frame_buffer: u32,
     frame_offset: u32,
-    material_buffer: u32,
     sampler: u32,
 }
 
 /// The draws of every submesh whose instance intersects `frustum`, sorted to
-/// reduce state changes, and the number of those instances. `extra0` goes to
-/// the push constant of the same name, and `variant[material]` chooses
-/// between a draw's two pipelines.
+/// reduce state changes, and the number of those instances. Each scene's
+/// materials are in `material_buffers` at the same index. `extra0` goes to
+/// the push constant of the same name, and `variant(scene)[material]`
+/// chooses between a draw's two pipelines.
 fn collect_draws(
+    scenes: &[&GpuScene],
+    material_buffers: &[u32],
+    frustum: &Frustum,
+    common: &DrawCommon,
+    extra0: u32,
+    variant: impl Fn(&GpuScene) -> &[bool],
+) -> (Vec<Draw>, u32) {
+    let mut visible = 0;
+    let mut draws = Vec::new();
+    for (&scene, &material_buffer) in scenes.iter().zip(material_buffers) {
+        let variant = variant(scene);
+        collect_scene_draws(
+            scene,
+            material_buffer,
+            frustum,
+            common,
+            extra0,
+            variant,
+            &mut draws,
+            &mut visible,
+        );
+    }
+    // Fewer pipeline and buffer changes.
+    draws.sort_by_key(|d| (d.variant, d.vertices.index(), d.vertices.generation()));
+    (draws, visible)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_scene_draws(
     scene: &GpuScene,
+    material_buffer: u32,
     frustum: &Frustum,
     common: &DrawCommon,
     extra0: u32,
     variant: &[bool],
-) -> (Vec<Draw>, u32) {
-    let mut visible = 0;
-    let mut draws = Vec::new();
+    draws: &mut Vec<Draw>,
+    visible: &mut u32,
+) {
     for instance in &scene.instances {
         let mesh = &scene.meshes[instance.mesh as usize];
         let Some((vertices, indices)) = mesh.buffers else {
@@ -998,7 +1076,7 @@ fn collect_draws(
         if !frustum.intersects_aabb(&mesh.bounds.transformed(&instance.transform)) {
             continue;
         }
-        visible += 1;
+        *visible += 1;
         for submesh in &mesh.submeshes {
             let mut push = Vec::with_capacity(96);
             for f in instance.transform.to_cols_array() {
@@ -1007,7 +1085,7 @@ fn collect_draws(
             for u in [
                 common.frame_buffer,
                 common.frame_offset,
-                common.material_buffer,
+                material_buffer,
                 submesh.material,
                 common.sampler,
                 extra0,
@@ -1018,7 +1096,6 @@ fn collect_draws(
             }
             draws.push(Draw {
                 variant: variant[submesh.material as usize],
-                mesh: instance.mesh,
                 vertices,
                 indices,
                 first_index: submesh.first_index,
@@ -1027,9 +1104,6 @@ fn collect_draws(
             });
         }
     }
-    // Fewer pipeline and buffer changes.
-    draws.sort_by_key(|d| (d.variant, d.mesh));
-    (draws, visible)
 }
 
 /// Records `draws` with `pipeline`, or `variant_pipeline` for draws whose

@@ -19,11 +19,11 @@ use std::process::ExitCode;
 use common::Example;
 use tessaly_assets::SceneData;
 use tessaly_math::Vec3;
-use tessaly_render::encode::{CookTarget, encode_scene};
+use tessaly_render::model::load_scene_file;
 use tessaly_render::{
     CameraInput, FpsCamera, GpuScene, Lighting, RenderGraph, SceneRenderer, TextureId,
 };
-use tessaly_rhi::{Device, Error, Format, Result};
+use tessaly_rhi::{Error, Format, Result};
 use tessaly_rhi_vulkan::VulkanDevice;
 
 struct Viewer {
@@ -36,19 +36,9 @@ struct Viewer {
     watch: Option<hot_reload::Watch>,
 }
 
-/// Reads the scene: a cooked scene as it is, a glTF file imported and its
-/// textures compressed for this GPU.
+/// Reads the scene and reports what it holds.
 fn load(device: &mut VulkanDevice, path: &Path) -> Result<SceneData> {
-    let failed = |e: &dyn std::fmt::Display| Error::Backend(format!("{}: {e}", path.display()));
-    let data = if path.extension().is_some_and(|ext| ext == "tscene") {
-        let bytes = std::fs::read(path).map_err(|e| failed(&e))?;
-        tessaly_assets::read_scene(&bytes).map_err(|e| failed(&e))?
-    } else {
-        let mut data = tessaly_assets::import_gltf(path).map_err(|e| failed(&e))?;
-        let target = CookTarget::native(device.info());
-        encode_scene(device, &mut data, target)?;
-        data
-    };
+    let data = load_scene_file(device, path)?;
     log::info!(
         "{}: {} nodes, {} meshes, {} textures",
         path.display(),

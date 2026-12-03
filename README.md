@@ -7,11 +7,12 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: pre-alpha (milestone M2 done, M3 next).** Tessaly renders cooked
-> glTF scenes with physically based shading, cascaded shadows, clustered
-> lights and GPU-compressed textures on Windows, Linux and Android, driven by
-> a job system and a minimal ECS. There is no physics, editor or scripting
-> yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
+> **Status: pre-alpha (milestone M4 done, M5 next).** Tessaly renders
+> cooked glTF scenes with physically based shading, cascaded shadows,
+> clustered lights and GPU-compressed textures on Windows, Linux and Android,
+> driven by a job system and a minimal ECS, with Jolt physics, hot-reload and
+> a first editor. There is no scripting, audio or animation yet, and the APIs
+> will change. See the [roadmap](docs/ROADMAP.md) and the
 > [changelog](CHANGELOG.md).
 
 ## Goals
@@ -50,7 +51,14 @@ cargo run -p tessaly_render --example textured_mesh
 cargo run -p tessaly_render --example triangle
 cargo run -p tessaly_rhi_vulkan --example clear_screen
 cargo run -p tessaly_cook -- scene.gltf scene.tscene   # cook a glTF scene
+cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron
 ```
+
+The editor opens a project folder: its hierarchy, inspector and asset list
+edit scenes saved as `.scene.ron` files next to the project's glTF and
+`.tscene` models, with undo and redo, and Play runs the physics without
+changing the saved scene. Right-drag in the viewport to orbit, middle-drag to
+pan, scroll to zoom and press F to frame the selection.
 
 `atrium` is a walkable test scene: move with WASD (or the arrow keys), E or
 Space to rise, Q or Ctrl to sink, Shift to run, and drag the mouse to look.

@@ -7,7 +7,7 @@ break the API.
 
 ## Unreleased
 
-Milestone M3, the world, and the start of M4, the editor.
+Milestones M3, the world, and M4, the editor alpha.
 
 ### World
 
@@ -35,6 +35,16 @@ Milestone M3, the world, and the start of M4, the editor.
   from other shaders.
 - A `viewer` example shows a glTF or `.tscene` file and, with `--watch`,
   reloads it and the renderer's shaders as they change.
+- The editor alpha (RFC 0007, `apps/editor`): a viewport with orbit and fly
+  controls and click selection, a hierarchy with drag-and-drop parenting,
+  an inspector that edits any registered component, an asset list, undo and
+  redo, `.scene.ron` files, and Play, which runs physics on a copy of the
+  scene. `--screenshot` draws it offscreen into a PNG. A demo project is in
+  `apps/editor/demo`.
+- `tessaly_render::model`: a `Model` component (`tessaly::Model`) that
+  names a glTF file, a cooked scene or a built-in shape, and `Models`,
+  which loads them for the entities that use them, with bounds and picking.
+- `SceneRenderer::add_scenes_to_graph` draws several scenes in one frame.
 
 ### Rendering
 

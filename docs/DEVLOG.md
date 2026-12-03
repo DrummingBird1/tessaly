@@ -4,6 +4,31 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: The editor, and M4 is done (M4, PR #23)
+
+- `apps/editor` is the editor of RFC 0007. Panels are egui; the 3D viewport
+  is a texture of the render graph shown as an egui image, so the editor
+  needs nothing from the engine that a game could not use too.
+- Undo and redo store the whole state of each touched entity before and
+  after, as reflected component values keyed by stable ID. Applying a state
+  spawns, edits or despawns entities to match it, so deleting a parent and
+  undoing brings back its children and their links. Quick edits of the same
+  field, such as dragging a number, merge into one step.
+- Play saves the scene into memory, runs physics and transform
+  propagation each frame, and Stop loads the saved copy into a fresh world.
+- The `Model` component names what an entity shows: a glTF file, a cooked
+  `.tscene` or a built-in shape. `Models` loads each file once, places the
+  instances every frame, and answers bounds and ray picks for the viewport.
+  The scene renderer now draws several loaded scenes in one frame.
+- `--screenshot` renders the editor offscreen to a PNG. It was how the
+  editor was first looked at, since the desktop was locked during this
+  work, and it caught three problems: icons missing from egui's fonts, a
+  hint that could not be read over the sky, and framing that ran before the
+  models had loaded. CI now runs the editor on the demo project with
+  validation and takes the screenshot.
+- Not done yet: transform handles, multiple selection, and a check of the
+  mouse and keyboard controls by hand.
+
 ## 2026-12-04: Components as values (M4, PR #22)
 
 - `tessaly_ecs::reflect::Value` is a tree that any serde type converts to

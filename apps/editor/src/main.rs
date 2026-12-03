@@ -1,7 +1,532 @@
-//! The Tessaly editor.
+//! The Tessaly editor (RFC 0007).
 //!
-//! Status: placeholder. See `docs/ROADMAP.md`.
+//! ```text
+//! tessaly_editor [project directory] [--open path.scene.ron] [--frames N]
+//!                [--screenshot out.png]
+//! ```
+//!
+//! The project directory defaults to the current one. Models and scenes are
+//! stored with paths relative to it. `--frames` closes the editor after that
+//! many frames, for smoke tests; like the examples, the editor then exits
+//! with code 1 if the Vulkan validation layers reported errors.
+//! `--screenshot` opens no window: it draws a few frames offscreen at
+//! 1600×900 and saves the last one as a PNG.
 
-fn main() {
-    eprintln!("tessaly_editor is not implemented yet. See docs/ROADMAP.md.");
+mod editor;
+mod history;
+mod inspector;
+mod viewport;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Instant;
+
+use editor::{Editor, FrameInfo, Request, VIEWPORT_TEXTURE};
+use tessaly_core::watch::FileWatcher;
+use tessaly_render::{
+    EguiRenderer, Lighting, Models, RenderGraph, RenderStats, SceneRenderer, TransientTextures,
+};
+use tessaly_rhi::{
+    Access, Device, Format, LoadOp, Result, StoreOp, Texture, TextureDesc, TextureUsage,
+};
+use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::window::{Window, WindowId};
+
+/// The format of the rendered viewport, which egui samples.
+const VIEWPORT_FORMAT: Format = Format::Rgba8Srgb;
+
+struct Gpu {
+    egui: Option<(EguiRenderer, Format)>,
+    scene: SceneRenderer,
+    models: Models,
+    transients: TransientTextures,
+    // Declared last: the device must outlive the resources above.
+    device: VulkanDevice,
+}
+
+impl Gpu {
+    fn shut_down(mut self) {
+        if let Err(err) = self.device.wait_idle() {
+            log::error!("wait_idle failed: {err}");
+        }
+        if let Some((egui, _)) = self.egui.take() {
+            egui.destroy(&mut self.device);
+        }
+        self.scene.destroy(&mut self.device);
+        self.models.destroy(&mut self.device);
+        self.transients.clear(&mut self.device);
+    }
+
+    /// Records the viewport and the interface into a render graph that
+    /// draws to `target`: a texture, the access it is left in, and its
+    /// size. The egui renderer must exist.
+    fn record(
+        &mut self,
+        ctx: &egui::Context,
+        editor: &Editor,
+        output: &mut egui::FullOutput,
+        (texture, final_access, width, height): (Texture, Access, u32, u32),
+    ) -> Result<RenderStats> {
+        let (egui_renderer, _) = self.egui.as_mut().expect("the egui renderer exists");
+        let mut graph = RenderGraph::new();
+        let target = graph.import_texture("target", texture, Access::Undefined, Some(final_access));
+        graph
+            .add_pass("clear")
+            .color(target, LoadOp::Clear([0.1, 0.1, 0.1, 1.0]), StoreOp::Store)
+            .execute(|_, _| {});
+        let [viewport_width, viewport_height] = editor.viewport_size;
+        let viewport = graph.create_texture(
+            "viewport",
+            TextureDesc::new_2d(
+                viewport_width,
+                viewport_height,
+                VIEWPORT_FORMAT,
+                TextureUsage::COLOR_ATTACHMENT | TextureUsage::SAMPLED,
+            ),
+        );
+        let scenes = self.models.scenes();
+        let stats = self.scene.add_scenes_to_graph(
+            &mut self.device,
+            &mut graph,
+            &scenes,
+            &editor.camera.camera(),
+            &Lighting::default(),
+            viewport,
+            viewport_width,
+            viewport_height,
+        )?;
+        let primitives =
+            ctx.tessellate(std::mem::take(&mut output.shapes), output.pixels_per_point);
+        egui_renderer.update_textures(&mut self.device, &mut output.textures_delta)?;
+        egui_renderer.add_to_graph(
+            &mut self.device,
+            &mut graph,
+            target,
+            width,
+            height,
+            output.pixels_per_point,
+            &primitives,
+            &[(VIEWPORT_TEXTURE, viewport)],
+        )?;
+        graph.execute(&mut self.device, &mut self.transients)?;
+        Ok(stats)
+    }
+}
+
+struct App {
+    window: Option<Arc<Window>>,
+    egui_state: Option<egui_winit::State>,
+    ctx: egui::Context,
+    gpu: Option<Gpu>,
+    editor: Editor,
+    watcher: Option<FileWatcher>,
+    last_frame: Instant,
+    stats: String,
+    frames: u64,
+    frame_limit: Option<u64>,
+    failed: bool,
+}
+
+impl App {
+    fn frame(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let (Some(window), Some(state), Some(gpu)) =
+            (&self.window, &mut self.egui_state, &mut self.gpu)
+        else {
+            return Ok(());
+        };
+        let now = Instant::now();
+        let dt = (now - self.last_frame).as_secs_f32().clamp(0.0, 0.1);
+        self.last_frame = now;
+
+        // The interface, which may change the world.
+        let raw = state.take_egui_input(window);
+        let info = FrameInfo {
+            models: &gpu.models,
+            dt,
+            stats: self.stats.clone(),
+        };
+        let editor = &mut self.editor;
+        let mut output = self.ctx.run_ui(raw, |ui| editor.ui(ui, &info));
+        state.handle_platform_output(window, std::mem::take(&mut output.platform_output));
+        for request in self.editor.take_requests() {
+            match request {
+                Request::ReloadModels => gpu.models.reload_all(&mut gpu.device),
+                Request::Quit => event_loop.exit(),
+            }
+        }
+
+        // Model files changed on disk are loaded again.
+        if let Some(watcher) = &mut self.watcher {
+            for path in watcher.changed() {
+                if let Some(relative) = editor::relative_path(self.editor.project(), &path) {
+                    gpu.models.reload(&mut gpu.device, &relative);
+                }
+            }
+        }
+        self.editor.update(dt);
+        gpu.models.update(&mut gpu.device, &self.editor.world);
+
+        let Some(frame) = gpu.device.begin_frame()? else {
+            output.textures_delta.clear();
+            return Ok(()); // Minimized.
+        };
+        let backbuffer = frame.backbuffer.expect("the device has a window");
+        let desc = gpu
+            .device
+            .texture_desc(backbuffer)
+            .expect("the backbuffer is a live texture");
+        if gpu
+            .egui
+            .as_ref()
+            .is_none_or(|(_, format)| *format != desc.format)
+        {
+            if let Some((old, _)) = gpu.egui.take() {
+                old.destroy(&mut gpu.device);
+            }
+            gpu.egui = Some((
+                EguiRenderer::new(&mut gpu.device, desc.format)?,
+                desc.format,
+            ));
+            // A new renderer has none of egui's textures: send them again.
+            self.ctx.set_fonts(egui::FontDefinitions::default());
+        }
+        let target = (backbuffer, Access::Present, desc.width, desc.height);
+        let stats = gpu.record(&self.ctx, &self.editor, &mut output, target)?;
+        gpu.device.end_frame()?;
+        let (egui_renderer, _) = gpu.egui.as_mut().expect("created above");
+        egui_renderer.free_textures(&mut gpu.device, &mut output.textures_delta);
+
+        self.frames += 1;
+        if self.frames.is_multiple_of(30) {
+            let gpu_ms = gpu
+                .device
+                .gpu_timings()
+                .first()
+                .map_or(0.0, |t| t.milliseconds);
+            self.stats = format!(
+                "{} entities · {}/{} instances visible · {} draws · GPU {gpu_ms:.2} ms",
+                self.editor.world.len(),
+                stats.visible_instances,
+                stats.instances,
+                stats.draws
+            );
+        }
+        Ok(())
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gpu.is_some() {
+            return;
+        }
+        let attributes = Window::default_attributes()
+            .with_title("Tessaly Editor")
+            .with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0));
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Arc::new(window),
+            Err(err) => {
+                log::error!("failed to create window: {err}");
+                self.failed = true;
+                event_loop.exit();
+                return;
+            }
+        };
+        let size = window.inner_size();
+        let desc = ContextDesc {
+            app_name: "Tessaly Editor".to_owned(),
+            ..ContextDesc::default()
+        };
+        let mut device = match VulkanDevice::new(window.clone(), size.width, size.height, &desc) {
+            Ok(device) => device,
+            Err(err) => {
+                log::error!("failed to initialize Vulkan: {err}");
+                self.failed = true;
+                event_loop.exit();
+                return;
+            }
+        };
+        log::info!("rendering on {}", device.context().device_name());
+        let scene = match SceneRenderer::new(&mut device, VIEWPORT_FORMAT) {
+            Ok(scene) => scene,
+            Err(err) => {
+                log::error!("failed to create the scene renderer: {err}");
+                self.failed = true;
+                event_loop.exit();
+                return;
+            }
+        };
+        self.egui_state = Some(egui_winit::State::new(
+            self.ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            window.theme(),
+            None,
+        ));
+        self.gpu = Some(Gpu {
+            egui: None,
+            scene,
+            models: Models::new(self.editor.project().to_path_buf()),
+            transients: TransientTextures::new(),
+            device,
+        });
+        window.request_redraw();
+        self.window = Some(window);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if let (Some(window), Some(state)) = (&self.window, &mut self.egui_state) {
+            let _ = state.on_window_event(window, &event);
+        }
+        match event {
+            WindowEvent::CloseRequested => {
+                if self.editor.is_dirty() {
+                    log::warn!("closing with unsaved changes");
+                }
+                event_loop.exit();
+            }
+            WindowEvent::Resized(size) => {
+                if let Some(gpu) = &mut self.gpu {
+                    gpu.device.resize(size.width, size.height);
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(err) = self.frame(event_loop) {
+                    log::error!("frame failed: {err}");
+                    self.failed = true;
+                    event_loop.exit();
+                    return;
+                }
+                if self.frame_limit.is_some_and(|limit| self.frames >= limit) {
+                    event_loop.exit();
+                    return;
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // GPU objects must be destroyed before the window.
+        if let Some(gpu) = self.gpu.take() {
+            gpu.shut_down();
+        }
+    }
+}
+
+/// Draws the editor offscreen and saves the last frame as a PNG.
+fn screenshot(editor: &mut Editor, path: &std::path::Path) -> std::result::Result<(), String> {
+    const WIDTH: u32 = 1600;
+    const HEIGHT: u32 = 900;
+    /// Enough frames for egui's layout to settle.
+    const FRAMES: u32 = 4;
+    // Rgba, not the swapchain's Bgra: the bytes go straight into the PNG.
+    const FORMAT: Format = Format::Rgba8Srgb;
+
+    let desc = ContextDesc {
+        app_name: "Tessaly Editor".to_owned(),
+        ..ContextDesc::default()
+    };
+    let mut device = VulkanDevice::new_headless(&desc).map_err(|e| e.to_string())?;
+    log::info!("rendering on {}", device.context().device_name());
+    let scene = SceneRenderer::new(&mut device, VIEWPORT_FORMAT).map_err(|e| e.to_string())?;
+    let egui = EguiRenderer::new(&mut device, FORMAT).map_err(|e| e.to_string())?;
+    let target = device
+        .create_texture(
+            &TextureDesc::new_2d(
+                WIDTH,
+                HEIGHT,
+                FORMAT,
+                TextureUsage::COLOR_ATTACHMENT | TextureUsage::TRANSFER_SRC,
+            ),
+            "screenshot",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut gpu = Gpu {
+        egui: Some((egui, FORMAT)),
+        scene,
+        models: Models::new(editor.project().to_path_buf()),
+        transients: TransientTextures::new(),
+        device,
+    };
+    let ctx = egui::Context::default();
+    let mut draw = || -> Result<()> {
+        let dt = 1.0 / 60.0;
+        for _ in 0..FRAMES {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(WIDTH as f32, HEIGHT as f32),
+                )),
+                ..egui::RawInput::default()
+            };
+            let info = FrameInfo {
+                models: &gpu.models,
+                dt,
+                stats: String::new(),
+            };
+            let mut output = ctx.run_ui(raw, |ui| editor.ui(ui, &info));
+            editor.take_requests();
+            editor.update(dt);
+            gpu.models.update(&mut gpu.device, &editor.world);
+            gpu.device
+                .begin_frame()?
+                .expect("headless frames always run");
+            gpu.record(
+                &ctx,
+                editor,
+                &mut output,
+                (target, Access::TransferSrc, WIDTH, HEIGHT),
+            )?;
+            gpu.device.end_frame()?;
+            let (egui, _) = gpu.egui.as_mut().expect("created above");
+            egui.free_textures(&mut gpu.device, &mut output.textures_delta);
+        }
+        gpu.device.wait_idle()
+    };
+    let drawn = draw();
+    let pixels = drawn.and_then(|()| gpu.device.read_texture(target, Access::TransferSrc));
+    gpu.device.destroy_texture(target);
+    gpu.shut_down();
+    let pixels = pixels.map_err(|e| e.to_string())?;
+
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), WIDTH, HEIGHT);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&pixels).map_err(|e| e.to_string())
+}
+
+struct Args {
+    project: PathBuf,
+    open: Option<String>,
+    frames: Option<u64>,
+    screenshot: Option<PathBuf>,
+}
+
+fn parse_args() -> std::result::Result<Args, String> {
+    let mut args = std::env::args().skip(1);
+    let mut project = None;
+    let mut open = None;
+    let mut frames = None;
+    let mut screenshot = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--open" => open = Some(args.next().ok_or("--open needs a scene path")?),
+            "--frames" => {
+                let value = args.next().ok_or("--frames needs a number")?;
+                frames = Some(
+                    value
+                        .parse()
+                        .map_err(|_| format!("not a number: {value}"))?,
+                );
+            }
+            "--screenshot" => {
+                screenshot = Some(PathBuf::from(
+                    args.next().ok_or("--screenshot needs a file path")?,
+                ));
+            }
+            "--help" | "-h" => {
+                return Err(
+                    "usage: tessaly_editor [project] [--open scene] [--frames N] [--screenshot out.png]"
+                        .to_owned(),
+                );
+            }
+            _ if project.is_none() && !arg.starts_with("--") => project = Some(PathBuf::from(arg)),
+            _ => return Err(format!("unknown argument: {arg}")),
+        }
+    }
+    let project = project.unwrap_or_else(|| PathBuf::from("."));
+    let project =
+        std::path::absolute(&project).map_err(|e| format!("{}: {e}", project.display()))?;
+    if !project.is_dir() {
+        return Err(format!("{} is not a directory", project.display()));
+    }
+    Ok(Args {
+        project,
+        open,
+        frames,
+        screenshot,
+    })
+}
+
+fn main() -> ExitCode {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let args = match parse_args() {
+        Ok(args) => args,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut editor = Editor::new(args.project.clone());
+    if let Some(path) = &args.open {
+        editor.open(path);
+    }
+    if let Some(path) = &args.screenshot {
+        let result = screenshot(&mut editor, path);
+        let errors = validation_error_count();
+        return match result {
+            Ok(()) if errors == 0 => {
+                log::info!("saved {}", path.display());
+                ExitCode::SUCCESS
+            }
+            Ok(()) => {
+                log::error!("validation errors: {errors}");
+                ExitCode::FAILURE
+            }
+            Err(err) => {
+                log::error!("screenshot failed: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let watcher = FileWatcher::new()
+        .and_then(|mut watcher| watcher.watch(&args.project).map(|()| watcher))
+        .inspect_err(|err| log::warn!("model files are not reloaded on change: {err}"))
+        .ok();
+    let event_loop = match EventLoop::new() {
+        Ok(event_loop) => event_loop,
+        Err(err) => {
+            log::error!("failed to create the event loop: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut app = App {
+        window: None,
+        egui_state: None,
+        ctx: egui::Context::default(),
+        gpu: None,
+        editor,
+        watcher,
+        last_frame: Instant::now(),
+        stats: String::new(),
+        frames: 0,
+        frame_limit: args.frames,
+        failed: false,
+    };
+    if let Err(err) = event_loop.run_app(&mut app) {
+        log::error!("event loop error: {err}");
+        return ExitCode::FAILURE;
+    }
+    if let Some(gpu) = app.gpu.take() {
+        gpu.shut_down();
+    }
+    let errors = validation_error_count();
+    log::info!("frames drawn: {}, validation errors: {errors}", app.frames);
+    if app.failed || errors > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
