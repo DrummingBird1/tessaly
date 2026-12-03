@@ -8,12 +8,15 @@
 //! - [`lights`]: point and spot lights with clustered culling (Clustered
 //!   Forward+).
 //! - [`encode`]: texture compression on the GPU, for cooking.
+//! - `egui` (feature `egui`): drawing egui user interfaces.
 //!
 //! Shaders shared by the renderer and its examples live in the crate's
 //! `shaders` directory; `shaders/bindless.slang` declares the bindless
 //! resource arrays that every shader uses.
 
 pub mod camera;
+#[cfg(feature = "egui")]
+pub mod egui;
 pub mod encode;
 pub mod graph;
 pub mod lights;
@@ -21,6 +24,8 @@ pub mod scene;
 pub mod shadow;
 
 pub use camera::{CameraInput, FpsCamera};
+#[cfg(feature = "egui")]
+pub use egui::EguiRenderer;
 pub use graph::{BufferId, PassBuilder, PassContext, RenderGraph, TextureId, TransientTextures};
 pub use lights::{Light, Spot};
 pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders};

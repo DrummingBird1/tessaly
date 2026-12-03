@@ -359,6 +359,19 @@ impl CommandList for VulkanCommandList<'_> {
         }
     }
 
+    fn set_scissor(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        let scissor = vk::Rect2D {
+            offset: vk::Offset2D {
+                x: x.min(i32::MAX as u32) as i32,
+                y: y.min(i32::MAX as u32) as i32,
+            },
+            extent: vk::Extent2D { width, height },
+        };
+        // SAFETY: The scissor is a dynamic state of every pipeline this
+        // device creates; a non-negative offset is all Vulkan requires.
+        unsafe { self.raw_device().cmd_set_scissor(self.cmd, 0, &[scissor]) };
+    }
+
     fn end_rendering(&mut self) {
         // SAFETY: Rendering was begun on this command buffer.
         unsafe { self.raw_device().cmd_end_rendering(self.cmd) };

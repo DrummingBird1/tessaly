@@ -23,6 +23,11 @@ allow = [
     "CC0-1.0",
 ]
 confidence-threshold = 0.9
+# egui's built-in fonts (Ubuntu, Noto, Hack, emoji) come under font
+# licenses that allow embedding them in software under any license.
+exceptions = [
+    { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+]
 
 [bans]
 multiple-versions = "warn"

@@ -7,7 +7,7 @@ break the API.
 
 ## Unreleased
 
-Milestone M3, the world.
+Milestone M3, the world, and the start of M4, the editor.
 
 ### World
 
@@ -31,10 +31,17 @@ Milestone M3, the world.
 - A `viewer` example shows a glTF or `.tscene` file and, with `--watch`,
   reloads it and the renderer's shaders as they change.
 
+### Rendering
+
+- `EguiRenderer` (feature `egui`) draws egui user interfaces with the
+  render graph, including render-graph textures shown as egui images.
+- `CommandList::set_scissor` clips draws to a rectangle.
+
 ### Breaking changes
 
 - Mutable queries yield `Mut<T>` instead of `&mut T`.
 - Building the engine needs CMake 3.20 and a C++17 compiler, for Jolt.
+- RHI backends must implement `CommandList::set_scissor`.
 
 ## 0.1.0 (unreleased)
 

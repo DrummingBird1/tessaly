@@ -88,6 +88,15 @@ pub trait CommandList {
     /// atlas, such as the cascades of a shadow map.
     fn set_viewport(&mut self, x: u32, y: u32, width: u32, height: u32);
 
+    /// Clips the following draws to a rectangle, in pixels from the
+    /// top-left corner, without changing the viewport. [`set_viewport`]
+    /// and [`begin_rendering`] reset it to the viewport. Used to clip user
+    /// interface widgets.
+    ///
+    /// [`set_viewport`]: Self::set_viewport
+    /// [`begin_rendering`]: Self::begin_rendering
+    fn set_scissor(&mut self, x: u32, y: u32, width: u32, height: u32);
+
     /// Binds a graphics pipeline for the following draws, or a compute
     /// pipeline for the following dispatches.
     fn bind_pipeline(&mut self, pipeline: Pipeline);
