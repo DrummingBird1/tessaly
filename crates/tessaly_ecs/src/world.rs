@@ -1,0 +1,342 @@
+//! The world: every entity, its components, and global resources.
+
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
+use std::fmt;
+
+use crate::Component;
+use crate::bundle::{Bundle, BundleSink, ComponentSet};
+use crate::entity::{Entities, Entity, Location};
+use crate::query::{Fetcher, Query, QueryData, ReadOnlyQueryData, access_of, matches};
+use crate::storage::{AnyColumn, Archetype, downcast_mut, new_column};
+
+/// The entity does not exist: it was never spawned, or it was despawned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoSuchEntity(pub Entity);
+
+impl fmt::Display for NoSuchEntity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "entity {:?} does not exist", self.0)
+    }
+}
+
+impl std::error::Error for NoSuchEntity {}
+
+/// Stores entities and their components, grouped into archetypes by
+/// component set, plus resources: global values with one instance per type.
+///
+/// ```
+/// use tessaly_ecs::World;
+///
+/// struct Position(f32);
+/// struct Velocity(f32);
+///
+/// let mut world = World::new();
+/// let e = world.spawn((Position(0.0), Velocity(2.0)));
+/// for (p, v) in world.query_mut::<(&mut Position, &Velocity)>() {
+///     p.0 += v.0;
+/// }
+/// assert_eq!(world.get::<Position>(e).unwrap().0, 2.0);
+/// ```
+pub struct World {
+    entities: Entities,
+    archetypes: Vec<Archetype>,
+    by_types: HashMap<Box<[TypeId]>, usize>,
+    by_bundle: HashMap<TypeId, usize>,
+    insert_edges: HashMap<(usize, TypeId), usize>,
+    remove_edges: HashMap<(usize, TypeId), usize>,
+    resources: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+}
+
+impl World {
+    /// An empty world.
+    pub fn new() -> Self {
+        let mut world = Self {
+            entities: Entities::default(),
+            archetypes: Vec::new(),
+            by_types: HashMap::new(),
+            by_bundle: HashMap::new(),
+            insert_edges: HashMap::new(),
+            remove_edges: HashMap::new(),
+            resources: HashMap::new(),
+        };
+        world.archetype_with(Box::new([]), Vec::new);
+        world
+    }
+
+    /// Number of entities.
+    pub fn len(&self) -> usize {
+        self.entities.len()
+    }
+
+    /// Returns `true` if there are no entities.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Number of archetypes, including the one for entities without
+    /// components.
+    pub fn archetype_count(&self) -> usize {
+        self.archetypes.len()
+    }
+
+    /// Creates an entity with the components in `bundle`.
+    pub fn spawn<B: Bundle>(&mut self, bundle: B) -> Entity {
+        let archetype = match self.by_bundle.get(&TypeId::of::<B>()) {
+            Some(&a) => a,
+            None => {
+                let mut set = ComponentSet::default();
+                B::describe(&mut set);
+                let (types, columns) = set.finish();
+                let a = self.archetype_with(types, || columns);
+                self.by_bundle.insert(TypeId::of::<B>(), a);
+                a
+            }
+        };
+        let row = self.archetypes[archetype].len();
+        let entity = self.entities.alloc(Location { archetype, row });
+        let archetype = &mut self.archetypes[archetype];
+        archetype.entities.push(entity);
+        bundle.write(&mut BundleSink { archetype });
+        entity
+    }
+
+    /// Removes an entity and drops its components. Returns `false` if it did
+    /// not exist.
+    pub fn despawn(&mut self, entity: Entity) -> bool {
+        let Some(location) = self.entities.location(entity) else {
+            return false;
+        };
+        for column in &mut self.archetypes[location.archetype].columns {
+            column.swap_remove_drop(location.row);
+        }
+        self.swap_remove_entity(location);
+        self.entities.free(entity);
+        true
+    }
+
+    /// Returns `true` if the entity exists.
+    pub fn contains(&self, entity: Entity) -> bool {
+        self.entities.location(entity).is_some()
+    }
+
+    /// Returns `true` if the entity exists and has a `T`.
+    pub fn has<T: Component>(&self, entity: Entity) -> bool {
+        self.entities
+            .location(entity)
+            .is_some_and(|l| self.archetypes[l.archetype].contains(TypeId::of::<T>()))
+    }
+
+    /// The entity's `T`, if it exists and has one.
+    pub fn get<T: Component>(&self, entity: Entity) -> Option<&T> {
+        let location = self.entities.location(entity)?;
+        self.archetypes[location.archetype]
+            .column::<T>()?
+            .get(location.row)
+    }
+
+    /// The entity's `T` for writing, if it exists and has one.
+    pub fn get_mut<T: Component>(&mut self, entity: Entity) -> Option<&mut T> {
+        let location = self.entities.location(entity)?;
+        self.archetypes[location.archetype]
+            .column_mut::<T>()?
+            .get_mut(location.row)
+    }
+
+    /// Adds a component to an entity, or replaces the one it has.
+    pub fn insert<T: Component>(&mut self, entity: Entity, value: T) -> Result<(), NoSuchEntity> {
+        let location = self.entities.location(entity).ok_or(NoSuchEntity(entity))?;
+        if let Some(column) = self.archetypes[location.archetype].column_mut::<T>() {
+            column[location.row] = value;
+            return Ok(());
+        }
+        let ty = TypeId::of::<T>();
+        let target = match self.insert_edges.get(&(location.archetype, ty)) {
+            Some(&target) => target,
+            None => {
+                let source = &self.archetypes[location.archetype];
+                let mut types = source.types.to_vec();
+                let mut columns: Vec<_> = source.columns.iter().map(|c| c.new_empty()).collect();
+                let at = types.binary_search(&ty).unwrap_err();
+                types.insert(at, ty);
+                columns.insert(at, new_column::<T>());
+                let target = self.archetype_with(types.into(), || columns);
+                self.insert_edges.insert((location.archetype, ty), target);
+                target
+            }
+        };
+        self.move_entity(entity, location, target, None);
+        self.archetypes[target]
+            .column_mut::<T>()
+            .expect("target archetype has the inserted type")
+            .push(value);
+        Ok(())
+    }
+
+    /// Removes a component from an entity and returns it. Returns `None` if
+    /// the entity does not exist or has no `T`.
+    pub fn remove<T: Component>(&mut self, entity: Entity) -> Option<T> {
+        let location = self.entities.location(entity)?;
+        let ty = TypeId::of::<T>();
+        let source = &mut self.archetypes[location.archetype];
+        let index = source.column_index(ty)?;
+        let value = downcast_mut::<T>(&mut *source.columns[index])
+            .0
+            .swap_remove(location.row);
+        let target = match self.remove_edges.get(&(location.archetype, ty)) {
+            Some(&target) => target,
+            None => {
+                let source = &self.archetypes[location.archetype];
+                let mut types = source.types.to_vec();
+                let mut columns: Vec<_> = source.columns.iter().map(|c| c.new_empty()).collect();
+                types.remove(index);
+                columns.remove(index);
+                let target = self.archetype_with(types.into(), || columns);
+                self.remove_edges.insert((location.archetype, ty), target);
+                target
+            }
+        };
+        self.move_entity(entity, location, target, Some(index));
+        Some(value)
+    }
+
+    /// Iterates over every entity that matches `Q`, reading only.
+    ///
+    /// # Panics
+    ///
+    /// If a component type appears twice in `Q`.
+    pub fn query<Q: ReadOnlyQueryData>(&self) -> Query<'_, Q> {
+        let access = access_of::<Q>();
+        let slices = self
+            .archetypes
+            .iter()
+            .filter(|a| a.len() > 0 && matches(&access, &a.types))
+            .map(|a| Q::fetch(&mut Fetcher::shared(&a.types, &a.columns, &a.entities)))
+            .collect();
+        Query::new(slices)
+    }
+
+    /// Iterates over every entity that matches `Q`, with write access.
+    ///
+    /// # Panics
+    ///
+    /// If a component type appears twice in `Q`.
+    pub fn query_mut<Q: QueryData>(&mut self) -> Query<'_, Q> {
+        let access = access_of::<Q>();
+        let slices = self
+            .archetypes
+            .iter_mut()
+            .filter(|a| a.len() > 0 && matches(&access, &a.types))
+            .map(|a| {
+                let Archetype {
+                    types,
+                    columns,
+                    entities,
+                } = a;
+                Q::fetch(&mut Fetcher::exclusive(types, columns, entities))
+            })
+            .collect();
+        Query::new(slices)
+    }
+
+    /// Adds a resource, returning the previous one of the same type.
+    pub fn insert_resource<R: Send + Sync + 'static>(&mut self, resource: R) -> Option<R> {
+        self.resources
+            .insert(TypeId::of::<R>(), Box::new(resource))
+            .map(|old| *old.downcast().expect("resource stored under its own type"))
+    }
+
+    /// The resource of type `R`, if there is one.
+    pub fn resource<R: Send + Sync + 'static>(&self) -> Option<&R> {
+        self.resources.get(&TypeId::of::<R>())?.downcast_ref()
+    }
+
+    /// The resource of type `R` for writing, if there is one.
+    pub fn resource_mut<R: Send + Sync + 'static>(&mut self) -> Option<&mut R> {
+        self.resources.get_mut(&TypeId::of::<R>())?.downcast_mut()
+    }
+
+    /// Removes and returns the resource of type `R`.
+    pub fn remove_resource<R: Send + Sync + 'static>(&mut self) -> Option<R> {
+        self.resources
+            .remove(&TypeId::of::<R>())
+            .map(|old| *old.downcast().expect("resource stored under its own type"))
+    }
+
+    /// Finds the archetype for the sorted `types`, creating it with
+    /// `columns` if needed.
+    fn archetype_with(
+        &mut self,
+        types: Box<[TypeId]>,
+        columns: impl FnOnce() -> Vec<Box<dyn AnyColumn>>,
+    ) -> usize {
+        if let Some(&index) = self.by_types.get(&types) {
+            return index;
+        }
+        let index = self.archetypes.len();
+        self.archetypes.push(Archetype {
+            types: types.clone(),
+            columns: columns().into_boxed_slice(),
+            entities: Vec::new(),
+        });
+        self.by_types.insert(types, index);
+        index
+    }
+
+    /// Moves an entity's row to another archetype. Columns missing from the
+    /// target are dropped; column `skip` was already removed by the caller.
+    fn move_entity(&mut self, entity: Entity, from: Location, to: usize, skip: Option<usize>) {
+        let (source, target) = two_mut(&mut self.archetypes, from.archetype, to);
+        for (i, column) in source.columns.iter_mut().enumerate() {
+            if Some(i) == skip {
+                continue;
+            }
+            match target.column_index(source.types[i]) {
+                Some(j) => column.swap_remove_into(from.row, &mut *target.columns[j]),
+                None => column.swap_remove_drop(from.row),
+            }
+        }
+        let row = target.len();
+        target.entities.push(entity);
+        self.swap_remove_entity(from);
+        self.entities
+            .set_location(entity, Location { archetype: to, row });
+    }
+
+    /// Removes the entity in `location` from its archetype's entity list and
+    /// updates the entity that took its row.
+    fn swap_remove_entity(&mut self, location: Location) {
+        let archetype = &mut self.archetypes[location.archetype];
+        archetype.entities.swap_remove(location.row);
+        if let Some(&moved) = archetype.entities.get(location.row) {
+            self.entities.set_location(moved, location);
+        }
+    }
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for World {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("World")
+            .field("entities", &self.len())
+            .field("archetypes", &self.archetypes.len())
+            .field("resources", &self.resources.len())
+            .finish_non_exhaustive()
+    }
+}
+
+fn two_mut<T>(items: &mut [T], a: usize, b: usize) -> (&mut T, &mut T) {
+    assert_ne!(a, b, "an entity cannot move into its own archetype");
+    if a < b {
+        let (left, right) = items.split_at_mut(b);
+        (&mut left[a], &mut right[0])
+    } else {
+        let (left, right) = items.split_at_mut(a);
+        (&mut right[0], &mut left[b])
+    }
+}

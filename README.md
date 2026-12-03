@@ -63,8 +63,9 @@ The same examples run on Android as one app (tap to switch scenes); see
 | `docs/adr` | Architecture decision records |
 | `docs/rfcs` | Proposals for larger changes |
 
-Implemented so far: `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_shader` and
-the render graph in `tessaly_render`. The other crates are still placeholders;
+Implemented so far: `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_shader`, the
+render graph in `tessaly_render`, the job system in `tessaly_jobs` and a minimal
+ECS in `tessaly_ecs`. The other crates are still placeholders;
 each one says in its documentation which milestone implements it.
 
 ## Contributing
