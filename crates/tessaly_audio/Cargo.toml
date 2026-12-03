@@ -9,6 +9,21 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+cpal = "0.18.2"
+hound = "3.5.1"
+lewton = "0.10.2"
+log = "0.4"
+rtrb = "0.4.1"
+serde = { version = "1", features = ["derive"] }
+tessaly_ecs.workspace = true
+tessaly_math.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "mixer"
+harness = false
 
 [lints]
 workspace = true

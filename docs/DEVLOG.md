@@ -4,6 +4,30 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Sound (M5, PR #25)
+
+- RFC 0009 plans audio in three layers: decoded `Sound`s, a `Mixer` that
+  knows nothing about devices, and the `Audio` resource that owns the
+  output stream. The mixer being plain code is what makes it testable
+  sample by sample.
+- The audio thread never waits, allocates or frees. Commands reach it
+  through one ring buffer, and finished voices go back through another
+  with their sounds, so the last reference to a sound is always dropped on
+  the game thread. cpal's stream cannot move between threads on every
+  platform, so it lives on a thread of its own that only waits to stop.
+- Symphonia would decode more formats, but its MPL-2.0 license is not on
+  the list `cargo deny` allows; `hound` reads WAV and `lewton` reads Ogg
+  Vorbis instead. The Vorbis test file is a quarter second of sine tone
+  generated with ffmpeg.
+- The first mixer took 13 ns per voice per frame. Specializing the inner
+  loop for mono and stereo and keeping the gains in registers brought it to
+  5 ns: 256 voices at 48 kHz cost about 6% of a core.
+- Without a device, sounds still play, silently, in step with the frame
+  time, so one-shot sounds end and remove their source exactly as they
+  would with speakers. Tests and the editor's tests use that mode.
+- In the editor, Play hears through the viewport's camera unless the scene
+  has an `AudioListener`, and the demo's spinning lamp hums.
+
 ## 2026-12-04: Scripts in WebAssembly (M5, PR #24)
 
 - RFC 0008 designs scripting as ADR 0009 decided: WebAssembly components,

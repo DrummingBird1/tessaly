@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use egui::{Color32, Key, KeyboardShortcut, Modifiers, PointerButton, RichText, Sense, Ui};
+use tessaly_audio::{Audio, AudioSource};
 use tessaly_ecs::reflect::{self, Value};
 use tessaly_ecs::{Children, Entity, Name, Parent, SceneRegistry, StableId, World};
 use tessaly_math::{Aabb, Transform, Vec3};
@@ -48,6 +49,7 @@ fn scene_registry() -> SceneRegistry {
     tessaly_physics::register_scene_components(&mut registry);
     tessaly_render::model::register_scene_components(&mut registry);
     tessaly_script::register_scene_components(&mut registry);
+    tessaly_audio::register_scene_components(&mut registry);
     registry
 }
 
@@ -76,6 +78,7 @@ struct AssetList {
     models: Vec<String>,
     scenes: Vec<String>,
     scripts: Vec<String>,
+    sounds: Vec<String>,
     filter: String,
     refreshed: Option<Instant>,
 }
@@ -119,11 +122,14 @@ impl AssetList {
                     self.models.push(relative);
                 } else if lower.ends_with(".wasm") {
                     self.scripts.push(relative);
+                } else if lower.ends_with(".wav") || lower.ends_with(".ogg") {
+                    self.sounds.push(relative);
                 }
             }
         }
         self.models.sort();
         self.scripts.sort();
+        self.sounds.sort();
         self.scenes.sort();
         self.refreshed = Some(Instant::now());
     }
@@ -192,6 +198,8 @@ pub struct Editor {
     requests: Vec<Request>,
     /// The selection in the previous frame.
     last_selection: Option<u64>,
+    /// Whether Play opens the audio device; tests play silently.
+    pub audio_device: bool,
 }
 
 impl Editor {
@@ -215,6 +223,7 @@ impl Editor {
             frame_selection: false,
             requests: Vec::new(),
             last_selection: None,
+            audio_device: true,
         };
         editor.new_world();
         editor
@@ -479,6 +488,12 @@ impl Editor {
             Err(err) => return self.error(format!("cannot start physics: {err}")),
         }
         self.world.add_event::<CollisionEvent>();
+        let audio = if self.audio_device {
+            Audio::new(&self.project)
+        } else {
+            Audio::silent(&self.project)
+        };
+        self.world.insert_resource(audio);
         let scripts = match ScriptHost::new(&self.project, scene_registry()) {
             Ok(host) => Some(host),
             Err(err) => {
@@ -521,6 +536,23 @@ impl Editor {
             self.world.update_events();
         }
         tessaly_ecs::propagate_transforms(&mut self.world);
+        if self.play.as_ref().is_some_and(|play| !play.paused) {
+            // Without a listener in the scene, the viewport's camera hears.
+            if self
+                .world
+                .query::<&tessaly_audio::AudioListener>()
+                .into_iter()
+                .next()
+                .is_some()
+            {
+                tessaly_audio::update_audio(&mut self.world, dt);
+            } else {
+                let position = self.camera.position();
+                let forward = (self.camera.target - position).normalize_or(Vec3::NEG_Z);
+                let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+                tessaly_audio::update_audio_at(&mut self.world, dt, position, right);
+            }
+        }
     }
 
     /// Recompiles a script whose file changed, while playing.
@@ -528,6 +560,13 @@ impl Editor {
         if let Some(scripts) = self.play.as_mut().and_then(|p| p.scripts.as_mut()) {
             scripts.reload(path);
             self.message(format!("reloaded {path}"));
+        }
+    }
+
+    /// Decodes a sound again after its file changed, while playing.
+    pub fn reload_sound(&mut self, path: &str) {
+        if let Some(audio) = self.world.resource_mut::<Audio>() {
+            audio.reload(path);
         }
     }
 
@@ -854,6 +893,7 @@ impl Editor {
             .assets
             .scripts
             .iter()
+            .chain(&self.assets.sounds)
             .filter(|p| matches(p))
             .cloned()
             .collect();
@@ -881,20 +921,26 @@ impl Editor {
                     let response = ui
                         .add_enabled(selected.is_some(), egui::Button::new(path.as_str()))
                         .on_hover_text("Click to add to the selected entity")
-                        .on_disabled_hover_text("Select an entity to add this script to it");
+                        .on_disabled_hover_text("Select an entity to add this file to it");
                     if response.clicked()
                         && let Some(id) = selected
                     {
-                        let script = Script::new(path.clone());
-                        self.change("Add script", &[id], None, |world, _| {
+                        let is_script = path.ends_with(".wasm");
+                        let path = path.clone();
+                        let label = if is_script { "Add script" } else { "Add sound" };
+                        self.change(label, &[id], None, |world, _| {
                             if let Some(entity) = history::find(world, id) {
-                                let _ = world.insert(entity, script);
+                                let _ = if is_script {
+                                    world.insert(entity, Script::new(path))
+                                } else {
+                                    world.insert(entity, AudioSource::new(path).looping())
+                                };
                             }
                         });
                     }
                 }
                 if scenes.is_empty() && models.is_empty() && scripts.is_empty() {
-                    ui.weak("No .gltf, .glb, .tscene, .scene.ron or .wasm files here.");
+                    ui.weak("No models, scenes, scripts or sounds here.");
                 }
             });
         });
@@ -1475,6 +1521,19 @@ mod tests {
             scale,
             ..Transform::IDENTITY
         };
+        // One second of a low hum, whole cycles so it loops without a click.
+        let rate = 22_050;
+        let samples: Vec<f32> = (0..rate)
+            .map(|i| {
+                let t = i as f32 / rate as f32 * std::f32::consts::TAU;
+                0.3 * (110.0 * t).sin() + 0.12 * (220.0 * t).sin() + 0.05 * (330.0 * t).sin()
+            })
+            .collect();
+        let sounds = demo_dir().join("sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        let wav = tessaly_audio::Sound::from_samples(rate, 1, samples).to_wav();
+        std::fs::write(sounds.join("hum.wav"), wav).unwrap();
+
         let mut editor = Editor::new(demo_dir());
         let ground = editor.create("Ground", Some("builtin:plane"), None);
         let mut boxes = Vec::new();
@@ -1541,6 +1600,14 @@ mod tests {
             world
                 .insert(lamp, Script::new("scripts/spinner.wasm"))
                 .unwrap();
+            let hum = AudioSource {
+                min_distance: 2.0,
+                max_distance: 30.0,
+                ..AudioSource::new("sounds/hum.wav")
+                    .looping()
+                    .with_volume(0.5)
+            };
+            world.insert(lamp, hum).unwrap();
         });
         let ids: Vec<u64> = boxes.iter().map(|b| b.0).collect();
         editor.change("crates", &ids, None, |world, _| {
@@ -1561,6 +1628,7 @@ mod tests {
     #[test]
     fn the_demo_scene_opens_and_plays() {
         let mut editor = Editor::new(demo_dir());
+        editor.audio_device = false;
         editor.open("scenes/demo.scene.ron");
         assert_eq!(editor.world.len(), 7, "the demo scene has seven entities");
         let id = |editor: &Editor, name: &str| {
@@ -1591,6 +1659,8 @@ mod tests {
             "{:?}",
             editor.script_errors()
         );
+        let audio = editor.world.resource::<Audio>().unwrap();
+        assert!(audio.errors().is_empty(), "{:?}", audio.errors());
         // The ball falls, and its script kicks it up when it lands.
         let (lowest, at) = heights
             .iter()

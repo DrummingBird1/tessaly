@@ -104,7 +104,9 @@ multiple selection.
 
 Status: in progress. Scripting is done ([RFC 0008](rfcs/0008-scripting.md)):
 WebAssembly components with a WIT API, run by wasmtime, in games and in the
-editor's Play mode. Next: audio, then animation and in-game UI.
+editor's Play mode. Audio is done ([RFC 0009](rfcs/0009-audio.md)): a
+real-time mixer, WAV and Ogg Vorbis, and 3D sound for entities. Next:
+animation, then in-game UI.
 
 - `tessaly_script`: WebAssembly scripting with wasmtime and a WIT-defined API.
 - `tessaly_audio`: mixer and spatial audio.

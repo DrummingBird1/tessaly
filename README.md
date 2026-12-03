@@ -11,8 +11,8 @@ improve it and ship with it.
 > cooked glTF scenes with physically based shading, cascaded shadows,
 > clustered lights and GPU-compressed textures on Windows, Linux and Android,
 > driven by a job system and a minimal ECS, with Jolt physics, hot-reload,
-> a first editor and WebAssembly scripting. There is no audio or animation
-> yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
+> a first editor, WebAssembly scripting and 3D audio. There is no animation
+> or in-game UI yet, and the APIs will change. See the [roadmap](docs/ROADMAP.md) and the
 > [changelog](CHANGELOG.md).
 
 ## Goals
@@ -39,7 +39,8 @@ Why each of these was chosen is recorded in the
 Requirements: Rust (the version in `rust-toolchain.toml` is installed
 automatically by `rustup`), a GPU with a Vulkan 1.3 driver, and CMake 3.20 or
 newer with a C++17 compiler (Visual Studio on Windows), which build Jolt
-Physics on the first build.
+Physics on the first build. On Linux, audio output also needs ALSA's
+development files (`libasound2-dev` on Debian and Ubuntu).
 
 ```sh
 cargo run --release -p tessaly_render --example atrium
