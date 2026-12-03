@@ -41,8 +41,8 @@ fn benches(c: &mut Criterion) {
     let mut w = world();
     c.bench_function("ecs/iterate 10k", |b| {
         b.iter(|| {
-            for (p, v) in w.query_mut::<(&mut Position, &Velocity)>() {
-                integrate(p, v);
+            for (mut p, v) in w.query_mut::<(&mut Position, &Velocity)>() {
+                integrate(&mut p, v);
             }
         });
     });
@@ -51,7 +51,7 @@ fn benches(c: &mut Criterion) {
     c.bench_function("ecs/par_for_each 10k", |b| {
         b.iter(|| {
             w.query_mut::<(&mut Position, &Velocity)>()
-                .par_for_each(&jobs, 1024, |(p, v)| integrate(p, v));
+                .par_for_each(&jobs, 1024, |(mut p, v)| integrate(&mut p, v));
         });
     });
 

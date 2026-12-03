@@ -1,14 +1,16 @@
 //! Queries over the components of many entities.
 
 use std::any::{TypeId, type_name};
-use std::iter::Copied;
+use std::iter::{Copied, Zip};
+use std::marker::PhantomData;
 use std::slice;
 
 use tessaly_jobs::JobSystem;
 
 use crate::Component;
+use crate::change::{Mut, Tick};
 use crate::entity::Entity;
-use crate::storage::{AnyColumn, downcast, downcast_mut};
+use crate::storage::{AnyColumn, Ticks, downcast, downcast_mut};
 
 /// What a query reads or writes, such as `&Position`, `&mut Velocity`,
 /// `Entity`, `Option<&Name>`, or a tuple of these.
@@ -53,7 +55,7 @@ impl ComponentAccess {
 
 enum ColumnRef<'w> {
     Shared(&'w dyn AnyColumn),
-    Mut(&'w mut dyn AnyColumn),
+    Mut(&'w mut dyn AnyColumn, &'w mut Ticks),
 }
 
 /// Hands out the columns of one archetype to a query.
@@ -62,13 +64,16 @@ pub struct Fetcher<'w> {
     types: &'w [TypeId],
     columns: Vec<Option<ColumnRef<'w>>>,
     entities: &'w [Entity],
+    change_tick: Tick,
 }
 
 impl<'w> Fetcher<'w> {
     pub(crate) fn shared(
         types: &'w [TypeId],
         columns: &'w [Box<dyn AnyColumn>],
+        _ticks: &'w [Ticks],
         entities: &'w [Entity],
+        change_tick: Tick,
     ) -> Self {
         Self {
             types,
@@ -77,21 +82,26 @@ impl<'w> Fetcher<'w> {
                 .map(|c| Some(ColumnRef::Shared(&**c)))
                 .collect(),
             entities,
+            change_tick,
         }
     }
 
     pub(crate) fn exclusive(
         types: &'w [TypeId],
         columns: &'w mut [Box<dyn AnyColumn>],
+        ticks: &'w mut [Ticks],
         entities: &'w [Entity],
+        change_tick: Tick,
     ) -> Self {
         Self {
             types,
             columns: columns
                 .iter_mut()
-                .map(|c| Some(ColumnRef::Mut(&mut **c)))
+                .zip(ticks)
+                .map(|(c, t)| Some(ColumnRef::Mut(&mut **c, t)))
                 .collect(),
             entities,
+            change_tick,
         }
     }
 
@@ -107,14 +117,18 @@ impl<'w> Fetcher<'w> {
     fn take_ref<T: Component>(&mut self) -> Option<&'w [T]> {
         let column: &'w dyn AnyColumn = match self.take(TypeId::of::<T>())? {
             ColumnRef::Shared(c) => c,
-            ColumnRef::Mut(c) => c,
+            ColumnRef::Mut(c, _) => c,
         };
         Some(&downcast::<T>(column).0)
     }
 
-    fn take_mut<T: Component>(&mut self) -> Option<&'w mut [T]> {
+    fn take_mut<T: Component>(&mut self) -> Option<MutSlice<'w, T>> {
         match self.take(TypeId::of::<T>())? {
-            ColumnRef::Mut(c) => Some(&mut downcast_mut::<T>(c).0),
+            ColumnRef::Mut(c, ticks) => Some(MutSlice {
+                values: &mut downcast_mut::<T>(c).0,
+                changed: &mut ticks.changed,
+                tick: self.change_tick,
+            }),
             ColumnRef::Shared(_) => unreachable!("a read-only query asked for &mut access"),
         }
     }
@@ -157,20 +171,64 @@ impl<'a, T: Sync> QuerySlice for &'a [T] {
     }
 }
 
-impl<'a, T: Send> QuerySlice for &'a mut [T] {
-    type Item = &'a mut T;
-    type Iter = slice::IterMut<'a, T>;
+/// Components matched by `&mut T`, with their change ticks.
+#[derive(Debug)]
+pub struct MutSlice<'a, T> {
+    values: &'a mut [T],
+    changed: &'a mut [Tick],
+    tick: Tick,
+}
+
+impl<'a, T: Send> QuerySlice for MutSlice<'a, T> {
+    type Item = Mut<'a, T>;
+    type Iter = MutIter<'a, T>;
 
     fn len(&self) -> usize {
-        <[T]>::len(self)
+        self.values.len()
     }
 
     fn split_at(self, mid: usize) -> (Self, Self) {
-        self.split_at_mut(mid)
+        let (a, b) = self.values.split_at_mut(mid);
+        let (c, d) = self.changed.split_at_mut(mid);
+        (
+            Self {
+                values: a,
+                changed: c,
+                tick: self.tick,
+            },
+            Self {
+                values: b,
+                changed: d,
+                tick: self.tick,
+            },
+        )
     }
 
     fn into_items(self) -> Self::Iter {
-        self.iter_mut()
+        MutIter {
+            inner: self.values.iter_mut().zip(self.changed.iter_mut()),
+            tick: self.tick,
+        }
+    }
+}
+
+/// Iterator over components matched by `&mut T`.
+#[derive(Debug)]
+pub struct MutIter<'a, T> {
+    inner: Zip<slice::IterMut<'a, T>, slice::IterMut<'a, Tick>>,
+    tick: Tick,
+}
+
+impl<'a, T> Iterator for MutIter<'a, T> {
+    type Item = Mut<'a, T>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (value, changed) = self.inner.next()?;
+        Some(Mut::new(value, changed, self.tick))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
     }
 }
 
@@ -287,7 +345,7 @@ impl<T: Component> QueryData for &T {
 impl<T: Component> ReadOnlyQueryData for &T {}
 
 impl<T: Component> QueryData for &mut T {
-    type Slice<'w> = &'w mut [T];
+    type Slice<'w> = MutSlice<'w, T>;
 
     fn access(out: &mut Vec<ComponentAccess>) {
         out.push(ComponentAccess::of::<T>(true));
@@ -328,7 +386,7 @@ impl<T: Component> QueryData for Option<&T> {
 impl<T: Component> ReadOnlyQueryData for Option<&T> {}
 
 impl<T: Component> QueryData for Option<&mut T> {
-    type Slice<'w> = OptionSlice<&'w mut [T]>;
+    type Slice<'w> = OptionSlice<MutSlice<'w, T>>;
 
     fn access(out: &mut Vec<ComponentAccess>) {
         out.push(ComponentAccess::of::<T>(false));
@@ -426,22 +484,31 @@ pub(crate) fn matches(access: &[ComponentAccess], types: &[TypeId]) -> bool {
         .all(|a| !a.required || types.binary_search(&a.type_id).is_ok())
 }
 
+/// Which rows of an archetype pass a query's filter; `None` means all.
+type RowMask = Option<Vec<bool>>;
+
 /// The result of a query: every matching entity, grouped by archetype.
 ///
 /// Iterate over it with `for`, or process it in parallel with
 /// [`par_for_each`](Self::par_for_each).
 pub struct Query<'w, Q: QueryData> {
-    slices: Vec<Q::Slice<'w>>,
+    slices: Vec<(Q::Slice<'w>, RowMask)>,
 }
 
 impl<'w, Q: QueryData> Query<'w, Q> {
-    pub(crate) fn new(slices: Vec<Q::Slice<'w>>) -> Self {
+    pub(crate) fn new(slices: Vec<(Q::Slice<'w>, RowMask)>) -> Self {
         Self { slices }
     }
 
     /// Number of matching entities.
     pub fn len(&self) -> usize {
-        self.slices.iter().map(QuerySlice::len).sum()
+        self.slices
+            .iter()
+            .map(|(slice, mask)| match mask {
+                Some(mask) => mask.iter().filter(|&&pass| pass).count(),
+                None => slice.len(),
+            })
+            .sum()
     }
 
     /// Returns `true` if no entity matched.
@@ -458,15 +525,27 @@ impl<'w, Q: QueryData> Query<'w, Q> {
         let batch_size = batch_size.max(1);
         let f = &f;
         jobs.scope(|s| {
-            for mut rest in self.slices {
+            for (mut rest, mut mask) in self.slices {
                 while !rest.is_empty() {
                     let mid = rest.len().min(batch_size);
                     let (batch, tail) = rest.split_at(mid);
+                    let tail_mask = mask.as_mut().map(|m| m.split_off(mid));
+                    let batch_mask = std::mem::replace(&mut mask, tail_mask);
                     rest = tail;
-                    s.spawn(move |_| batch.into_items().for_each(f));
+                    s.spawn(move |_| for_each_masked(batch.into_items(), batch_mask, f));
                 }
             }
         });
+    }
+}
+
+fn for_each_masked<I: Iterator>(items: I, mask: RowMask, f: impl Fn(I::Item)) {
+    match mask {
+        Some(mask) => items
+            .zip(mask)
+            .filter_map(|(item, pass)| pass.then_some(item))
+            .for_each(f),
+        None => items.for_each(f),
     }
 }
 
@@ -477,26 +556,199 @@ impl<'w, Q: QueryData> IntoIterator for Query<'w, Q> {
     fn into_iter(self) -> Self::IntoIter {
         QueryIter {
             slices: self.slices.into_iter(),
-            current: None,
+            items: None,
+            mask: None,
         }
     }
 }
 
+type SliceIter<'w, Q> = <<Q as QueryData>::Slice<'w> as QuerySlice>::Iter;
+
 /// Iterator over the entities of a [`Query`].
 pub struct QueryIter<'w, Q: QueryData> {
-    slices: std::vec::IntoIter<Q::Slice<'w>>,
-    current: Option<<Q::Slice<'w> as QuerySlice>::Iter>,
+    slices: std::vec::IntoIter<(Q::Slice<'w>, RowMask)>,
+    /// The items of the current archetype.
+    items: Option<SliceIter<'w, Q>>,
+    /// Which of them pass the filter; `None` means all.
+    mask: Option<std::vec::IntoIter<bool>>,
 }
 
 impl<'w, Q: QueryData> Iterator for QueryIter<'w, Q> {
     type Item = QueryItem<'w, Q>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            if let Some(item) = self.current.as_mut().and_then(Iterator::next) {
-                return Some(item);
+            if let Some(items) = &mut self.items {
+                match &mut self.mask {
+                    None => {
+                        if let Some(item) = items.next() {
+                            return Some(item);
+                        }
+                    }
+                    Some(mask) => {
+                        for item in items.by_ref() {
+                            if mask.next() == Some(true) {
+                                return Some(item);
+                            }
+                        }
+                    }
+                }
             }
-            self.current = Some(self.slices.next()?.into_items());
+            let (slice, mask) = self.slices.next()?;
+            self.items = Some(slice.into_items());
+            self.mask = mask.map(Vec::into_iter);
         }
     }
+
+    fn fold<B, G>(mut self, init: B, mut g: G) -> B
+    where
+        G: FnMut(B, Self::Item) -> B,
+    {
+        let mut acc = init;
+        if let Some(items) = self.items.take() {
+            acc = fold_masked(items, self.mask.take(), acc, &mut g);
+        }
+        for (slice, mask) in self.slices {
+            acc = fold_masked(slice.into_items(), mask.map(Vec::into_iter), acc, &mut g);
+        }
+        acc
+    }
 }
+
+fn fold_masked<I: Iterator, B>(
+    items: I,
+    mask: Option<std::vec::IntoIter<bool>>,
+    init: B,
+    g: &mut impl FnMut(B, I::Item) -> B,
+) -> B {
+    match mask {
+        Some(mask) => items.zip(mask).fold(
+            init,
+            |acc, (item, pass)| if pass { g(acc, item) } else { acc },
+        ),
+        None => items.fold(init, g),
+    }
+}
+
+/// Selects which entities a query visits, beyond what its data requires:
+/// [`With`], [`Without`], [`Added`], [`Changed`], `()` (no filter), or a
+/// tuple of these, which must all pass.
+pub trait QueryFilter {
+    /// Whether entities of an archetype with the sorted component `types`
+    /// can pass.
+    #[doc(hidden)]
+    fn matches_archetype(types: &[TypeId]) -> bool;
+    /// Which rows pass, given the archetype's ticks; `None` means all.
+    #[doc(hidden)]
+    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>>;
+}
+
+/// Passes entities that have a `T`, without reading it.
+pub struct With<T>(PhantomData<fn() -> T>);
+
+/// Passes entities that do not have a `T`.
+pub struct Without<T>(PhantomData<fn() -> T>);
+
+/// Passes entities whose `T` was added since the system last ran (see
+/// [`World::last_run`](crate::World::last_run)).
+pub struct Added<T>(PhantomData<fn() -> T>);
+
+/// Passes entities whose `T` was added or written through [`Mut`] since the
+/// system last ran (see [`World::last_run`](crate::World::last_run)).
+pub struct Changed<T>(PhantomData<fn() -> T>);
+
+impl<T: Component> QueryFilter for With<T> {
+    fn matches_archetype(types: &[TypeId]) -> bool {
+        types.binary_search(&TypeId::of::<T>()).is_ok()
+    }
+
+    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+        None
+    }
+}
+
+impl<T: Component> QueryFilter for Without<T> {
+    fn matches_archetype(types: &[TypeId]) -> bool {
+        types.binary_search(&TypeId::of::<T>()).is_err()
+    }
+
+    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+        None
+    }
+}
+
+fn tick_mask<T: Component>(
+    types: &[TypeId],
+    ticks: &[Ticks],
+    last_run: Tick,
+    which: fn(&Ticks) -> &[Tick],
+) -> Option<Vec<bool>> {
+    let i = types
+        .binary_search(&TypeId::of::<T>())
+        .expect("archetype matched the filter");
+    Some(which(&ticks[i]).iter().map(|&t| t > last_run).collect())
+}
+
+impl<T: Component> QueryFilter for Added<T> {
+    fn matches_archetype(types: &[TypeId]) -> bool {
+        With::<T>::matches_archetype(types)
+    }
+
+    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
+        tick_mask::<T>(types, ticks, last_run, |t| &t.added)
+    }
+}
+
+impl<T: Component> QueryFilter for Changed<T> {
+    fn matches_archetype(types: &[TypeId]) -> bool {
+        With::<T>::matches_archetype(types)
+    }
+
+    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
+        tick_mask::<T>(types, ticks, last_run, |t| &t.changed)
+    }
+}
+
+impl QueryFilter for () {
+    fn matches_archetype(_: &[TypeId]) -> bool {
+        true
+    }
+
+    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+        None
+    }
+}
+
+/// Combines two row masks: a row passes if it passes both.
+fn and_masks(a: Option<Vec<bool>>, b: Option<Vec<bool>>) -> Option<Vec<bool>> {
+    match (a, b) {
+        (Some(mut a), Some(b)) => {
+            a.iter_mut().zip(b).for_each(|(a, b)| *a &= b);
+            Some(a)
+        }
+        (a, None) => a,
+        (None, b) => b,
+    }
+}
+
+macro_rules! impl_filter_tuple {
+    ($($name:ident),+) => {
+        impl<$($name: QueryFilter),+> QueryFilter for ($($name,)+) {
+            fn matches_archetype(types: &[TypeId]) -> bool {
+                $($name::matches_archetype(types))&&+
+            }
+
+            fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
+                let mask = None;
+                $(let mask = and_masks(mask, $name::row_mask(types, ticks, last_run));)+
+                mask
+            }
+        }
+    };
+}
+
+impl_filter_tuple!(A);
+impl_filter_tuple!(A, B);
+impl_filter_tuple!(A, B, C);
+impl_filter_tuple!(A, B, C, D);

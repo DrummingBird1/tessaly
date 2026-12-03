@@ -51,12 +51,34 @@ pub(crate) fn new_column<T: Component>() -> Box<dyn AnyColumn> {
     Box::new(Column::<T>(Vec::new()))
 }
 
+/// When the values of one column were added and last changed, one tick per
+/// row. Used by the [`QueryFilter`](crate::QueryFilter) implementations.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Ticks {
+    pub(crate) added: Vec<u64>,
+    pub(crate) changed: Vec<u64>,
+}
+
+impl Ticks {
+    pub fn push(&mut self, added: u64, changed: u64) {
+        self.added.push(added);
+        self.changed.push(changed);
+    }
+
+    pub fn swap_remove(&mut self, row: usize) -> (u64, u64) {
+        (self.added.swap_remove(row), self.changed.swap_remove(row))
+    }
+}
+
 /// All entities that have exactly the same set of component types, stored
 /// one column per type.
 pub(crate) struct Archetype {
     /// Component types, sorted. `columns[i]` stores `types[i]`.
     pub types: Box<[TypeId]>,
     pub columns: Box<[Box<dyn AnyColumn>]>,
+    /// The ticks of `columns[i]`.
+    pub ticks: Box<[Ticks]>,
     /// The entity stored in each row.
     pub entities: Vec<Entity>,
 }
@@ -75,9 +97,13 @@ impl Archetype {
         Some(&downcast::<T>(&*self.columns[i]).0)
     }
 
-    pub fn column_mut<T: Component>(&mut self) -> Option<&mut Vec<T>> {
+    /// The values and ticks of the `T` column.
+    pub fn column_and_ticks_mut<T: Component>(&mut self) -> Option<(&mut Vec<T>, &mut Ticks)> {
         let i = self.column_index(TypeId::of::<T>())?;
-        Some(&mut downcast_mut::<T>(&mut *self.columns[i]).0)
+        Some((
+            &mut downcast_mut::<T>(&mut *self.columns[i]).0,
+            &mut self.ticks[i],
+        ))
     }
 
     pub fn len(&self) -> usize {

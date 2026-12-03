@@ -6,9 +6,10 @@ use std::fmt;
 
 use crate::Component;
 use crate::bundle::{Bundle, BundleSink, ComponentSet};
+use crate::change::{Mut, Tick};
 use crate::entity::{Entities, Entity, Location};
-use crate::query::{Fetcher, Query, QueryData, ReadOnlyQueryData, access_of, matches};
-use crate::storage::{AnyColumn, Archetype, downcast_mut, new_column};
+use crate::query::{Fetcher, Query, QueryData, QueryFilter, ReadOnlyQueryData, access_of, matches};
+use crate::storage::{AnyColumn, Archetype, Ticks, downcast_mut, new_column};
 
 /// The entity does not exist: it was never spawned, or it was despawned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl std::error::Error for NoSuchEntity {}
 ///
 /// let mut world = World::new();
 /// let e = world.spawn((Position(0.0), Velocity(2.0)));
-/// for (p, v) in world.query_mut::<(&mut Position, &Velocity)>() {
+/// for (mut p, v) in world.query_mut::<(&mut Position, &Velocity)>() {
 ///     p.0 += v.0;
 /// }
 /// assert_eq!(world.get::<Position>(e).unwrap().0, 2.0);
@@ -46,6 +47,12 @@ pub struct World {
     insert_edges: HashMap<(usize, TypeId), usize>,
     remove_edges: HashMap<(usize, TypeId), usize>,
     resources: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+    /// Updates every event type added with [`World::add_event`].
+    pub(crate) event_updaters: Vec<fn(&mut World)>,
+    /// The tick that writes are recorded at.
+    change_tick: Tick,
+    /// Changes after this tick count for `Added` and `Changed` filters.
+    last_run: Tick,
 }
 
 impl World {
@@ -59,6 +66,9 @@ impl World {
             insert_edges: HashMap::new(),
             remove_edges: HashMap::new(),
             resources: HashMap::new(),
+            event_updaters: Vec::new(),
+            change_tick: 1,
+            last_run: 0,
         };
         world.archetype_with(Box::new([]), Vec::new);
         world
@@ -72,6 +82,34 @@ impl World {
     /// Returns `true` if there are no entities.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The tick at which writes are recorded now.
+    pub fn change_tick(&self) -> Tick {
+        self.change_tick
+    }
+
+    /// The tick that [`Added`](crate::Added) and [`Changed`](crate::Changed)
+    /// filters compare against: only changes after it count.
+    pub fn last_run(&self) -> Tick {
+        self.last_run
+    }
+
+    /// Starts a new change-detection period: changes made so far no longer
+    /// count as added or changed. Schedules do this for each system; call it
+    /// once per frame in code that does not use a schedule.
+    pub fn clear_trackers(&mut self) {
+        self.last_run = self.change_tick;
+        self.change_tick += 1;
+    }
+
+    /// Advances the change tick and makes filters compare against
+    /// `last_run`. Returns the new change tick. Used by schedules, which
+    /// remember each system's last run.
+    pub(crate) fn begin_system(&mut self, last_run: Tick) -> Tick {
+        self.change_tick += 1;
+        self.last_run = last_run;
+        self.change_tick
     }
 
     /// Number of archetypes, including the one for entities without
@@ -97,7 +135,10 @@ impl World {
         let entity = self.entities.alloc(Location { archetype, row });
         let archetype = &mut self.archetypes[archetype];
         archetype.entities.push(entity);
-        bundle.write(&mut BundleSink { archetype });
+        bundle.write(&mut BundleSink {
+            archetype,
+            tick: self.change_tick,
+        });
         entity
     }
 
@@ -107,8 +148,10 @@ impl World {
         let Some(location) = self.entities.location(entity) else {
             return false;
         };
-        for column in &mut self.archetypes[location.archetype].columns {
+        let archetype = &mut self.archetypes[location.archetype];
+        for (column, ticks) in archetype.columns.iter_mut().zip(&mut archetype.ticks) {
             column.swap_remove_drop(location.row);
+            ticks.swap_remove(location.row);
         }
         self.swap_remove_entity(location);
         self.entities.free(entity);
@@ -135,19 +178,27 @@ impl World {
             .get(location.row)
     }
 
-    /// The entity's `T` for writing, if it exists and has one.
-    pub fn get_mut<T: Component>(&mut self, entity: Entity) -> Option<&mut T> {
+    /// The entity's `T` for writing, if it exists and has one. Writing
+    /// through it marks the component as changed.
+    pub fn get_mut<T: Component>(&mut self, entity: Entity) -> Option<Mut<'_, T>> {
         let location = self.entities.location(entity)?;
-        self.archetypes[location.archetype]
-            .column_mut::<T>()?
-            .get_mut(location.row)
+        let (column, ticks) = self.archetypes[location.archetype].column_and_ticks_mut::<T>()?;
+        Some(Mut::new(
+            &mut column[location.row],
+            &mut ticks.changed[location.row],
+            self.change_tick,
+        ))
     }
 
     /// Adds a component to an entity, or replaces the one it has.
     pub fn insert<T: Component>(&mut self, entity: Entity, value: T) -> Result<(), NoSuchEntity> {
         let location = self.entities.location(entity).ok_or(NoSuchEntity(entity))?;
-        if let Some(column) = self.archetypes[location.archetype].column_mut::<T>() {
+        let tick = self.change_tick;
+        if let Some((column, ticks)) =
+            self.archetypes[location.archetype].column_and_ticks_mut::<T>()
+        {
             column[location.row] = value;
+            ticks.changed[location.row] = tick;
             return Ok(());
         }
         let ty = TypeId::of::<T>();
@@ -166,10 +217,11 @@ impl World {
             }
         };
         self.move_entity(entity, location, target, None);
-        self.archetypes[target]
-            .column_mut::<T>()
-            .expect("target archetype has the inserted type")
-            .push(value);
+        let (column, ticks) = self.archetypes[target]
+            .column_and_ticks_mut::<T>()
+            .expect("target archetype has the inserted type");
+        column.push(value);
+        ticks.push(tick, tick);
         Ok(())
     }
 
@@ -183,6 +235,7 @@ impl World {
         let value = downcast_mut::<T>(&mut *source.columns[index])
             .0
             .swap_remove(location.row);
+        source.ticks[index].swap_remove(location.row);
         let target = match self.remove_edges.get(&(location.archetype, ty)) {
             Some(&target) => target,
             None => {
@@ -206,12 +259,32 @@ impl World {
     ///
     /// If a component type appears twice in `Q`.
     pub fn query<Q: ReadOnlyQueryData>(&self) -> Query<'_, Q> {
+        self.query_filtered::<Q, ()>()
+    }
+
+    /// Like [`query`](Self::query), for the entities that also pass the
+    /// filter `F`, such as `Changed<Position>` or `(With<A>, Without<B>)`.
+    ///
+    /// # Panics
+    ///
+    /// If a component type appears twice in `Q`.
+    pub fn query_filtered<Q: ReadOnlyQueryData, F: QueryFilter>(&self) -> Query<'_, Q> {
         let access = access_of::<Q>();
         let slices = self
             .archetypes
             .iter()
-            .filter(|a| a.len() > 0 && matches(&access, &a.types))
-            .map(|a| Q::fetch(&mut Fetcher::shared(&a.types, &a.columns, &a.entities)))
+            .filter(|a| a.len() > 0 && matches(&access, &a.types) && F::matches_archetype(&a.types))
+            .map(|a| {
+                let mask = F::row_mask(&a.types, &a.ticks, self.last_run);
+                let slice = Q::fetch(&mut Fetcher::shared(
+                    &a.types,
+                    &a.columns,
+                    &a.ticks,
+                    &a.entities,
+                    self.change_tick,
+                ));
+                (slice, mask)
+            })
             .collect();
         Query::new(slices)
     }
@@ -222,18 +295,38 @@ impl World {
     ///
     /// If a component type appears twice in `Q`.
     pub fn query_mut<Q: QueryData>(&mut self) -> Query<'_, Q> {
+        self.query_filtered_mut::<Q, ()>()
+    }
+
+    /// Like [`query_mut`](Self::query_mut), for the entities that also pass
+    /// the filter `F`.
+    ///
+    /// # Panics
+    ///
+    /// If a component type appears twice in `Q`.
+    pub fn query_filtered_mut<Q: QueryData, F: QueryFilter>(&mut self) -> Query<'_, Q> {
         let access = access_of::<Q>();
+        let (change_tick, last_run) = (self.change_tick, self.last_run);
         let slices = self
             .archetypes
             .iter_mut()
-            .filter(|a| a.len() > 0 && matches(&access, &a.types))
+            .filter(|a| a.len() > 0 && matches(&access, &a.types) && F::matches_archetype(&a.types))
             .map(|a| {
+                let mask = F::row_mask(&a.types, &a.ticks, last_run);
                 let Archetype {
                     types,
                     columns,
+                    ticks,
                     entities,
                 } = a;
-                Q::fetch(&mut Fetcher::exclusive(types, columns, entities))
+                let slice = Q::fetch(&mut Fetcher::exclusive(
+                    types,
+                    columns,
+                    ticks,
+                    entities,
+                    change_tick,
+                ));
+                (slice, mask)
             })
             .collect();
         Query::new(slices)
@@ -277,6 +370,7 @@ impl World {
         self.archetypes.push(Archetype {
             types: types.clone(),
             columns: columns().into_boxed_slice(),
+            ticks: types.iter().map(|_| Ticks::default()).collect(),
             entities: Vec::new(),
         });
         self.by_types.insert(types, index);
@@ -291,8 +385,12 @@ impl World {
             if Some(i) == skip {
                 continue;
             }
+            let (added, changed) = source.ticks[i].swap_remove(from.row);
             match target.column_index(source.types[i]) {
-                Some(j) => column.swap_remove_into(from.row, &mut *target.columns[j]),
+                Some(j) => {
+                    column.swap_remove_into(from.row, &mut *target.columns[j]);
+                    target.ticks[j].push(added, changed);
+                }
                 None => column.swap_remove_drop(from.row),
             }
         }

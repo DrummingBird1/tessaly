@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tessaly_jobs::JobSystem;
 
-use crate::{Entity, NoSuchEntity, Schedule, World};
+use crate::{
+    Added, Changed, Entity, EventCursor, Events, NoSuchEntity, Schedule, With, Without, World,
+};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 struct Pos(f32);
@@ -120,7 +122,7 @@ fn queries_span_archetypes() {
     let b = world.spawn((Pos(0.0), Vel(2.0), Name("b")));
     let c = world.spawn((Pos(7.0),));
 
-    for (p, v) in world.query_mut::<(&mut Pos, &Vel)>() {
+    for (mut p, v) in world.query_mut::<(&mut Pos, &Vel)>() {
         p.0 += v.0;
     }
     assert_eq!(world.get::<Pos>(a), Some(&Pos(1.0)));
@@ -137,7 +139,7 @@ fn queries_span_archetypes() {
     named.sort_by_key(|(e, _)| *e);
     assert_eq!(named, [(a, None), (b, Some(&Name("b"))), (c, None)]);
 
-    for v in world.query_mut::<Option<&mut Vel>>().into_iter().flatten() {
+    for mut v in world.query_mut::<Option<&mut Vel>>().into_iter().flatten() {
         v.0 = 0.0;
     }
     assert_eq!(world.get::<Vel>(b), Some(&Vel(0.0)));
@@ -165,7 +167,7 @@ fn par_for_each_visits_every_entity() {
     let visited = AtomicUsize::new(0);
     world
         .query_mut::<(&mut Pos, &Vel)>()
-        .par_for_each(&jobs, 128, |(p, v)| {
+        .par_for_each(&jobs, 128, |(mut p, v)| {
             p.0 += v.0;
             visited.fetch_add(1, Ordering::Relaxed);
         });
@@ -203,4 +205,182 @@ fn spawn_empty_bundle() {
     assert!(world.contains(e));
     world.insert(e, Pos(1.0)).unwrap();
     assert_eq!(world.query::<Entity>().len(), 1);
+}
+
+fn sorted<T: Ord>(mut items: Vec<T>) -> Vec<T> {
+    items.sort();
+    items
+}
+
+#[test]
+fn with_and_without_filters() {
+    let mut world = World::new();
+    let a = world.spawn((Pos(0.0), Vel(1.0)));
+    let b = world.spawn((Pos(0.0),));
+    let c = world.spawn((Pos(0.0), Vel(1.0), Name("c")));
+    let with: Vec<Entity> = world
+        .query_filtered::<Entity, With<Vel>>()
+        .into_iter()
+        .collect();
+    assert_eq!(sorted(with), sorted(vec![a, c]));
+    let without: Vec<Entity> = world
+        .query_filtered::<Entity, (With<Pos>, Without<Name>)>()
+        .into_iter()
+        .collect();
+    assert_eq!(sorted(without), sorted(vec![a, b]));
+}
+
+#[test]
+fn changed_sees_writes_through_mut_only() {
+    let mut world = World::new();
+    let a = world.spawn((Pos(0.0), Vel(1.0)));
+    let b = world.spawn((Pos(0.0), Vel(0.0)));
+    // Outside a schedule, everything added since tick 0 counts as changed.
+    assert_eq!(world.query_filtered::<&Pos, Changed<Pos>>().len(), 2);
+
+    world.clear_trackers();
+    assert_eq!(world.query_filtered::<&Pos, Changed<Pos>>().len(), 0);
+
+    for (mut p, v) in world.query_mut::<(&mut Pos, &Vel)>() {
+        // Reading does not count; only the entity that moves is changed.
+        if v.0 != 0.0 {
+            p.0 += v.0;
+        }
+    }
+    let changed: Vec<Entity> = world
+        .query_filtered::<Entity, Changed<Pos>>()
+        .into_iter()
+        .collect();
+    assert_eq!(changed, [a]);
+
+    world.clear_trackers();
+    world.get_mut::<Pos>(b).unwrap().0 = 5.0;
+    world.insert(a, Vel(2.0)).unwrap();
+    let changed: Vec<Entity> = world
+        .query_filtered::<Entity, Changed<Pos>>()
+        .into_iter()
+        .collect();
+    assert_eq!(changed, [b]);
+    assert_eq!(world.query_filtered::<&Vel, Changed<Vel>>().len(), 1);
+}
+
+#[test]
+fn added_survives_archetype_moves() {
+    let mut world = World::new();
+    let a = world.spawn((Pos(0.0),));
+    world.clear_trackers();
+    let b = world.spawn((Pos(1.0),));
+    // Adding a component moves `a` to another archetype; its Pos keeps its
+    // old ticks.
+    world.insert(a, Vel(1.0)).unwrap();
+    let added: Vec<Entity> = world
+        .query_filtered::<Entity, Added<Pos>>()
+        .into_iter()
+        .collect();
+    assert_eq!(added, [b]);
+    let added: Vec<Entity> = world
+        .query_filtered::<Entity, Added<Vel>>()
+        .into_iter()
+        .collect();
+    assert_eq!(added, [a]);
+}
+
+#[test]
+fn filtered_par_for_each_visits_only_changed() {
+    let jobs = JobSystem::new(3);
+    let mut world = World::new();
+    let entities: Vec<Entity> = (0..1000)
+        .map(|_| world.spawn((Pos(0.0), Vel(1.0))))
+        .collect();
+    world.clear_trackers();
+    for e in entities.iter().step_by(10) {
+        world.get_mut::<Pos>(*e).unwrap().0 = 1.0;
+    }
+    let visited = AtomicUsize::new(0);
+    world
+        .query_filtered_mut::<(&mut Vel, &Pos), Changed<Pos>>()
+        .par_for_each(&jobs, 7, |(mut v, p)| {
+            assert_eq!(p.0, 1.0);
+            v.0 = 0.0;
+            visited.fetch_add(1, Ordering::Relaxed);
+        });
+    assert_eq!(visited.load(Ordering::Relaxed), 100);
+}
+
+#[test]
+fn schedules_track_changes_per_system() {
+    #[derive(Default)]
+    struct Seen(Vec<usize>);
+
+    let mut world = World::new();
+    world.insert_resource(Seen::default());
+    let e = world.spawn((Pos(0.0),));
+    let mut schedule = Schedule::new();
+    let mut runs = 0;
+    schedule.add_system(move |world: &mut World| {
+        runs += 1;
+        // The writer moves the entity on the first and third runs.
+        if runs != 2 {
+            world.get_mut::<Pos>(e).unwrap().0 += 1.0;
+        }
+    });
+    schedule.add_system(|world: &mut World| {
+        let n = world.query_filtered::<&Pos, Changed<Pos>>().len();
+        world.resource_mut::<Seen>().unwrap().0.push(n);
+    });
+    for _ in 0..3 {
+        schedule.run(&mut world);
+    }
+    assert_eq!(world.resource::<Seen>().unwrap().0, [1, 0, 1]);
+}
+
+#[test]
+fn events_live_for_two_runs() {
+    struct Hit(u32);
+
+    let mut world = World::new();
+    world.add_event::<Hit>();
+    let mut cursor = EventCursor::<Hit>::default();
+
+    world.send_event(Hit(1));
+    world.update_events();
+    world.send_event(Hit(2));
+    let read: Vec<u32> = cursor
+        .read(world.resource::<Events<Hit>>().unwrap())
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(read, [1, 2]);
+
+    world.update_events();
+    world.send_event(Hit(3));
+    let read: Vec<u32> = cursor
+        .read(world.resource::<Events<Hit>>().unwrap())
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(read, [3]);
+
+    // A reader that was away for two runs misses the dropped events.
+    let mut late = EventCursor::<Hit>::default();
+    world.update_events();
+    world.update_events();
+    world.send_event(Hit(4));
+    let read: Vec<u32> = late
+        .read(world.resource::<Events<Hit>>().unwrap())
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(read, [4]);
+
+    let drained: Vec<u32> = world
+        .resource_mut::<Events<Hit>>()
+        .unwrap()
+        .drain()
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(drained, [4]);
+    assert_eq!(
+        cursor
+            .read(world.resource::<Events<Hit>>().unwrap())
+            .count(),
+        0
+    );
 }

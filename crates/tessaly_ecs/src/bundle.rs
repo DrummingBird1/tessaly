@@ -50,14 +50,18 @@ impl ComponentSet {
 #[doc(hidden)]
 pub struct BundleSink<'a> {
     pub(crate) archetype: &'a mut Archetype,
+    /// The change tick the components are added at.
+    pub(crate) tick: u64,
 }
 
 impl BundleSink<'_> {
     pub(crate) fn push<T: Component>(&mut self, value: T) {
-        self.archetype
-            .column_mut::<T>()
-            .expect("archetype has a column for every bundle component")
-            .push(value);
+        let (column, ticks) = self
+            .archetype
+            .column_and_ticks_mut::<T>()
+            .expect("archetype has a column for every bundle component");
+        column.push(value);
+        ticks.push(self.tick, self.tick);
     }
 }
 

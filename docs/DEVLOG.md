@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Change detection, filters and events (M3, PR #18)
+
+- [RFC 0004](rfcs/0004-full-ecs.md) plans the full ECS in four steps; this
+  is the first.
+- Every component value remembers the tick it was added at and the tick it
+  last changed at. Mutable queries and `World::get_mut` yield `Mut<T>`,
+  which records a change only when written through.
+- Query filters: `With<T>`, `Without<T>`, `Added<T>` and `Changed<T>`, alone
+  or in tuples, through `query_filtered` and `query_filtered_mut`. Schedules
+  remember when each system last ran, so `Changed<T>` means "since this
+  system last looked".
+- `Events<E>`: double-buffered events that live for two schedule runs, read
+  with an `EventCursor`.
+- Iterating 10,000 entities with one thread takes 10 µs (7 µs before the
+  tick columns). A first version took 39 µs; the benchmark caught it, and
+  restructuring the query iterator fixed it.
+
 ## 2026-12-03: M2 closes, and v0.1 is ready to publish (PR #17)
 
 - M2 is done except the standard test scene (Sponza or Bistro), which waits

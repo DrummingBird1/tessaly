@@ -71,6 +71,11 @@ publishing v0.1 ([RELEASING.md](RELEASING.md)). The
 
 ## M3: The world (current)
 
+Status: in progress, following [RFC 0004](rfcs/0004-full-ecs.md). The ECS
+has change detection (`Mut<T>`, `Added` and `Changed` filters), `With` and
+`Without` filters, and events. Next: parallel schedules with commands, then
+hierarchies, then serialization.
+
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).
 - `tessaly_physics`: Jolt Physics behind a Rust interface.

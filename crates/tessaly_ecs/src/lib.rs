@@ -1,9 +1,9 @@
 //! Archetype entity-component-system (ADR 0007).
 //!
-//! This is the minimal version for milestone M2: entities with generational
-//! IDs, components stored by archetype, queries with parallel iteration on
-//! [`tessaly_jobs`], resources, and sequential schedules. Parallel schedules,
-//! events, hierarchies, change detection and serialization follow in M3.
+//! Entities with generational IDs, components stored by archetype, queries
+//! with filters and parallel iteration on [`tessaly_jobs`], change detection,
+//! events, resources, and schedules. Parallel schedules, hierarchies and
+//! serialization follow in M3 (see RFC 0004).
 //!
 //! Any `Send + Sync + 'static` type is a [`Component`].
 //!
@@ -18,19 +18,26 @@
 //! ```
 
 mod bundle;
+mod change;
 mod entity;
+mod event;
 mod query;
 mod schedule;
 mod storage;
 mod world;
 
 pub use bundle::{Bundle, BundleSink, ComponentSet};
+pub use change::{Mut, Tick};
 pub use entity::Entity;
+pub use event::{EventCursor, Events};
 pub use query::{
-    ComponentAccess, EntitySlice, Fetcher, OptionIter, OptionSlice, Query, QueryData, QueryItem,
-    QueryIter, QuerySlice, ReadOnlyQueryData, TupleIter,
+    Added, Changed, ComponentAccess, EntitySlice, Fetcher, MutIter, MutSlice, OptionIter,
+    OptionSlice, Query, QueryData, QueryFilter, QueryItem, QueryIter, QuerySlice,
+    ReadOnlyQueryData, TupleIter, With, Without,
 };
 pub use schedule::Schedule;
+#[doc(hidden)]
+pub use storage::Ticks;
 pub use world::{NoSuchEntity, World};
 
 /// Data attached to an entity. Implemented for every `Send + Sync + 'static`
