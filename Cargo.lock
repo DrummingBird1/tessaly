@@ -1902,6 +1902,7 @@ dependencies = [
  "criterion",
  "tessaly_core",
  "tessaly_jobs",
+ "tessaly_math",
 ]
 
 [[package]]

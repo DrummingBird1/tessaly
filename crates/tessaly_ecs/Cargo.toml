@@ -11,6 +11,7 @@ authors.workspace = true
 [dependencies]
 tessaly_core.workspace = true
 tessaly_jobs.workspace = true
+tessaly_math.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

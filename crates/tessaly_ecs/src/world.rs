@@ -8,6 +8,7 @@ use crate::Component;
 use crate::bundle::{Bundle, BundleSink, ComponentSet};
 use crate::change::{Mut, Tick};
 use crate::entity::{Entities, Entity, Location};
+use crate::hierarchy::{Children, Parent};
 use crate::query::{Fetcher, Query, QueryData, QueryFilter, ReadOnlyQueryData, access_of, matches};
 use crate::storage::{AnyColumn, Archetype, Ticks, downcast_mut, new_column};
 
@@ -158,6 +159,13 @@ impl World {
         self.change_tick
     }
 
+    /// Advances the change tick after a system or stage, so that writes
+    /// made before the next one (such as by code outside the schedule) count
+    /// as changes for the systems that already ran.
+    pub(crate) fn end_system(&mut self) {
+        self.change_tick += 1;
+    }
+
     pub(crate) fn flush_reserved(&mut self) {
         self.entities.flush_reserved();
     }
@@ -188,7 +196,15 @@ impl World {
 
     /// Removes an entity and drops its components. Returns `false` if it did
     /// not exist.
+    ///
+    /// Its children become roots; see [`despawn_recursive`] to despawn them
+    /// too.
+    ///
+    /// [`despawn_recursive`]: Self::despawn_recursive
     pub fn despawn(&mut self, entity: Entity) -> bool {
+        if self.has::<Parent>(entity) || self.has::<Children>(entity) {
+            self.detach_for_despawn(entity);
+        }
         let Some(location) = self.entities.location(entity) else {
             return false;
         };
@@ -212,6 +228,28 @@ impl World {
         self.entities
             .location(entity)
             .is_some_and(|l| self.archetypes[l.archetype].contains(TypeId::of::<T>()))
+    }
+
+    /// Whether the entity's `T` was added or changed after
+    /// [`last_run`](Self::last_run). `false` if it has no `T`.
+    pub fn is_changed<T: Component>(&self, entity: Entity) -> bool {
+        self.ticks_of::<T>(entity)
+            .is_some_and(|(_, changed)| changed > self.last_run)
+    }
+
+    /// Whether the entity's `T` was added after
+    /// [`last_run`](Self::last_run). `false` if it has no `T`.
+    pub fn is_added<T: Component>(&self, entity: Entity) -> bool {
+        self.ticks_of::<T>(entity)
+            .is_some_and(|(added, _)| added > self.last_run)
+    }
+
+    /// The added and changed ticks of the entity's `T`.
+    fn ticks_of<T: Component>(&self, entity: Entity) -> Option<(Tick, Tick)> {
+        let location = self.entities.location(entity)?;
+        let archetype = &self.archetypes[location.archetype];
+        let ticks = &archetype.ticks[archetype.column_index(TypeId::of::<T>())?];
+        Some((ticks.added[location.row], ticks.changed[location.row]))
     }
 
     /// The entity's `T`, if it exists and has one.

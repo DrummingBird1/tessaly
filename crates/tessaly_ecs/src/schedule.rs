@@ -137,6 +137,7 @@ impl Schedule {
                 tessaly_core::profile_scope!(name);
                 *last_run = world.begin_system(*last_run);
                 system(world);
+                world.end_system();
                 continue;
             }
             let change_tick = world.begin_stage();
@@ -144,6 +145,7 @@ impl Schedule {
             for entry in entries.iter_mut() {
                 entry.last_run = change_tick;
             }
+            world.end_system();
             world.flush_reserved();
             for command in commands.into_iter().flatten() {
                 command(world);

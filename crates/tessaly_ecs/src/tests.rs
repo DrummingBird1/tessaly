@@ -617,3 +617,158 @@ fn systems_send_and_read_events() {
     }
     assert_eq!(*world.resource::<u32>().unwrap(), 6);
 }
+
+#[test]
+fn writes_between_runs_count_as_changes() {
+    let mut world = World::new();
+    world.insert_resource(Vec::<usize>::new());
+    let e = world.spawn((Pos(0.0),));
+    let mut schedule = Schedule::new();
+    schedule.add_system(|world: &mut World| {
+        let n = world.query_filtered::<&Pos, Changed<Pos>>().len();
+        world.resource_mut::<Vec<usize>>().unwrap().push(n);
+    });
+    schedule.run(&mut world);
+    schedule.run(&mut world);
+    // Written outside the schedule, between two runs.
+    world.get_mut::<Pos>(e).unwrap().0 = 1.0;
+    schedule.run(&mut world);
+    assert_eq!(*world.resource::<Vec<usize>>().unwrap(), [1, 0, 1]);
+}
+
+mod hierarchy {
+    use tessaly_math::{Transform, Vec3};
+
+    use crate::{
+        Children, GlobalTransform, HierarchyError, Parent, Schedule, System, World,
+        propagate_transforms,
+    };
+
+    fn at(x: f32) -> Transform {
+        Transform::from_translation(Vec3::new(x, 0.0, 0.0))
+    }
+
+    fn global_x(world: &World, e: crate::Entity) -> f32 {
+        world.get::<GlobalTransform>(e).unwrap().0.w_axis.x
+    }
+
+    #[test]
+    fn set_parent_keeps_both_sides_in_step() {
+        let mut world = World::new();
+        let a = world.spawn(());
+        let b = world.spawn(());
+        let c = world.spawn(());
+        world.set_parent(c, a).unwrap();
+        assert_eq!(world.get::<Parent>(c).unwrap().get(), a);
+        assert_eq!(world.get::<Children>(a).unwrap().as_slice(), [c]);
+
+        // Moving to another parent leaves the old one.
+        world.set_parent(c, b).unwrap();
+        assert!(world.get::<Children>(a).is_none());
+        assert_eq!(world.get::<Children>(b).unwrap().as_slice(), [c]);
+
+        assert_eq!(world.set_parent(b, c), Err(HierarchyError::Cycle));
+        assert_eq!(world.set_parent(b, b), Err(HierarchyError::Cycle));
+        assert_eq!(world.remove_parent(c), Some(b));
+        assert!(!world.has::<Children>(b) && !world.has::<Parent>(c));
+    }
+
+    #[test]
+    fn despawn_detaches_and_despawn_recursive_removes_subtrees() {
+        let mut world = World::new();
+        let root = world.spawn(());
+        let mid = world.spawn(());
+        let leaf = world.spawn(());
+        let other = world.spawn(());
+        world.set_parent(mid, root).unwrap();
+        world.set_parent(leaf, mid).unwrap();
+        world.set_parent(other, root).unwrap();
+
+        world.despawn(mid);
+        assert_eq!(world.get::<Children>(root).unwrap().as_slice(), [other]);
+        assert!(world.contains(leaf) && !world.has::<Parent>(leaf));
+
+        world.set_parent(leaf, other).unwrap();
+        assert!(world.despawn_recursive(root));
+        assert!(world.is_empty());
+    }
+
+    #[test]
+    fn transforms_propagate_from_the_roots() {
+        let mut world = World::new();
+        let root = world.spawn((at(1.0),));
+        let child = world.spawn((at(2.0),));
+        let grandchild = world.spawn((at(4.0),));
+        world.set_parent(child, root).unwrap();
+        world.set_parent(grandchild, child).unwrap();
+        propagate_transforms(&mut world);
+        assert_eq!(global_x(&world, grandchild), 7.0);
+
+        // Only the moved subtree is recomputed.
+        let mut schedule = Schedule::new();
+        schedule.add_system(propagate_transforms);
+        schedule.run(&mut world);
+        world.clear_trackers();
+        world.get_mut::<Transform>(child).unwrap().translation.x = 3.0;
+        schedule.run(&mut world);
+        assert_eq!(global_x(&world, grandchild), 8.0);
+        assert_eq!(global_x(&world, root), 1.0);
+
+        // A detached child becomes a root.
+        world.remove_parent(child);
+        schedule.run(&mut world);
+        assert_eq!(global_x(&world, child), 3.0);
+        assert_eq!(global_x(&world, grandchild), 7.0);
+    }
+
+    #[test]
+    fn untouched_subtrees_are_not_rewritten() {
+        let mut world = World::new();
+        let a = world.spawn((at(1.0),));
+        let b = world.spawn((at(2.0),));
+        let mut schedule = Schedule::new();
+        schedule.add_system(propagate_transforms);
+        schedule.add(
+            System::new("observe", |ctx| {
+                let n = ctx
+                    .query_filtered::<&GlobalTransform, crate::Changed<GlobalTransform>>()
+                    .len();
+                *ctx.resource_mut::<usize>().unwrap() = n;
+            })
+            .reads::<GlobalTransform>()
+            .writes_resource::<usize>(),
+        );
+        world.insert_resource(0usize);
+        schedule.run(&mut world);
+        assert_eq!(*world.resource::<usize>().unwrap(), 2);
+        world.get_mut::<Transform>(a).unwrap().translation.y = 1.0;
+        schedule.run(&mut world);
+        assert_eq!(*world.resource::<usize>().unwrap(), 1);
+        assert_eq!(global_x(&world, b), 2.0);
+    }
+
+    #[test]
+    fn commands_build_hierarchies() {
+        let mut world = World::new();
+        let mut schedule = Schedule::new();
+        let mut done = false;
+        schedule.add(System::new("build", move |ctx| {
+            if !done {
+                done = true;
+                let mut commands = ctx.commands();
+                let parent = commands.spawn((at(10.0),));
+                let child = commands.spawn((at(1.0),));
+                commands.set_parent(child, parent);
+            }
+        }));
+        schedule.add_system(propagate_transforms);
+        schedule.run(&mut world);
+        let child = world
+            .query::<(crate::Entity, &Parent)>()
+            .into_iter()
+            .next()
+            .unwrap()
+            .0;
+        assert_eq!(global_x(&world, child), 11.0);
+    }
+}

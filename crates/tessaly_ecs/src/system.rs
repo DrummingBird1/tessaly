@@ -452,6 +452,21 @@ impl Commands<'_> {
         });
     }
 
+    /// Makes `parent` the parent of `child`, if both still exist then and
+    /// this creates no cycle.
+    pub fn set_parent(&mut self, child: Entity, parent: Entity) {
+        self.add(move |world| {
+            let _ = world.set_parent(child, parent);
+        });
+    }
+
+    /// Despawns an entity and its descendants, if it still exists then.
+    pub fn despawn_recursive(&mut self, entity: Entity) {
+        self.add(move |world| {
+            world.despawn_recursive(entity);
+        });
+    }
+
     /// Records any change to the world.
     pub fn add(&mut self, command: impl FnOnce(&mut World) + Send + 'static) {
         self.queue.push(Box::new(command));

@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Hierarchies and transforms (M3, PR #20)
+
+- `Parent` and `Children` components, kept in step by `World::set_parent`,
+  `remove_parent` and `despawn_recursive` (and the matching commands).
+  Setting a parent that would create a cycle is an error. Despawning an
+  entity detaches it from its parent and turns its children into roots.
+- `GlobalTransform` and `propagate_transforms`: world-space transforms from
+  the roots down, recomputed only for subtrees whose `Transform` or `Parent`
+  changed. `World::is_changed` and `is_added` check single entities.
+- A fix to change detection: the schedule now advances the change tick after
+  each system and stage too. Before, a write made between two runs of the
+  schedule could carry the same tick as the last run of a system, which then
+  never saw it.
+
 ## 2026-12-03: Parallel schedules and commands (M3, PR #19)
 
 - `System`: a closure plus a declaration of the components and resources it
