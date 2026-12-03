@@ -4,6 +4,22 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Physically based rendering (M2, PR #8)
+
+- `tessaly_render::scene`: `GpuScene` uploads a cooked scene (meshes,
+  textures with mips, materials in a bindless storage buffer), and
+  `SceneRenderer` draws it each frame: frustum culling on the CPU, the glTF
+  metallic-roughness model (GGX, height-correlated Smith, Schlick) with a sun
+  and hemisphere ambient light, normal mapping, alpha masking, double-sided
+  materials, an HDR target, and Khronos PBR Neutral tone mapping.
+- New shaders `pbr.slang` and `tonemap.slang`.
+- `tessaly_math` gains `Frustum`.
+- A `pbr` example and image test with a scene built in code (spheres with
+  varying metalness and roughness over a normal-mapped floor); the Android app
+  shows it first.
+- Examples render with mutable access to the device, so renderers can write
+  per-frame data.
+
 ## 2026-12-03: glTF import and cooked scenes (M2, PR #7)
 
 - `tessaly_assets` imports glTF 2.0: meshes with generated normals and

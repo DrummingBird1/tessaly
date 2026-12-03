@@ -26,8 +26,8 @@ impl Example for TexturedMesh {
     }
 
     fn render(
-        &self,
-        device: &VulkanDevice,
+        &mut self,
+        device: &mut VulkanDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,

@@ -27,8 +27,8 @@ pub trait Example: Sized {
 
     /// Adds the frame's passes, which render into `target`.
     fn render(
-        &self,
-        device: &VulkanDevice,
+        &mut self,
+        device: &mut VulkanDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -79,7 +79,7 @@ impl<E: Example> Running<E> {
             Some(Access::Present),
         );
         example.render(
-            &self.device,
+            &mut self.device,
             &mut graph,
             target,
             desc.width,

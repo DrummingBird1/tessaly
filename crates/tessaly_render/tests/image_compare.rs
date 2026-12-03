@@ -18,7 +18,7 @@ mod scenes;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use scenes::{CubeFieldScene, MeshScene, TriangleScene};
+use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
 use tessaly_render::{RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{Access, Device, Format, TextureDesc, TextureUsage};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
@@ -57,7 +57,7 @@ fn device() -> Option<VulkanDevice> {
 /// Renders one frame into an offscreen texture and reads it back.
 fn render(
     device: &mut VulkanDevice,
-    add_passes: impl FnOnce(&VulkanDevice, &mut RenderGraph<'_>, TextureId),
+    add_passes: impl FnOnce(&mut VulkanDevice, &mut RenderGraph<'_>, TextureId),
 ) -> Vec<u8> {
     let target = device
         .create_texture(
@@ -233,6 +233,24 @@ fn cube_field() {
         let pixels = render(device, |device, graph, target| {
             scene.add_to_graph(device, graph, target, WIDTH, HEIGHT);
         });
+        scene.destroy(device);
+        pixels
+    });
+}
+
+#[test]
+fn pbr() {
+    run_image_test("pbr", |device| {
+        let mut scene = PbrScene::new(device, FORMAT).unwrap();
+        let pixels = render(device, |device, graph, target| {
+            scene
+                .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
+                .unwrap();
+        });
+        // The ground and all 15 spheres are in view; nothing is culled.
+        assert_eq!(scene.stats.instances, 16);
+        assert_eq!(scene.stats.visible_instances, 16);
+        assert_eq!(scene.stats.draws, 16);
         scene.destroy(device);
         pixels
     });
