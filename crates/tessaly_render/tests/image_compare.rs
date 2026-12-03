@@ -260,6 +260,7 @@ fn pbr() {
         assert_eq!(scene.stats.draws, 16);
         // Every cascade draws at least the spheres near the camera.
         assert!(scene.stats.shadow_draws > 0);
+        assert_eq!(scene.stats.lights, 7);
         scene.destroy(device);
         pixels
     });

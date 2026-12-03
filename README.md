@@ -47,8 +47,9 @@ cargo run -p tessaly_rhi_vulkan --example clear_screen
 `triangle` draws a rotating triangle and `textured_mesh` a rotating textured
 cube, both through the RHI and the render graph. `cube_field` draws a grid of
 cubes that are ECS entities, updated in parallel on the job system. `pbr`
-shows physically based materials, normal mapping, cascaded sun shadows and
-tone mapping with the library's scene renderer. `clear_screen` uses raw Vulkan. To check your setup against the Vulkan validation layers, install the
+shows physically based materials, normal mapping, cascaded sun shadows,
+clustered point and spot lights, and tone mapping with the library's scene
+renderer. `clear_screen` uses raw Vulkan. To check your setup against the Vulkan validation layers, install the
 [Vulkan SDK](https://vulkan.lunarg.com/) and run an example in a debug build;
 it reports the number of validation errors when it exits.
 
