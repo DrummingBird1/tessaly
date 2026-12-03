@@ -4,7 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
-## 2026-12-03: Hierarchies and transforms (M3, PR #20)
+## 2026-12-03: Text scenes with stable IDs (M3, PR #18)
+
+- `World::save_scene` writes every entity with a registered component as
+  RON, and `World::load_scene` reads it back. Entities are sorted by
+  `StableId` and components by name, so the same world always gives the same
+  text and diffs stay small.
+- `SceneRegistry` names component types (`"game::Health"`) independently of
+  their Rust paths. The engine registers `tessaly::Transform` and
+  `tessaly::Parent`; loading a parent rebuilds `Children` too. Components
+  that refer to entities implement `MapEntities`, and their references are
+  stored as stable IDs.
+- Unknown component names, values of the wrong shape and duplicate IDs are
+  load errors.
+- `tessaly_math` has a `serde` feature for `Transform` and the glam types.
+- This completes the ECS of RFC 0004.
+
+## 2026-12-03: Hierarchies and transforms (M3, PR #18)
 
 - `Parent` and `Children` components, kept in step by `World::set_parent`,
   `remove_parent` and `despawn_recursive` (and the matching commands).
@@ -18,7 +34,7 @@ request or a group of related ones. The milestones are described in
   schedule could carry the same tick as the last run of a system, which then
   never saw it.
 
-## 2026-12-03: Parallel schedules and commands (M3, PR #19)
+## 2026-12-03: Parallel schedules and commands (M3, PR #18)
 
 - `System`: a closure plus a declaration of the components and resources it
   reads and writes. `SystemContext` gives it queries, `get`/`get_mut`,

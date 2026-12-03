@@ -31,7 +31,7 @@ impl Entity {
     }
 
     /// Unpacks an entity packed by [`to_bits`](Self::to_bits).
-    pub fn from_bits(bits: u64) -> Self {
+    pub const fn from_bits(bits: u64) -> Self {
         Self {
             index: bits as u32,
             generation: (bits >> 32) as u32,

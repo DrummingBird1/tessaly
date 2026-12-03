@@ -3,8 +3,8 @@
 //! Entities with generational IDs, components stored by archetype, queries
 //! with filters and parallel iteration on [`tessaly_jobs`], change detection,
 //! events, resources, schedules that run systems in parallel when their
-//! declared access allows, and parent and child hierarchies with transform
-//! propagation. Serialization follows in M3 (see RFC 0004).
+//! declared access allows, parent and child hierarchies with transform
+//! propagation, and text scenes with stable entity IDs (see RFC 0004).
 //!
 //! Any `Send + Sync + 'static` type is a [`Component`].
 //!
@@ -24,6 +24,7 @@ mod entity;
 mod event;
 mod hierarchy;
 mod query;
+mod scene;
 mod schedule;
 mod storage;
 mod system;
@@ -39,6 +40,7 @@ pub use query::{
     OptionSlice, Query, QueryData, QueryFilter, QueryItem, QueryIter, QuerySlice,
     ReadOnlyQueryData, TupleIter, With, Without,
 };
+pub use scene::{MapEntities, SceneError, SceneRegistry, StableId};
 pub use schedule::Schedule;
 #[doc(hidden)]
 pub use storage::Ticks;

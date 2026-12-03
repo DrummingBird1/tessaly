@@ -104,15 +104,21 @@ The work lands in four pull requests, in this order.
 - **Stable IDs.** `Entity` (index and generation) is only valid inside one
   world. A `StableId(u64)` component gives an entity an ID that survives save
   and load and can later be shared over the network. Saving assigns one to
-  every saved entity that lacks it.
-- **Registry.** Components opt into serialization by registering a name and
-  `serde` support: `world.register_component::<Health>("game::Health")`.
-  Unregistered components are not saved. Entity references inside
-  components are written as stable IDs; components that hold entities
-  implement a small `MapEntities` trait to translate them on load.
-- **Format.** A saved world is a list of entities, each a stable ID and a
-  map from component name to value. `tessaly_ecs` serializes it with `serde`;
-  M3's text scenes write it as RON, which diffs well in version control.
+  every saved entity that lacks it, counting up from the largest in use.
+- **Registry.** A `SceneRegistry` maps names that stay the same when Rust
+  types move (`"game::Health"`) to component types with `serde` support:
+  `registry.register::<Health>("game::Health")`. It starts with the engine's
+  `tessaly::Transform` and `tessaly::Parent`; `Children` and
+  `GlobalTransform` are rebuilt on load. Unregistered components are not
+  saved. Components that hold entities implement `MapEntities` and are
+  registered with `register_with_entities`, so their references are
+  translated.
+- **Format.** `World::save_scene` writes RON: a list of entities sorted by
+  stable ID, each with a map from component name to value, sorted by name.
+  Entity references inside a scene are stable IDs. Saving the same world
+  twice gives the same text, so scenes diff well in version control.
+  `World::load_scene` reads it back with `erased-serde`, which lets the
+  registry deserialize each value into the type its name stands for.
 
 ## Performance and safety
 

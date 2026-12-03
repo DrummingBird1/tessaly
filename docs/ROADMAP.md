@@ -71,12 +71,11 @@ publishing v0.1 ([RELEASING.md](RELEASING.md)). The
 
 ## M3: The world (current)
 
-Status: in progress, following [RFC 0004](rfcs/0004-full-ecs.md). The ECS
-has change detection (`Mut<T>`, `Added` and `Changed` filters), `With` and
-`Without` filters, events, and schedules that run systems in parallel when
-their declared access allows, with deferred commands, and parent and child
-hierarchies with transform propagation. Next: serialization with stable IDs
-and text scenes.
+Status: in progress. The full ECS of [RFC 0004](rfcs/0004-full-ecs.md) is
+done: change detection, query filters, events, schedules that run systems in
+parallel when their declared access allows, deferred commands, parent and
+child hierarchies with transform propagation, and RON text scenes with stable
+entity IDs. Next: physics with Jolt, then hot-reload.
 
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).

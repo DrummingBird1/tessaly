@@ -772,3 +772,152 @@ mod hierarchy {
         assert_eq!(global_x(&world, child), 11.0);
     }
 }
+
+mod scenes {
+    use serde::{Deserialize, Serialize};
+    use tessaly_math::{Transform, Vec3};
+
+    use crate::{
+        Children, Entity, MapEntities, Parent, SceneError, SceneRegistry, StableId, World,
+    };
+
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    struct Health {
+        current: u32,
+        max: u32,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    struct Target(Entity);
+
+    impl MapEntities for Target {
+        fn map_entities(&mut self, map: &mut dyn FnMut(Entity) -> Entity) {
+            self.0 = map(self.0);
+        }
+    }
+
+    /// Not registered, so not saved.
+    struct Scratch;
+
+    fn registry() -> SceneRegistry {
+        let mut registry = SceneRegistry::new();
+        registry
+            .register::<Health>("game::Health")
+            .register_with_entities::<Target>("game::Target");
+        registry
+    }
+
+    fn world() -> (World, Entity, Entity) {
+        let mut world = World::new();
+        let hero = world.spawn((
+            Transform::from_translation(Vec3::new(1.0, 2.0, 3.0)),
+            Health {
+                current: 7,
+                max: 10,
+            },
+        ));
+        let sword = world.spawn((Transform::IDENTITY, Scratch));
+        world.set_parent(sword, hero).unwrap();
+        let enemy = world.spawn((Health { current: 3, max: 3 }, Target(hero)));
+        world.spawn((Scratch,));
+        let _ = enemy;
+        (world, hero, sword)
+    }
+
+    #[test]
+    fn scenes_round_trip() {
+        let registry = registry();
+        let (mut world, hero, sword) = world();
+        let text = world.save_scene(&registry).unwrap();
+        assert!(text.contains("\"game::Health\""), "{text}");
+        assert!(!text.contains("Scratch"));
+
+        let mut loaded = World::new();
+        let entities = loaded.load_scene(&registry, &text).unwrap();
+        assert_eq!(entities.len(), 3);
+        let by_id = |world: &World, id: StableId| {
+            world
+                .query::<(Entity, &StableId)>()
+                .into_iter()
+                .find(|(_, s)| **s == id)
+                .unwrap()
+                .0
+        };
+        let hero_id = *world.get::<StableId>(hero).unwrap();
+        let sword_id = *world.get::<StableId>(sword).unwrap();
+        let new_hero = by_id(&loaded, hero_id);
+        let new_sword = by_id(&loaded, sword_id);
+        assert_eq!(
+            loaded.get::<Health>(new_hero),
+            Some(&Health {
+                current: 7,
+                max: 10
+            })
+        );
+        assert_eq!(
+            loaded.get::<Transform>(new_hero).unwrap().translation,
+            Vec3::new(1.0, 2.0, 3.0)
+        );
+        // The hierarchy is rebuilt on both sides.
+        assert_eq!(loaded.get::<Parent>(new_sword).unwrap().get(), new_hero);
+        assert_eq!(
+            loaded.get::<Children>(new_hero).unwrap().as_slice(),
+            [new_sword]
+        );
+        // Entity references point to the loaded entities.
+        let target = loaded.query::<&Target>().into_iter().next().unwrap().0;
+        assert_eq!(target, new_hero);
+
+        // Saving the loaded world gives the same text.
+        assert_eq!(loaded.save_scene(&registry).unwrap(), text);
+    }
+
+    #[test]
+    fn stable_ids_survive_saves() {
+        let registry = registry();
+        let (mut world, hero, _) = world();
+        let first = world.save_scene(&registry).unwrap();
+        let id = *world.get::<StableId>(hero).unwrap();
+        world.spawn((Health { current: 1, max: 1 },));
+        let second = world.save_scene(&registry).unwrap();
+        assert_eq!(*world.get::<StableId>(hero).unwrap(), id);
+        // The new entity is added after the others, and the text of the
+        // old ones is unchanged.
+        let first_entities = &first[..first.rfind(']').unwrap()];
+        assert!(
+            second.starts_with(first_entities.trim_end()),
+            "{first}
+---
+{second}"
+        );
+        assert!(second.contains("id: 4,"), "{second}");
+    }
+
+    #[test]
+    fn load_errors() {
+        let registry = registry();
+        let unknown = r#"(entities: [(id: 1, components: {"game::Mana": 5})])"#;
+        let err = World::new().load_scene(&registry, unknown).unwrap_err();
+        assert!(matches!(err, SceneError::Parse(_)));
+        assert!(err.to_string().contains("game::Mana"), "{err}");
+
+        let bad_value =
+            r#"(entities: [(id: 1, components: {"game::Health": (current: -1, max: 2)})])"#;
+        assert!(World::new().load_scene(&registry, bad_value).is_err());
+
+        let twice = r#"(entities: [(id: 1, components: {}), (id: 1, components: {})])"#;
+        assert!(matches!(
+            World::new().load_scene(&registry, twice),
+            Err(SceneError::DuplicateId(1))
+        ));
+
+        // Loading the same scene twice into one world reuses its IDs.
+        let mut world = World::new();
+        let one = r#"(entities: [(id: 4, components: {"game::Health": (current: 1, max: 1)})])"#;
+        world.load_scene(&registry, one).unwrap();
+        assert!(matches!(
+            world.load_scene(&registry, one),
+            Err(SceneError::DuplicateId(4))
+        ));
+    }
+}

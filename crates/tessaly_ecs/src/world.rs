@@ -244,6 +244,12 @@ impl World {
             .is_some_and(|(added, _)| added > self.last_run)
     }
 
+    /// The sorted component types of an entity.
+    pub(crate) fn entity_types(&self, entity: Entity) -> Option<&[TypeId]> {
+        let location = self.entities.location(entity)?;
+        Some(&self.archetypes[location.archetype].types)
+    }
+
     /// The added and changed ticks of the entity's `T`.
     fn ticks_of<T: Component>(&self, entity: Entity) -> Option<(Tick, Tick)> {
         let location = self.entities.location(entity)?;

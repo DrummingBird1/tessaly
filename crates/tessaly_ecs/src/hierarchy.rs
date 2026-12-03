@@ -10,7 +10,7 @@ use crate::{Entity, NoSuchEntity, With, Without, World};
 /// The entity's parent. Change it with [`World::set_parent`] and
 /// [`World::remove_parent`], which keep [`Children`] in step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Parent(Entity);
+pub struct Parent(pub(crate) Entity);
 
 impl Parent {
     /// The parent entity.

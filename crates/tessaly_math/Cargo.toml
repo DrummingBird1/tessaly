@@ -8,8 +8,13 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# Serialize and deserialize the math types (and glam's) with serde.
+serde = ["dep:serde", "glam/serde"]
+
 [dependencies]
 glam = "0.30"
+serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 criterion.workspace = true
