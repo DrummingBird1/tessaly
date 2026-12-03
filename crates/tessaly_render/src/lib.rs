@@ -23,5 +23,5 @@ pub mod shadow;
 pub use camera::{CameraInput, FpsCamera};
 pub use graph::{BufferId, PassBuilder, PassContext, RenderGraph, TextureId, TransientTextures};
 pub use lights::{Light, Spot};
-pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer};
+pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders};
 pub use shadow::ShadowSettings;

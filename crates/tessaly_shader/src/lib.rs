@@ -12,6 +12,8 @@
 //!   version, the options and the contents of the source and its includes.
 //! - [`manifest`] keeps checked-in SPIR-V in sync with its sources; the
 //!   `tessaly-shaderc` tool writes it and tests check it without `slangc`.
+//! - With the `hot-reload` feature, `ShaderReloader` recompiles shaders
+//!   whose sources change while an application runs.
 //!
 //! DXIL and MSL targets follow with the D3D12 and Metal backends (M6).
 
@@ -20,11 +22,15 @@ mod compiler;
 mod hash;
 pub mod manifest;
 mod reflection;
+#[cfg(feature = "hot-reload")]
+mod reload;
 
 pub use cache::ShaderCache;
 pub use compiler::{CompileOptions, CompiledShader, Compiler};
 pub use hash::content_hash;
 pub use reflection::{Binding, EntryPoint, Reflection, Stage};
+#[cfg(feature = "hot-reload")]
+pub use reload::{ReloadedShader, ShaderReloader};
 
 use std::path::PathBuf;
 

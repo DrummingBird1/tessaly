@@ -4,6 +4,27 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Hot-reload, and M3 is done (M3, PR #20)
+
+- RFC 0006 adds hot-reload behind a `hot-reload` feature. `FileWatcher` in
+  `tessaly_core` wraps `notify` and reports changed files once they have
+  been quiet for 100 ms, so an editor that saves in several steps causes one
+  reload. It is polled once per frame: no callbacks into engine code.
+- `ShaderReloader` in `tessaly_shader` recompiles a changed shader, or every
+  shader when a shared module changes. The checked-in SPIR-V is left alone.
+- `SceneRenderer` now builds its six pipelines as one set from a
+  `SceneShaders` value. `reload_shader` builds a whole new set and swaps it
+  in only if every pipeline was created; the old set goes through deferred
+  destruction, so frames in flight are unaffected.
+- The `viewer` example shows a glTF or cooked scene with a camera fitted to
+  its bounds. With `--watch` it reloads the scene and the shaders. Tried
+  live: editing the glTF, a shader and then breaking a shader gave a scene
+  reload, a shader reload, and a logged compile error with the old shader
+  kept, over 61,000 frames with no validation errors.
+- Examples that take no arguments now reject unknown ones.
+- With the ECS, physics and hot-reload in, M3 is complete. Next: the editor
+  (M4).
+
 ## 2026-12-03: Physics with Jolt (M3, PR #19)
 
 - `tessaly_physics` implements RFC 0005. Entities with a `RigidBody`, a

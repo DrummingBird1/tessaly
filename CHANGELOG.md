@@ -7,7 +7,7 @@ break the API.
 
 ## Unreleased
 
-Milestone M3, the world, in progress.
+Milestone M3, the world.
 
 ### World
 
@@ -20,6 +20,16 @@ Milestone M3, the world, in progress.
   `RigidBody`, `Collider` and `Velocity` components, `step_physics` with
   fixed steps on the engine's job system, collision events, ray casts and
   impulses. Deterministic on any number of threads.
+
+### Tools
+
+- Hot-reload (RFC 0006, feature `hot-reload`): `tessaly_core::watch::FileWatcher`,
+  `tessaly_shader::ShaderReloader`, and `SceneRenderer::reload_shader`,
+  which swaps in recompiled shaders and keeps the old ones if anything
+  fails. `SceneShaders` and `SceneRenderer::with_shaders` start a renderer
+  from other shaders.
+- A `viewer` example shows a glTF or `.tscene` file and, with `--watch`,
+  reloads it and the renderer's shaders as they change.
 
 ### Breaking changes
 

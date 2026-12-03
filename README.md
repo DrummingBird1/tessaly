@@ -45,6 +45,7 @@ cargo run --release -p tessaly_render --example atrium
 cargo run -p tessaly_render --example pbr
 cargo run -p tessaly_render --example cube_field
 cargo run -p tessaly_render --example physics
+cargo run -p tessaly_render --example viewer -- scene.gltf      # any glTF or cooked .tscene
 cargo run -p tessaly_render --example textured_mesh
 cargo run -p tessaly_render --example triangle
 cargo run -p tessaly_rhi_vulkan --example clear_screen
@@ -56,7 +57,11 @@ Space to rise, Q or Ctrl to sink, Shift to run, and drag the mouse to look.
 `pbr` shows physically based materials, normal mapping, cascaded sun shadows,
 clustered point and spot lights, and tone mapping. `cube_field` draws a grid
 of cubes that are ECS entities, updated in parallel on the job system.
-`physics` rains cubes onto a floor, simulated by Jolt Physics.
+`physics` rains cubes onto a floor, simulated by Jolt Physics. `viewer` shows
+a glTF file or a cooked scene; built with `--features hot-reload` and run with
+`--watch`, it reloads the scene when its files change and recompiles the
+renderer's shaders when their sources change (this needs `slangc`, from the
+Vulkan SDK).
 `textured_mesh` and `triangle` are the smallest uses of the RHI and the render
 graph, and `clear_screen` uses raw Vulkan. A short click switches scenes in
 examples that have several. To check your setup against the Vulkan validation

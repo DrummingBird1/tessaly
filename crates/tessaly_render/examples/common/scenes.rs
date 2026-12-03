@@ -615,7 +615,8 @@ pub fn pbr_test_lights(time: f32) -> Vec<Light> {
 /// The PBR test scene, rendered by the library's [`SceneRenderer`] with a
 /// camera that circles it over time.
 pub struct PbrScene {
-    renderer: SceneRenderer,
+    /// The renderer, for tests that change its shaders.
+    pub renderer: SceneRenderer,
     scene: GpuScene,
     /// What the last frame drew.
     pub stats: RenderStats,

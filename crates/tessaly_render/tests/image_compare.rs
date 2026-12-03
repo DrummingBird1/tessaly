@@ -25,7 +25,7 @@ use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
 use tessaly_assets::{TextureData, TextureFormat};
 use tessaly_math::Vec3;
 use tessaly_render::encode::{CookTarget, TextureEncoder};
-use tessaly_render::{FpsCamera, RenderGraph, TextureId, TransientTextures};
+use tessaly_render::{FpsCamera, RenderGraph, SceneShaders, TextureId, TransientTextures};
 use tessaly_rhi::{
     Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
     GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, StoreOp,
@@ -267,6 +267,40 @@ fn pbr() {
         // Every cascade draws at least the spheres near the camera.
         assert!(scene.stats.shadow_draws > 0);
         assert_eq!(scene.stats.lights, 7);
+        scene.destroy(device);
+        pixels
+    });
+}
+
+/// Reloading the renderer's shaders rebuilds its pipelines without changing
+/// the image; names the renderer does not use are ignored.
+#[test]
+fn shader_reload() {
+    run_image_test("pbr", |device| {
+        let mut scene = PbrScene::new(device, FORMAT, CookTarget::Uncompressed).unwrap();
+        // One frame with the first pipelines, so the reload replaces ones
+        // the GPU has used.
+        render(device, |device, graph, target| {
+            scene
+                .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
+                .unwrap();
+        });
+        let embedded = SceneShaders::embedded();
+        for name in SceneShaders::NAMES {
+            let spirv = embedded.spirv(name).unwrap().to_vec();
+            assert!(scene.renderer.reload_shader(device, name, spirv).unwrap());
+        }
+        assert!(
+            !scene
+                .renderer
+                .reload_shader(device, "nope", vec![])
+                .unwrap()
+        );
+        let pixels = render(device, |device, graph, target| {
+            scene
+                .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
+                .unwrap();
+        });
         scene.destroy(device);
         pixels
     });

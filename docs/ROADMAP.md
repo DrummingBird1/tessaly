@@ -69,15 +69,17 @@ publishing v0.1 ([RELEASING.md](RELEASING.md)). The
   Windows, Linux and Android from one codebase.
 - Benchmarks with regression alerts. Tracy profiling.
 
-## M3: The world (current)
+## M3: The world
 
-Status: in progress. The full ECS of [RFC 0004](rfcs/0004-full-ecs.md) is
+Status: done. The full ECS of [RFC 0004](rfcs/0004-full-ecs.md) is
 done: change detection, query filters, events, schedules that run systems in
 parallel when their declared access allows, deferred commands, parent and
 child hierarchies with transform propagation, and RON text scenes with stable
 entity IDs. Physics with Jolt ([RFC 0005](rfcs/0005-physics.md)) is done:
 rigid bodies, colliders, collision events and ray casts, kept in step with
-the ECS and run on the job system. Next: hot-reload.
+the ECS and run on the job system. Hot-reload
+([RFC 0006](rfcs/0006-hot-reload.md)) recompiles shaders and reloads scenes
+in a running application; the `viewer` example shows it.
 
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).
@@ -85,7 +87,7 @@ the ECS and run on the job system. Next: hot-reload.
 - Scenes as text (RON) for clean diffs in version control.
 - Hot-reload for assets and shaders.
 
-## M4: Editor alpha
+## M4: Editor alpha (current)
 
 - Editor built with egui on top of the engine: viewport, scene hierarchy,
   inspector driven by component reflection, asset browser, undo/redo,
