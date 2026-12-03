@@ -341,6 +341,7 @@ impl<'a> RenderGraph<'a> {
         device: &mut D,
         transients: &mut TransientTextures,
     ) -> Result<()> {
+        tessaly_core::profile_scope!("render graph");
         let plan = self.plan()?;
 
         let physical = transients.acquire_frame(device, &plan.slots)?;
@@ -372,6 +373,7 @@ impl<'a> RenderGraph<'a> {
         let cmd: &mut dyn CommandList = &mut cmd;
         for planned in &plan.passes {
             let pass = &mut self.passes[planned.index];
+            tessaly_core::profile_scope!(&pass.name);
             cmd.begin_debug_label(&pass.name);
             record_barriers(cmd, &context, &planned.barriers);
 

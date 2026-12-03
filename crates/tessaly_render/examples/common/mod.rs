@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use tessaly_math::{Vec2, Vec3};
 use tessaly_render::{CameraInput, RenderGraph, TextureId, TransientTextures};
-use tessaly_rhi::{Access, Device, Format, Result};
+use tessaly_rhi::{Access, Device, Format, GpuTiming, Result};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
@@ -270,6 +270,8 @@ struct App<E> {
     running: Option<Running<E>>,
     start: Instant,
     last_frame: f32,
+    /// When the frames of the next progress report began.
+    report_start: f32,
     input: Input,
     frames_drawn: u64,
     frame_limit: Option<u64>,
@@ -369,11 +371,23 @@ impl<E: Example> ApplicationHandler for App<E> {
                     return;
                 }
                 self.frames_drawn += 1;
+                if tessaly_core::profiling::ENABLED {
+                    for timing in running.device.gpu_timings() {
+                        if timing.depth <= 1 {
+                            let name = format!("GPU {} (ms)", timing.name);
+                            tessaly_core::profiling::plot(&name, timing.milliseconds);
+                        }
+                    }
+                }
+                tessaly_core::profiling::frame_mark();
                 if self.frames_drawn.is_multiple_of(600) {
+                    let average = (time - self.report_start) / 600.0 * 1000.0;
+                    self.report_start = time;
                     log::info!(
-                        "frames drawn: {}, validation errors: {}",
+                        "frames drawn: {}, validation errors: {}, {average:.2} ms per frame, GPU: {}",
                         self.frames_drawn,
-                        validation_error_count()
+                        validation_error_count(),
+                        describe_timings(running.device.gpu_timings())
                     );
                 }
                 if self
@@ -395,6 +409,19 @@ impl<E: Example> ApplicationHandler for App<E> {
             running.shut_down();
         }
     }
+}
+
+/// A one-line summary of GPU timings: the frame, then its passes.
+fn describe_timings(timings: &[GpuTiming]) -> String {
+    let Some(frame) = timings.first() else {
+        return "no timings".to_owned();
+    };
+    let passes: Vec<String> = timings
+        .iter()
+        .filter(|t| t.depth == 1)
+        .map(|t| format!("{} {:.2}", t.name, t.milliseconds))
+        .collect();
+    format!("{:.2} ms ({})", frame.milliseconds, passes.join(", "))
 }
 
 fn parse_frame_limit() -> std::result::Result<Option<u64>, String> {
@@ -423,6 +450,7 @@ fn parse_frame_limit() -> std::result::Result<Option<u64>, String> {
 #[cfg_attr(target_os = "android", allow(dead_code))] // The Android app uses `run_android`.
 pub fn run<E: Example>() -> ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    tessaly_core::profiling::start();
     let frame_limit = match parse_frame_limit() {
         Ok(limit) => limit,
         Err(err) => {
@@ -442,6 +470,7 @@ pub fn run<E: Example>() -> ExitCode {
         running: None,
         start: Instant::now(),
         last_frame: 0.0,
+        report_start: 0.0,
         input: Input::default(),
         frames_drawn: 0,
         frame_limit,
@@ -481,6 +510,7 @@ pub fn run_android<E: Example>(android_app: winit::platform::android::activity::
             .with_max_level(log::LevelFilter::Info)
             .with_tag("tessaly"),
     );
+    tessaly_core::profiling::start();
     let event_loop = match EventLoop::builder().with_android_app(android_app).build() {
         Ok(event_loop) => event_loop,
         Err(err) => {
@@ -493,6 +523,7 @@ pub fn run_android<E: Example>(android_app: winit::platform::android::activity::
         running: None,
         start: Instant::now(),
         last_frame: 0.0,
+        report_start: 0.0,
         input: Input::default(),
         frames_drawn: 0,
         frame_limit: None,

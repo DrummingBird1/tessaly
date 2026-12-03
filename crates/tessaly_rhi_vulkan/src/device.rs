@@ -1,5 +1,6 @@
 //! The Vulkan implementation of [`tessaly_rhi::Device`].
 
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::io::Cursor;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use gpu_allocator::vulkan::{
 };
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ComputePipelineDesc, DeviceInfo, Error as RhiError,
-    Frame, GraphicsPipelineDesc, HandlePool, MemoryLocation, Pipeline, Result, Sampler,
+    Frame, GpuTiming, GraphicsPipelineDesc, HandlePool, MemoryLocation, Pipeline, Result, Sampler,
     SamplerDesc, Texture, TextureDesc, TextureUsage, VertexStepMode, markers,
 };
 
@@ -20,6 +21,7 @@ use crate::command::VulkanCommandList;
 use crate::context::{Context, ContextDesc, SurfaceTarget};
 use crate::convert;
 use crate::swapchain::{AcquiredImage, Swapchain};
+use crate::timing::{FrameQueries, MAX_QUERIES, Regions};
 
 /// Number of frames the CPU may record ahead of the GPU.
 pub const FRAMES_IN_FLIGHT: u32 = 2;
@@ -49,6 +51,8 @@ struct FrameSlot {
     pool: vk::CommandPool,
     cmd: vk::CommandBuffer,
     image_available: vk::Semaphore,
+    /// Timestamp queries, on queues that can write timestamps.
+    queries: Option<FrameQueries>,
 }
 
 struct Recording {
@@ -82,6 +86,8 @@ pub struct VulkanDevice {
     frame_number: u64,
     recording: Option<Recording>,
     garbage: Vec<(u64, Garbage)>,
+    /// Timings of the most recent finished frame.
+    gpu_timings: Vec<GpuTiming>,
     immediate: Immediate,
     pub(crate) context: Arc<Context>,
 }
@@ -135,10 +141,25 @@ impl VulkanDevice {
                 unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
                     .map_err(crate::Error::from)?;
             context.set_object_name(cmd, &format!("frame {i} commands"));
+            let queries = if context.timestamp_valid_bits() > 0 {
+                let info = vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(MAX_QUERIES);
+                // SAFETY: Creating a query pool has no preconditions.
+                let pool =
+                    unsafe { device.create_query_pool(&info, None) }.map_err(crate::Error::from)?;
+                Some(FrameQueries {
+                    pool,
+                    regions: RefCell::new(Regions::default()),
+                })
+            } else {
+                None
+            };
             frames.push(FrameSlot {
                 pool,
                 cmd,
                 image_available,
+                queries,
             });
         }
 
@@ -186,6 +207,7 @@ impl VulkanDevice {
             frame_number: 0,
             recording: None,
             garbage: Vec::new(),
+            gpu_timings: Vec::new(),
             immediate: Immediate { pool, cmd, fence },
             context,
         })
@@ -432,6 +454,37 @@ impl VulkanDevice {
         Ok(())
     }
 
+    /// Reads the timestamps of the frame that last used `slot`, which the
+    /// GPU has finished, into [`gpu_timings`](tessaly_rhi::Device::gpu_timings).
+    fn resolve_timings(&mut self, slot: usize) -> Result<()> {
+        let Some(queries) = &self.frames[slot].queries else {
+            return Ok(());
+        };
+        let mut regions = queries.regions.borrow_mut();
+        let count = regions.query_count();
+        if count == 0 {
+            return Ok(());
+        }
+        let mut timestamps = vec![0u64; count as usize];
+        // SAFETY: The queries were written by a frame the GPU has finished
+        // (the caller waited for it), so their results are available.
+        unsafe {
+            self.context.device().get_query_pool_results(
+                queries.pool,
+                0,
+                &mut timestamps,
+                vk::QueryResultFlags::TYPE_64,
+            )
+        }
+        .map_err(crate::Error::from)?;
+        self.gpu_timings = regions.resolve(
+            &timestamps,
+            self.context.properties().limits.timestamp_period,
+            self.context.timestamp_valid_bits(),
+        );
+        Ok(())
+    }
+
     fn texture_entry(&self, texture: Texture) -> Result<&TextureEntry> {
         self.textures
             .get(texture)
@@ -450,6 +503,10 @@ impl tessaly_rhi::Device for VulkanDevice {
 
     fn info(&self) -> &DeviceInfo {
         &self.info
+    }
+
+    fn gpu_timings(&self) -> &[GpuTiming] {
+        &self.gpu_timings
     }
 
     fn create_buffer(&mut self, desc: &BufferDesc, label: &str) -> Result<Buffer> {
@@ -1055,6 +1112,7 @@ impl tessaly_rhi::Device for VulkanDevice {
             self.wait_timeline(self.frame_number + 1 - n)?;
         }
         self.retire_garbage()?;
+        self.resolve_timings(slot)?;
 
         let image_available = self.frames[slot].image_available;
         let image = if self.swapchain.is_some() {
@@ -1114,6 +1172,21 @@ impl tessaly_rhi::Device for VulkanDevice {
                 );
             }
         }
+        if let Some(queries) = &self.frames[slot].queries {
+            // SAFETY: The pool belongs to this slot, whose previous frame the
+            // GPU has finished, and no rendering is in progress.
+            unsafe {
+                device.cmd_reset_query_pool(cmd, queries.pool, 0, MAX_QUERIES);
+                if let Some(query) = queries.regions.borrow_mut().begin("frame") {
+                    device.cmd_write_timestamp2(
+                        cmd,
+                        vk::PipelineStageFlags2::ALL_COMMANDS,
+                        queries.pool,
+                        query,
+                    );
+                }
+            }
+        }
 
         let backbuffer = image.map(|image| self.backbuffers[image.index as usize]);
         self.recording = Some(Recording { slot, image });
@@ -1130,7 +1203,7 @@ impl tessaly_rhi::Device for VulkanDevice {
             .expect("command_list called outside begin_frame/end_frame")
             .slot;
         let cmd = self.frames[slot].cmd;
-        VulkanCommandList::new(self, cmd)
+        VulkanCommandList::with_timing(self, cmd, self.frames[slot].queries.as_ref())
     }
 
     fn end_frame(&mut self) -> Result<()> {
@@ -1166,6 +1239,21 @@ impl tessaly_rhi::Device for VulkanDevice {
             .wait_semaphore_infos(&waits)
             .command_buffer_infos(&cmds)
             .signal_semaphore_infos(&signals);
+        if let Some(queries) = &slot.queries {
+            // Close the frame and any region left open.
+            while let Some(query) = queries.regions.borrow_mut().end() {
+                // SAFETY: The query was reset at the start of the frame and
+                // is written once.
+                unsafe {
+                    device.cmd_write_timestamp2(
+                        slot.cmd,
+                        vk::PipelineStageFlags2::ALL_COMMANDS,
+                        queries.pool,
+                        query,
+                    );
+                }
+            }
+        }
         // SAFETY: The command buffer was recorded in this frame, the acquire
         // semaphore is signaled by the acquire in `begin_frame`, and the
         // timeline value increases monotonically.
@@ -1229,6 +1317,9 @@ impl Drop for VulkanDevice {
             }
             for frame in self.frames.drain(..) {
                 device.destroy_semaphore(frame.image_available, None);
+                if let Some(queries) = frame.queries {
+                    device.destroy_query_pool(queries.pool, None);
+                }
                 device.destroy_command_pool(frame.pool, None);
             }
             device.destroy_semaphore(self.timeline, None);

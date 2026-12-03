@@ -11,16 +11,51 @@ use tessaly_rhi::{
 
 use crate::convert;
 use crate::device::{BufferEntry, TextureEntry, VulkanDevice};
+use crate::timing::FrameQueries;
 
 /// Records commands into a Vulkan command buffer.
 pub struct VulkanCommandList<'a> {
     device: &'a VulkanDevice,
     cmd: vk::CommandBuffer,
+    /// Where named regions are timed: set for frame command buffers.
+    timing: Option<&'a FrameQueries>,
 }
 
 impl<'a> VulkanCommandList<'a> {
     pub(crate) fn new(device: &'a VulkanDevice, cmd: vk::CommandBuffer) -> Self {
-        Self { device, cmd }
+        Self {
+            device,
+            cmd,
+            timing: None,
+        }
+    }
+
+    /// A command list whose named regions write timestamps to `timing`.
+    pub(crate) fn with_timing(
+        device: &'a VulkanDevice,
+        cmd: vk::CommandBuffer,
+        timing: Option<&'a FrameQueries>,
+    ) -> Self {
+        Self {
+            device,
+            cmd,
+            timing,
+        }
+    }
+
+    fn write_timestamp(&self, query: Option<u32>) {
+        if let (Some(timing), Some(query)) = (self.timing, query) {
+            // SAFETY: The pool was reset at the start of the frame, and each
+            // query is written once per frame.
+            unsafe {
+                self.raw_device().cmd_write_timestamp2(
+                    self.cmd,
+                    vk::PipelineStageFlags2::ALL_COMMANDS,
+                    timing.pool,
+                    query,
+                );
+            }
+        }
     }
 
     /// The raw command buffer, for recording Vulkan commands the RHI does not
@@ -489,6 +524,10 @@ impl CommandList for VulkanCommandList<'_> {
     }
 
     fn begin_debug_label(&mut self, name: &str) {
+        let query = self
+            .timing
+            .and_then(|timing| timing.regions.borrow_mut().begin(name));
+        self.write_timestamp(query);
         let Some(debug_utils) = self.device.context.debug_utils() else {
             return;
         };
@@ -501,6 +540,10 @@ impl CommandList for VulkanCommandList<'_> {
     }
 
     fn end_debug_label(&mut self) {
+        let query = self
+            .timing
+            .and_then(|timing| timing.regions.borrow_mut().end());
+        self.write_timestamp(query);
         if let Some(debug_utils) = self.device.context.debug_utils() {
             // SAFETY: Paired with `begin_debug_label`.
             unsafe { debug_utils.cmd_end_debug_utils_label(self.cmd) };

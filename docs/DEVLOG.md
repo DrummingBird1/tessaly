@@ -4,6 +4,21 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: GPU pass timings and Tracy (M2, PR #15)
+
+- `Device::gpu_timings()`: the Vulkan backend writes timestamp queries
+  around every frame and every debug label, so each render-graph pass is
+  timed. The results are read when a frame slot is reused, so they never
+  stall the CPU.
+- The examples log the average frame time and the GPU time of every pass
+  every 600 frames. The atrium takes 0.38 ms of GPU time on the development
+  machine, most of it in the scene pass.
+- `tessaly_core::profiling`: hooks for the Tracy profiler behind a `tracy`
+  feature (localhost only, recording only while a viewer is connected),
+  with zones for the render graph and its passes and plots of the GPU
+  timings. See [PROFILING.md](PROFILING.md).
+- CI checks the build with the feature on.
+
 ## 2026-12-03: An FPS camera in the atrium (M2, PR #14)
 
 - `tessaly_render::camera`: `FpsCamera` turns per-frame input

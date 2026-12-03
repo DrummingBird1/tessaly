@@ -38,7 +38,7 @@ pub use desc::{
     PrimitiveTopology, SamplerDesc, ShaderCode, TextureDesc, TextureUsage, VertexAttribute,
     VertexBufferLayout, VertexFormat, VertexStepMode,
 };
-pub use device::{Device, DeviceInfo, Error, Frame, Result};
+pub use device::{Device, DeviceInfo, Error, Frame, GpuTiming, Result};
 pub use format::Format;
 pub use handle::{Buffer, Handle, HandlePool, Pipeline, Sampler, Texture, markers};
 

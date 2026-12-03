@@ -56,6 +56,7 @@ pub struct Context {
     device: ash::Device,
     debug_utils: Option<ext::debug_utils::Device>,
     queue_family: u32,
+    timestamp_valid_bits: u32,
     queue: vk::Queue,
     device_name: String,
     compression: vk::PhysicalDeviceFeatures,
@@ -181,6 +182,12 @@ impl Context {
         let (physical_device, queue_family, device_name) =
             pick_physical_device(&instance, &surface_loader, surface)?;
         log::info!("using GPU: {device_name}");
+        // SAFETY: `physical_device` was enumerated from `instance`, and
+        // `queue_family` is one of its queue families.
+        let timestamp_valid_bits =
+            unsafe { instance.get_physical_device_queue_family_properties(physical_device) }
+                [queue_family as usize]
+                .timestamp_valid_bits;
 
         let mut descriptor_indexing = vk::PhysicalDeviceDescriptorIndexingProperties::default();
         let mut properties2 =
@@ -251,6 +258,7 @@ impl Context {
             device,
             debug_utils,
             queue_family,
+            timestamp_valid_bits,
             queue,
             device_name,
             compression,
@@ -338,6 +346,12 @@ impl Context {
     /// Name of the GPU, as reported by the driver.
     pub fn device_name(&self) -> &str {
         &self.device_name
+    }
+
+    /// Number of meaningful bits in timestamps written on the queue; zero if
+    /// the queue cannot write timestamps.
+    pub fn timestamp_valid_bits(&self) -> u32 {
+        self.timestamp_valid_bits
     }
 
     /// Whether the BC texture formats are enabled.
