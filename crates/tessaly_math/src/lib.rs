@@ -80,6 +80,80 @@ impl Default for Transform {
     }
 }
 
+/// An axis-aligned bounding box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aabb {
+    /// Smallest corner.
+    pub min: Vec3,
+    /// Largest corner.
+    pub max: Vec3,
+}
+
+impl Aabb {
+    /// A box that contains nothing; adding any point makes it valid.
+    pub const EMPTY: Self = Self {
+        min: Vec3::splat(f32::INFINITY),
+        max: Vec3::splat(f32::NEG_INFINITY),
+    };
+
+    /// The smallest box containing every point, or [`EMPTY`](Self::EMPTY).
+    pub fn from_points(points: impl IntoIterator<Item = Vec3>) -> Self {
+        points.into_iter().fold(Self::EMPTY, Self::with_point)
+    }
+
+    /// Returns `true` if the box contains no point.
+    pub fn is_empty(&self) -> bool {
+        self.min.cmpgt(self.max).any()
+    }
+
+    /// The box grown to contain `point`.
+    #[must_use]
+    pub fn with_point(self, point: Vec3) -> Self {
+        Self {
+            min: self.min.min(point),
+            max: self.max.max(point),
+        }
+    }
+
+    /// The smallest box containing both boxes.
+    #[must_use]
+    pub fn union(self, other: Self) -> Self {
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+
+    /// Center point.
+    pub fn center(&self) -> Vec3 {
+        (self.min + self.max) * 0.5
+    }
+
+    /// Half the size along each axis.
+    pub fn half_extents(&self) -> Vec3 {
+        (self.max - self.min) * 0.5
+    }
+
+    /// The box that contains this box after `matrix` is applied.
+    #[must_use]
+    pub fn transformed(&self, matrix: &Mat4) -> Self {
+        if self.is_empty() {
+            return *self;
+        }
+        // Arvo's method: transform the center, and add the absolute value of
+        // the linear part applied to the half extents.
+        let center = matrix.transform_point3(self.center());
+        let half = self.half_extents();
+        let extent = matrix.x_axis.truncate().abs() * half.x
+            + matrix.y_axis.truncate().abs() * half.y
+            + matrix.z_axis.truncate().abs() * half.z;
+        Self {
+            min: center - extent,
+            max: center + extent,
+        }
+    }
+}
+
 /// A right-handed perspective projection with depth in `[0, 1]` whose field
 /// of view `fov` (radians) spans the shorter side of the viewport, so a scene
 /// framed for landscape also fits a portrait screen.
@@ -135,6 +209,29 @@ mod tests {
                 .iter()
                 .all(|v| *v < 1e-5)
         );
+    }
+
+    #[test]
+    fn aabb_from_points_and_transform() {
+        assert!(Aabb::EMPTY.is_empty());
+        let b = Aabb::from_points([Vec3::new(-1.0, 0.0, 2.0), Vec3::new(1.0, 3.0, -2.0)]);
+        assert!(!b.is_empty());
+        assert_eq!(b.min, Vec3::new(-1.0, 0.0, -2.0));
+        assert_eq!(b.max, Vec3::new(1.0, 3.0, 2.0));
+        let m =
+            Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_translation(Vec3::X);
+        let t = b.transformed(&m);
+        // Every transformed corner lies inside the transformed box.
+        for x in [b.min.x, b.max.x] {
+            for y in [b.min.y, b.max.y] {
+                for z in [b.min.z, b.max.z] {
+                    let p = m.transform_point3(Vec3::new(x, y, z));
+                    assert!(p.cmpge(t.min - 1e-5).all() && p.cmple(t.max + 1e-5).all());
+                }
+            }
+        }
+        assert!(Aabb::EMPTY.transformed(&m).is_empty());
+        assert_eq!(Aabb::EMPTY.union(b), b);
     }
 
     #[test]
