@@ -450,7 +450,7 @@ impl CubeFieldScene {
     pub fn update(&mut self, time: f32) {
         self.world
             .query_mut::<(&mut Transform, &Spin)>()
-            .par_for_each(&self.jobs, 16, |(transform, spin)| {
+            .par_for_each(&self.jobs, 16, |(mut transform, spin)| {
                 transform.rotation =
                     Quat::from_axis_angle(spin.axis, spin.phase + spin.speed * time);
                 transform.translation =

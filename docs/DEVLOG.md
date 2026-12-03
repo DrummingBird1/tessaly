@@ -4,6 +4,68 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Text scenes with stable IDs (M3, PR #18)
+
+- `World::save_scene` writes every entity with a registered component as
+  RON, and `World::load_scene` reads it back. Entities are sorted by
+  `StableId` and components by name, so the same world always gives the same
+  text and diffs stay small.
+- `SceneRegistry` names component types (`"game::Health"`) independently of
+  their Rust paths. The engine registers `tessaly::Transform` and
+  `tessaly::Parent`; loading a parent rebuilds `Children` too. Components
+  that refer to entities implement `MapEntities`, and their references are
+  stored as stable IDs.
+- Unknown component names, values of the wrong shape and duplicate IDs are
+  load errors.
+- `tessaly_math` has a `serde` feature for `Transform` and the glam types.
+- This completes the ECS of RFC 0004.
+
+## 2026-12-03: Hierarchies and transforms (M3, PR #18)
+
+- `Parent` and `Children` components, kept in step by `World::set_parent`,
+  `remove_parent` and `despawn_recursive` (and the matching commands).
+  Setting a parent that would create a cycle is an error. Despawning an
+  entity detaches it from its parent and turns its children into roots.
+- `GlobalTransform` and `propagate_transforms`: world-space transforms from
+  the roots down, recomputed only for subtrees whose `Transform` or `Parent`
+  changed. `World::is_changed` and `is_added` check single entities.
+- A fix to change detection: the schedule now advances the change tick after
+  each system and stage too. Before, a write made between two runs of the
+  schedule could carry the same tick as the last run of a system, which then
+  never saw it.
+
+## 2026-12-03: Parallel schedules and commands (M3, PR #18)
+
+- `System`: a closure plus a declaration of the components and resources it
+  reads and writes. `SystemContext` gives it queries, `get`/`get_mut`,
+  resources, events and `Commands`, and panics on any undeclared access.
+- `Schedule` groups consecutive systems that do not conflict into stages.
+  `run_parallel` runs each stage's systems at the same time on the job
+  system; whole-world systems (`add_system`) still run alone.
+- Before a stage, the schedule splits the world's columns and resources
+  among its systems (`&mut` for the writer, `&` for readers), so the
+  parallel schedule needs neither locks nor `unsafe` code.
+- `Commands` spawn, despawn, insert and remove after the stage. Spawned
+  entities get their ID at once, reserved with an atomic counter.
+- Each system runs in a Tracy zone with its name.
+
+## 2026-12-03: Change detection, filters and events (M3, PR #18)
+
+- [RFC 0004](rfcs/0004-full-ecs.md) plans the full ECS in four steps; this
+  is the first.
+- Every component value remembers the tick it was added at and the tick it
+  last changed at. Mutable queries and `World::get_mut` yield `Mut<T>`,
+  which records a change only when written through.
+- Query filters: `With<T>`, `Without<T>`, `Added<T>` and `Changed<T>`, alone
+  or in tuples, through `query_filtered` and `query_filtered_mut`. Schedules
+  remember when each system last ran, so `Changed<T>` means "since this
+  system last looked".
+- `Events<E>`: double-buffered events that live for two schedule runs, read
+  with an `EventCursor`.
+- Iterating 10,000 entities with one thread takes 10 µs (7 µs before the
+  tick columns). A first version took 39 µs; the benchmark caught it, and
+  restructuring the query iterator fixed it.
+
 ## 2026-12-03: M2 closes, and v0.1 is ready to publish (PR #17)
 
 - M2 is done except the standard test scene (Sponza or Bistro), which waits

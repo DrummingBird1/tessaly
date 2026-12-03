@@ -4,7 +4,7 @@
 use std::hint::black_box;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use tessaly_ecs::World;
+use tessaly_ecs::{Schedule, System, World};
 use tessaly_jobs::JobSystem;
 
 #[derive(Clone, Copy)]
@@ -41,8 +41,8 @@ fn benches(c: &mut Criterion) {
     let mut w = world();
     c.bench_function("ecs/iterate 10k", |b| {
         b.iter(|| {
-            for (p, v) in w.query_mut::<(&mut Position, &Velocity)>() {
-                integrate(p, v);
+            for (mut p, v) in w.query_mut::<(&mut Position, &Velocity)>() {
+                integrate(&mut p, v);
             }
         });
     });
@@ -51,8 +51,44 @@ fn benches(c: &mut Criterion) {
     c.bench_function("ecs/par_for_each 10k", |b| {
         b.iter(|| {
             w.query_mut::<(&mut Position, &Velocity)>()
-                .par_for_each(&jobs, 1024, |(p, v)| integrate(p, v));
+                .par_for_each(&jobs, 1024, |(mut p, v)| integrate(&mut p, v));
         });
+    });
+
+    // Four independent systems over the same entities: one stage.
+    let schedule = || {
+        let mut schedule = Schedule::new();
+        schedule.add(
+            System::new("integrate", |ctx| {
+                for (mut p, v) in ctx.query::<(&mut Position, &Velocity)>() {
+                    integrate(&mut p, v);
+                }
+            })
+            .writes::<Position>()
+            .reads::<Velocity>(),
+        );
+        for (name, axis) in [("sum x", 0), ("sum y", 1), ("sum z", 2)] {
+            schedule.add(
+                System::new(name, move |ctx| {
+                    let sum: f32 = ctx
+                        .query::<&Velocity>()
+                        .into_iter()
+                        .map(|v| v.0[axis])
+                        .sum();
+                    black_box(sum);
+                })
+                .reads::<Velocity>(),
+            );
+        }
+        schedule
+    };
+    let mut sequential = schedule();
+    c.bench_function("ecs/schedule 4 systems 10k", |b| {
+        b.iter(|| sequential.run(&mut w));
+    });
+    let mut parallel = schedule();
+    c.bench_function("ecs/schedule parallel 4 systems 10k", |b| {
+        b.iter(|| parallel.run_parallel(&mut w, &jobs));
     });
 
     c.bench_function("ecs/insert component 1k", |b| {

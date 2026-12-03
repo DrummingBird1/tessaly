@@ -10,6 +10,7 @@ pub use glam::{self, Affine3A, EulerRot, Mat3, Mat4, Quat, Vec2, Vec3, Vec3A, Ve
 ///
 /// Applied in the order scale, then rotation, then translation.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Transform {
     /// Position.
     pub translation: Vec3,
