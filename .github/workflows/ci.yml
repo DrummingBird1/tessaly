@@ -41,12 +41,17 @@ jobs:
         run: |
           cargo clippy -p tessaly_render --features tracy --all-targets --locked -- -D warnings
           cargo test -p tessaly_core --features tracy --locked
-      - name: Example scripts rebuild to the committed components
+      # The compiled bytes differ between hosts, so this checks that the
+      # sources still build, that the committed components were built from
+      # them (the manifest), and that the fresh build passes the tests.
+      - name: Example scripts build from their sources
         if: matrix.os == 'ubuntu-latest'
         run: |
           rustup target add wasm32-unknown-unknown
           cargo run -p tessaly_script --example build_scripts --locked
-          git diff --exit-code crates/tessaly_script/scripts/compiled
+          git diff --exit-code crates/tessaly_script/scripts/compiled/manifest.txt
+          cargo test -p tessaly_script --locked
+          git checkout -- crates/tessaly_script/scripts/compiled
       - name: Hot-reload and egui features
         run: |
           cargo clippy -p tessaly_core -p tessaly_shader -p tessaly_render --features tessaly_shader/hot-reload,tessaly_render/hot-reload,tessaly_render/egui --all-targets --locked -- -D warnings
