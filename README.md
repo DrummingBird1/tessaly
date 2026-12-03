@@ -67,9 +67,9 @@ The same examples run on Android as one app (tap to switch scenes); see
 
 Implemented so far: `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_shader`, the
 render graph in `tessaly_render`, the job system in `tessaly_jobs`, a minimal
-ECS in `tessaly_ecs` and the math types in `tessaly_math`. The other crates are
-still placeholders; each one says in its documentation which milestone
-implements it. The [development log](docs/DEVLOG.md) lists what changed.
+ECS in `tessaly_ecs`, the math types in `tessaly_math` and glTF import in
+`tessaly_assets`. The other crates are still placeholders; each one says in its
+documentation which milestone implements it. The [development log](docs/DEVLOG.md) lists what changed.
 
 ## Contributing
 

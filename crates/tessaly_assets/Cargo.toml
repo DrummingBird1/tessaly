@@ -9,6 +9,17 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+gltf = { version = "1.4", default-features = false, features = ["import", "utils", "names", "KHR_materials_emissive_strength"] }
+log = "0.4"
+tessaly_math.workspace = true
+thiserror = "2"
+
+[[bin]]
+name = "tessaly-cook"
+path = "src/bin/cook.rs"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+png = "0.18"

@@ -4,6 +4,18 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: glTF import and cooked scenes (M2, PR #7)
+
+- `tessaly_assets` imports glTF 2.0: meshes with generated normals and
+  tangents where the file has none, PBR materials, textures with full mip
+  chains (sRGB-correct), and the node hierarchy.
+- A versioned binary format for cooked scenes (`.tscene`), whose reader
+  rejects truncated and corrupt data instead of panicking.
+- `tessaly-cook` converts a glTF file into a cooked scene.
+- `tessaly_math` gains `Aabb` for bounds.
+- [RFC 0003](rfcs/0003-asset-import-and-cooked-scenes.md) describes the
+  design (Draft).
+
 ## 2026-12-03: The ECS drives a scene (M2, PR #6)
 
 - `tessaly_math`: `glam` re-exports, a `Transform` type (translation,
