@@ -18,8 +18,9 @@ mod common;
 mod app {
     use super::common::Example;
     use super::common::scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
+    use tessaly_render::encode::CookTarget;
     use tessaly_render::{RenderGraph, TextureId};
-    use tessaly_rhi::{Format, Result};
+    use tessaly_rhi::{Device, Format, Result};
     use tessaly_rhi_vulkan::VulkanDevice;
     use winit::platform::android::activity::AndroidApp;
 
@@ -53,7 +54,14 @@ mod app {
                     return Err(err);
                 }
             };
-            let pbr = match PbrScene::new(device, format) {
+            // Scenes cooked for phones use ASTC; fall back to what the GPU
+            // samples where it has no ASTC.
+            let textures = if device.info().supports_astc {
+                CookTarget::Mobile
+            } else {
+                CookTarget::native(device.info())
+            };
+            let pbr = match PbrScene::new(device, format, textures) {
                 Ok(pbr) => pbr,
                 Err(err) => {
                     triangle.destroy(device);

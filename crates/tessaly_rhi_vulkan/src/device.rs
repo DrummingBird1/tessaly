@@ -901,6 +901,12 @@ impl tessaly_rhi::Device for VulkanDevice {
                 for (mip, &offset) in (0u32..).zip(&offsets) {
                     cmd.copy_buffer_to_texture(staging, offset, texture, mip);
                 }
+                if desc.format.is_compressed()
+                    && !matches!(final_access, Access::TransferDst | Access::Undefined)
+                {
+                    cmd.legacy_upload_transition(texture, final_access);
+                    return;
+                }
                 cmd.barriers(
                     &[tessaly_rhi::TextureBarrier {
                         texture,
@@ -1028,10 +1034,6 @@ impl tessaly_rhi::Device for VulkanDevice {
     }
 
     fn run_now(&mut self, record: &mut dyn FnMut(&mut dyn tessaly_rhi::CommandList)) -> Result<()> {
-        assert!(
-            self.recording.is_none(),
-            "run_now called while a frame is being recorded"
-        );
         self.immediate(|cmd| record(cmd))
     }
 

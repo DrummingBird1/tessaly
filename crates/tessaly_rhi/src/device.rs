@@ -170,9 +170,10 @@ pub trait Device {
     ) -> Result<Vec<u8>>;
 
     /// Records commands with `record`, submits them and waits until the GPU
-    /// has run them. For one-off work outside of frames, such as GPU tools;
-    /// must not be called while a frame is being recorded. The commands
-    /// record their own barriers.
+    /// has run them. For one-off work such as GPU tools and load-time
+    /// processing, like uploads it may be called while a frame is being
+    /// recorded; the commands run before that frame. They record their own
+    /// barriers.
     fn run_now(&mut self, record: &mut dyn FnMut(&mut dyn CommandList)) -> Result<()>;
 
     /// Starts a frame: waits until the GPU finished the frame that last used

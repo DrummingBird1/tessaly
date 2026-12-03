@@ -1,17 +1,19 @@
 //! Texture compression on the GPU.
 //!
 //! [`TextureEncoder`] compresses RGBA8 textures into the block formats of
-//! [`TextureFormat`], one compute thread per 4x4 block, and reads the blocks
+//! [`TextureFormat`] (BC1, BC3, BC4, BC5 and ASTC 4x4), one compute thread
+//! per 4x4 block, and reads the blocks
 //! back for cooking. [`cooked_format`] chooses the format for a texture from
 //! how materials use it.
 
 use tessaly_assets::{SceneData, TextureData, TextureFormat};
 use tessaly_rhi::{
-    Access, BufferBarrier, BufferDesc, BufferUsage, ComputePipelineDesc, Device, Error, Format,
-    MemoryLocation, Pipeline, Result, ShaderCode, TextureDesc, TextureUsage,
+    Access, BufferBarrier, BufferDesc, BufferUsage, ComputePipelineDesc, Device, DeviceInfo, Error,
+    Format, MemoryLocation, Pipeline, Result, ShaderCode, TextureDesc, TextureUsage,
 };
 
 const BC_ENCODE_SPV: &[u8] = include_bytes!("../shaders/spirv/bc_encode.spv");
+const ASTC_ENCODE_SPV: &[u8] = include_bytes!("../shaders/spirv/astc_encode.spv");
 
 /// The platform a scene is cooked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,6 +24,20 @@ pub enum CookTarget {
     Desktop,
     /// ASTC formats, for mobile GPUs.
     Mobile,
+}
+
+impl CookTarget {
+    /// The compressed formats a GPU can sample: BC where it is supported
+    /// (desktop GPUs), otherwise ASTC (mobile GPUs), otherwise none.
+    pub fn native(info: &DeviceInfo) -> Self {
+        if info.supports_bc {
+            Self::Desktop
+        } else if info.supports_astc {
+            Self::Mobile
+        } else {
+            Self::Uncompressed
+        }
+    }
 }
 
 /// How materials use a texture, which decides its compressed format.
@@ -148,29 +164,28 @@ pub struct TextureEncoder {
     bc3: Pipeline,
     bc4: Pipeline,
     bc5: Pipeline,
+    astc: Pipeline,
 }
 
 impl TextureEncoder {
     /// Creates the encoder's compute pipelines.
     pub fn new<D: Device>(device: &mut D) -> Result<Self> {
         let mut created = Vec::new();
-        let mut create = |entry_point| -> Result<Pipeline> {
+        let mut create = |bytes, entry_point| -> Result<Pipeline> {
             let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
                 label: entry_point,
-                shader: ShaderCode {
-                    bytes: BC_ENCODE_SPV,
-                    entry_point,
-                },
+                shader: ShaderCode { bytes, entry_point },
             })?;
             created.push(pipeline);
             Ok(pipeline)
         };
         let result = (|| {
             Ok(Self {
-                bc1: create("cs_bc1")?,
-                bc3: create("cs_bc3")?,
-                bc4: create("cs_bc4")?,
-                bc5: create("cs_bc5")?,
+                bc1: create(BC_ENCODE_SPV, "cs_bc1")?,
+                bc3: create(BC_ENCODE_SPV, "cs_bc3")?,
+                bc4: create(BC_ENCODE_SPV, "cs_bc4")?,
+                bc5: create(BC_ENCODE_SPV, "cs_bc5")?,
+                astc: create(ASTC_ENCODE_SPV, "cs_astc")?,
             })
         })();
         if result.is_err() {
@@ -205,9 +220,11 @@ impl TextureEncoder {
             TextureFormat::Bc3Srgb | TextureFormat::Bc3Unorm => self.bc3,
             TextureFormat::Bc4Unorm => self.bc4,
             TextureFormat::Bc5Unorm => self.bc5,
-            other => {
+            TextureFormat::Astc4x4Srgb | TextureFormat::Astc4x4Unorm => self.astc,
+            TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Unorm => {
                 return Err(Error::InvalidUsage(format!(
-                    "no GPU encoder for {other:?} yet"
+                    "texture `{}`: cannot convert between RGBA8 formats",
+                    texture.name
                 )));
             }
         };
@@ -310,7 +327,7 @@ impl TextureEncoder {
 
     /// Destroys the encoder's pipelines.
     pub fn destroy<D: Device>(self, device: &mut D) {
-        for pipeline in [self.bc1, self.bc3, self.bc4, self.bc5] {
+        for pipeline in [self.bc1, self.bc3, self.bc4, self.bc5, self.astc] {
             device.destroy_pipeline(pipeline);
         }
     }

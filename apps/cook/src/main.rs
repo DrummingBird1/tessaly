@@ -1,12 +1,14 @@
 //! Cooks a glTF file into Tessaly's runtime scene format.
 //!
 //! ```text
-//! cargo run -p tessaly_cook -- scene.gltf scene.tscene [--target desktop|none]
+//! cargo run -p tessaly_cook -- scene.gltf scene.tscene [--target desktop|mobile|none]
 //! ```
 //!
 //! With `--target desktop` (the default) textures are compressed to BC
-//! formats on the GPU, which needs a Vulkan 1.3 device. `--target none`
-//! keeps them uncompressed and needs no GPU.
+//! formats, and with `--target mobile` to ASTC 4x4. Both compress on the GPU,
+//! which needs a Vulkan 1.3 device (any desktop GPU can encode ASTC, even if
+//! it cannot sample it). `--target none` keeps textures uncompressed and needs
+//! no GPU.
 
 use std::process::ExitCode;
 
@@ -14,7 +16,7 @@ use tessaly_render::encode::{CookTarget, encode_scene};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice};
 
 const USAGE: &str =
-    "usage: tessaly-cook <input.gltf|input.glb> <output.tscene> [--target desktop|none]";
+    "usage: tessaly-cook <input.gltf|input.glb> <output.tscene> [--target desktop|mobile|none]";
 
 fn parse_args(args: &[String]) -> Option<(&str, &str, CookTarget)> {
     let mut target = CookTarget::Desktop;
@@ -24,6 +26,7 @@ fn parse_args(args: &[String]) -> Option<(&str, &str, CookTarget)> {
         if arg == "--target" {
             target = match iter.next()?.as_str() {
                 "desktop" => CookTarget::Desktop,
+                "mobile" => CookTarget::Mobile,
                 "none" => CookTarget::Uncompressed,
                 _ => return None,
             };
@@ -114,6 +117,11 @@ mod tests {
         assert_eq!(
             parse_args(&a),
             Some(("in.gltf", "out.tscene", CookTarget::Uncompressed))
+        );
+        let a = args(&["in.gltf", "out.tscene", "--target", "mobile"]);
+        assert_eq!(
+            parse_args(&a),
+            Some(("in.gltf", "out.tscene", CookTarget::Mobile))
         );
         assert_eq!(parse_args(&args(&["in.gltf"])), None);
         assert_eq!(parse_args(&args(&["a", "b", "--target", "console"])), None);

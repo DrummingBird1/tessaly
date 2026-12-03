@@ -20,7 +20,7 @@ use std::sync::Mutex;
 
 use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
 use tessaly_assets::{TextureData, TextureFormat};
-use tessaly_render::encode::TextureEncoder;
+use tessaly_render::encode::{CookTarget, TextureEncoder};
 use tessaly_render::{RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{
     Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
@@ -250,7 +250,7 @@ fn cube_field() {
 #[test]
 fn pbr() {
     run_image_test("pbr", |device| {
-        let mut scene = PbrScene::new(device, FORMAT).unwrap();
+        let mut scene = PbrScene::new(device, FORMAT, CookTarget::Uncompressed).unwrap();
         let pixels = render(device, |device, graph, target| {
             scene
                 .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
@@ -635,6 +635,105 @@ fn bc_encoding_quality() {
             quality >= minimum,
             "{format:?}: {quality:.1} dB, expected at least {minimum} dB"
         );
+    }
+    encoder.destroy(&mut device);
+    drop(device);
+    assert_eq!(
+        validation_error_count(),
+        errors_before,
+        "the validation layers reported errors"
+    );
+}
+
+/// Decodes ASTC 4x4 blocks on the CPU with an independent decoder.
+fn decode_astc(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let mut pixels = vec![0; (width * height * 4) as usize];
+    let blocks_x = width.div_ceil(4);
+    for (index, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
+        let (bx, by) = (index as u32 % blocks_x, index as u32 / blocks_x);
+        let valid = astc_decode::astc_decode_block(
+            block,
+            astc_decode::Footprint::ASTC_4X4,
+            |x, y, color| {
+                let (px, py) = (bx * 4 + x, by * 4 + y);
+                if px < width && py < height {
+                    let i = ((py * width + px) * 4) as usize;
+                    pixels[i..i + 4].copy_from_slice(&color);
+                }
+            },
+        );
+        assert!(valid, "block {index} is not a valid ASTC block");
+    }
+    pixels
+}
+
+/// The GPU ASTC encoder keeps the image close to the source, for opaque
+/// blocks and blocks with alpha, and its blocks decode the same on the CPU
+/// and (where the GPU supports ASTC) on the GPU.
+#[test]
+fn astc_encoding_quality() {
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+    const SIZE: u32 = 64;
+    let encoder = TextureEncoder::new(&mut device).unwrap();
+    let mut opaque = test_image(SIZE);
+    for pixel in opaque.as_chunks_mut::<4>().0 {
+        pixel[3] = 255;
+    }
+    // Image, channels compared, minimum PSNR in dB.
+    let cases: [(&str, Vec<u8>, &[usize], f64); 2] = [
+        ("opaque", opaque, &[0, 1, 2, 3], 35.0),
+        ("alpha", test_image(SIZE), &[0, 1, 2, 3], 30.0),
+    ];
+    for (name, image, channels, minimum) in cases {
+        let source = TextureData {
+            name: name.to_owned(),
+            width: SIZE,
+            height: SIZE,
+            format: TextureFormat::Rgba8Unorm,
+            mips: tessaly_assets::generate_mips(SIZE, SIZE, TextureFormat::Rgba8Unorm, image),
+        };
+        let encoded = encoder
+            .encode(&mut device, &source, TextureFormat::Astc4x4Unorm)
+            .unwrap();
+        for (level, (mip, original)) in encoded.mips.iter().zip(&source.mips).enumerate() {
+            let size = (SIZE >> level).max(1);
+            assert_eq!(
+                mip.len(),
+                TextureFormat::Astc4x4Unorm.level_size(size, size)
+            );
+            // Every level must decode; small levels have few colors, which
+            // one line per block cannot always fit, so only level 0 is scored.
+            let decoded = decode_astc(mip, size, size);
+            if level == 0 {
+                let quality = psnr(&decoded, original, channels);
+                eprintln!("ASTC {name}: {quality:.1} dB");
+                assert!(
+                    quality >= minimum,
+                    "ASTC {name}: {quality:.1} dB, expected at least {minimum} dB"
+                );
+            }
+        }
+        if device.info().supports_format(Format::Astc4x4Unorm) {
+            let handle = upload(&mut device, &encoded);
+            let gpu = decode_on_gpu(&mut device, handle, SIZE, SIZE);
+            device.destroy_texture(handle);
+            let cpu = decode_astc(&encoded.mips[0], SIZE, SIZE);
+            let worst = gpu
+                .iter()
+                .zip(&cpu)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap();
+            eprintln!("ASTC {name}: GPU and CPU decodes differ by at most {worst}");
+            assert!(
+                worst <= 1,
+                "the GPU decodes ASTC {name} differently (by {worst})"
+            );
+        } else {
+            eprintln!("ASTC {name}: the GPU cannot sample ASTC, checked on the CPU only");
+        }
     }
     encoder.destroy(&mut device);
     drop(device);

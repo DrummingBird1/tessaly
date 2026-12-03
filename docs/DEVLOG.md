@@ -7,19 +7,30 @@ request or a group of related ones. The milestones are described in
 ## 2026-12-03: Texture compression on the GPU (M2, PR #13)
 
 - `tessaly_render::encode`: compute shaders compress RGBA8 textures to BC1,
-  BC3, BC4 and BC5, one 4x4 block per thread. Each texture's format follows
-  from how materials use it (normal maps BC5, occlusion BC4, base colors with
-  alpha BC3, the rest BC1).
-- Measured on a test image: BC1 about 35 dB PSNR, BC3 about 36 dB, BC4 and
-  BC5 about 47 dB. A GPU test keeps them above fixed limits.
+  BC3, BC4 and BC5 for desktop GPUs and to ASTC 4x4 for mobile GPUs, one 4x4
+  block per thread. Each texture's format follows from how materials use it
+  (on desktop: normal maps BC5, occlusion BC4, base colors with alpha BC3,
+  the rest BC1).
+- ASTC blocks use one partition, 8-bit endpoints and one weight per texel:
+  RGB endpoints with 3-bit weights for opaque blocks, RGBA endpoints with
+  2-bit weights for blocks with alpha. This avoids the trit and quint packing
+  of other modes.
+- Measured on a test image (PSNR): BC1 about 35 dB, BC3 about 36 dB, BC4 and
+  BC5 about 47 dB, ASTC about 37 dB opaque and 32 dB with alpha. GPU tests
+  keep them above fixed limits, and check the ASTC blocks with an
+  independent decoder (`astc-decode`).
 - The cook tool moved to its own app, `tessaly_cook`, because it now uses the
-  renderer: `cargo run -p tessaly_cook -- in.gltf out.tscene` compresses
-  textures for desktop GPUs, and `--target none` keeps them uncompressed
-  without a GPU. On a small test scene the cooked file shrank from 67 KB to
-  12 KB.
-- The RHI can run commands outside a frame (`Device::run_now`) and read
-  buffers back (`Device::read_buffer`).
-- Next: an ASTC encoder for Android.
+  renderer: `cargo run -p tessaly_cook -- in.gltf out.tscene` compresses for
+  desktop, `--target mobile` for phones, and `--target none` keeps textures
+  uncompressed without a GPU. On a small test scene the cooked file shrank
+  from 67 KB to 12 KB (BC) or 18 KB (ASTC).
+- The PBR example compresses its textures at load for the GPU it runs on;
+  the Android app uses ASTC, verified on the emulator, where the image tests
+  also ran: its GPU decodes the encoder's ASTC within 1 of the CPU decoder.
+- The Android emulator emulates ASTC on desktop GPUs and decompresses only
+  at a Vulkan 1.0 barrier, so uploads of compressed textures end with one.
+- The RHI can run commands outside the render graph (`Device::run_now`) and
+  read buffers back (`Device::read_buffer`).
 
 ## 2026-12-03: Compressed textures in KTX2 (M2, PR #12)
 

@@ -74,7 +74,9 @@ jobs:
       - name: Image-comparison tests
         env:
           TESSALY_REQUIRE_GPU: "1"
-        run: cargo test -p tessaly_render --test image_compare --locked
+        # --nocapture shows which compressed formats the driver decoded and
+        # the measured encoding quality.
+        run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture
       - name: Examples, validation-clean
         run: |
           for example in "tessaly_rhi_vulkan clear_screen" "tessaly_render triangle" "tessaly_render textured_mesh" "tessaly_render cube_field" "tessaly_render pbr"; do

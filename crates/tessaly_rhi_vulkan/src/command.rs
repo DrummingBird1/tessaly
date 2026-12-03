@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use ash::vk;
 use tessaly_rhi::{
-    Buffer, BufferBarrier, ColorAttachment, CommandList, IndexFormat, LoadOp, PUSH_CONSTANT_SIZE,
-    Pipeline, RenderingDesc, StoreOp, Texture, TextureBarrier,
+    Access, Buffer, BufferBarrier, ColorAttachment, CommandList, IndexFormat, LoadOp,
+    PUSH_CONSTANT_SIZE, Pipeline, RenderingDesc, StoreOp, Texture, TextureBarrier,
 };
 
 use crate::convert;
@@ -84,6 +84,48 @@ impl<'a> VulkanCommandList<'a> {
             self.raw_device().cmd_pipeline_barrier2(
                 self.cmd,
                 &vk::DependencyInfo::default().memory_barriers(&barrier),
+            );
+        }
+    }
+
+    /// Moves `texture` out of the transfer-destination layout after an upload
+    /// with a Vulkan 1.0 `vkCmdPipelineBarrier`. Drivers that emulate
+    /// compressed formats the GPU lacks, such as the Android emulator's
+    /// (gfxstream) for ASTC on desktop GPUs, decompress at this transition
+    /// but do not recognize the synchronization2 form.
+    pub(crate) fn legacy_upload_transition(&mut self, texture: Texture, after: Access) {
+        let entry = self.texture(texture);
+        let after = convert::access(after);
+        // Only bits that exist in the Vulkan 1.0 flags may be passed on.
+        let access = vk::AccessFlags::from_raw(
+            u32::try_from(after.access.as_raw()).expect("access flag beyond Vulkan 1.0"),
+        );
+        let barrier = [vk::ImageMemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(access)
+            .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            .new_layout(after.layout)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(entry.image)
+            .subresource_range(vk::ImageSubresourceRange {
+                aspect_mask: convert::aspect(entry.desc.format),
+                base_mip_level: 0,
+                level_count: vk::REMAINING_MIP_LEVELS,
+                base_array_layer: 0,
+                layer_count: vk::REMAINING_ARRAY_LAYERS,
+            })];
+        // SAFETY: The texture is live and, as the caller guarantees, in the
+        // transfer-destination layout after the copies recorded before.
+        unsafe {
+            self.raw_device().cmd_pipeline_barrier(
+                self.cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::ALL_COMMANDS,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[],
+                &barrier,
             );
         }
     }

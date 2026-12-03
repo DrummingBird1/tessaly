@@ -95,8 +95,9 @@ cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
 
 ## Android
 
-The `android_app` example packages the triangle and the textured mesh as one
-Android app; a tap switches between them. Building it needs the Android SDK
+The `android_app` example packages the example scenes as one Android app; a
+tap switches between them. The PBR scene compresses its textures to ASTC
+where the GPU supports it. Building it needs the Android SDK
 and NDK, the Rust targets and `cargo-apk`:
 
 ```sh
@@ -120,6 +121,23 @@ info gives an APK of a few megabytes:
 ```sh
 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=debuginfo cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android
 ```
+
+The image tests also run on a device or the emulator, which is how ASTC
+decoding is checked on a desktop machine (desktop GPUs have no ASTC; the
+emulator emulates it). Build the test binary with the NDK's clang as linker,
+copy it to the device and run it there:
+
+```sh
+# NDK_BIN is the NDK's toolchains/llvm/prebuilt/<host>/bin directory; on
+# Windows the linker is the .cmd file.
+CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$NDK_BIN/x86_64-linux-android35-clang   cargo test -p tessaly_render --test image_compare --target x86_64-linux-android --no-run
+adb push target/x86_64-linux-android/debug/deps/image_compare-<hash> /data/local/tmp/image_compare
+adb shell "cd /data/local/tmp && chmod +x image_compare && TESSALY_REQUIRE_GPU=1 ./image_compare compressed astc --nocapture"
+```
+
+Tests that compare against reference images look for them at the path they
+were built from, which the device does not have, so the command above filters
+for the tests that need no references.
 
 ## Commit and pull request style
 
