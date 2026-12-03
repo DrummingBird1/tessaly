@@ -1,5 +1,5 @@
-//! The examples as an Android app: the textured mesh first; each tap moves on
-//! to the next scene (cube field, triangle, then back to the mesh).
+//! The examples as an Android app: the PBR scene first; each tap moves on to
+//! the next scene (textured mesh, cube field, triangle, then back).
 //!
 //! Needs the Android NDK and `cargo-apk` (see CONTRIBUTING.md):
 //!
@@ -17,18 +17,19 @@ mod common;
 #[cfg(target_os = "android")]
 mod app {
     use super::common::Example;
-    use super::common::scenes::{CubeFieldScene, MeshScene, TriangleScene};
+    use super::common::scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
     use tessaly_render::{RenderGraph, TextureId};
     use tessaly_rhi::{Format, Result};
     use tessaly_rhi_vulkan::VulkanDevice;
     use winit::platform::android::activity::AndroidApp;
 
-    const SCENE_NAMES: [&str; 3] = ["textured mesh", "cube field", "triangle"];
+    const SCENE_NAMES: [&str; 4] = ["PBR scene", "textured mesh", "cube field", "triangle"];
 
     struct Scenes {
         triangle: TriangleScene,
         mesh: MeshScene,
         field: CubeFieldScene,
+        pbr: PbrScene,
         current: usize,
     }
 
@@ -52,23 +53,33 @@ mod app {
                     return Err(err);
                 }
             };
+            let pbr = match PbrScene::new(device, format) {
+                Ok(pbr) => pbr,
+                Err(err) => {
+                    triangle.destroy(device);
+                    mesh.destroy(device);
+                    field.destroy(device);
+                    return Err(err);
+                }
+            };
             Ok(Self {
                 triangle,
                 mesh,
                 field,
+                pbr,
                 current: 0,
             })
         }
 
         fn update(&mut self, time: f32) {
-            if self.current == 1 {
+            if self.current == 2 {
                 self.field.update(time);
             }
         }
 
         fn render(
-            &self,
-            device: &VulkanDevice,
+            &mut self,
+            device: &mut VulkanDevice,
             graph: &mut RenderGraph<'_>,
             target: TextureId,
             width: u32,
@@ -76,10 +87,18 @@ mod app {
             time: f32,
         ) {
             match self.current {
-                0 => self
+                0 => {
+                    if let Err(err) = self
+                        .pbr
+                        .add_to_graph(device, graph, target, width, height, time)
+                    {
+                        log::error!("rendering failed: {err}");
+                    }
+                }
+                1 => self
                     .mesh
                     .add_to_graph(device, graph, target, width, height, time),
-                1 => self
+                2 => self
                     .field
                     .add_to_graph(device, graph, target, width, height),
                 _ => {
@@ -94,6 +113,7 @@ mod app {
             self.triangle.destroy(device);
             self.mesh.destroy(device);
             self.field.destroy(device);
+            self.pbr.destroy(device);
         }
 
         fn tapped(&mut self) {

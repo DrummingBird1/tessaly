@@ -1748,6 +1748,7 @@ dependencies = [
  "env_logger",
  "log",
  "png",
+ "tessaly_assets",
  "tessaly_ecs",
  "tessaly_jobs",
  "tessaly_math",

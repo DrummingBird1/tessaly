@@ -6,10 +6,16 @@
 
 #![allow(dead_code)] // Each example and test uses only some of the scenes.
 
+use tessaly_assets::{
+    MaterialData, MeshData, NodeData, SceneData, Submesh, TextureData, TextureFormat, Vertex,
+    generate_mips, generate_tangents,
+};
 use tessaly_ecs::World;
 use tessaly_jobs::JobSystem;
-use tessaly_math::{Mat4, Quat, Transform, Vec3, perspective_short_side};
-use tessaly_render::{RenderGraph, TextureId};
+use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3, perspective_short_side};
+use tessaly_render::{
+    Camera, GpuScene, Lighting, RenderGraph, RenderStats, SceneRenderer, TextureId,
+};
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
     Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
@@ -479,5 +485,232 @@ impl CubeFieldScene {
     /// Destroys the scene's resources.
     pub fn destroy<D: Device>(self, device: &mut D) {
         self.mesh.destroy(device);
+    }
+}
+
+/// A UV sphere of radius 1 with `rings` latitude and `segments` longitude
+/// steps, built through the asset types so it gets tangents like an
+/// imported mesh.
+fn sphere_mesh(rings: u32, segments: u32, material: u32) -> MeshData {
+    let mut vertices = Vec::new();
+    for ring in 0..=rings {
+        let v = ring as f32 / rings as f32;
+        let theta = v * std::f32::consts::PI;
+        for segment in 0..=segments {
+            let u = segment as f32 / segments as f32;
+            let phi = u * std::f32::consts::TAU;
+            let n = Vec3::new(
+                theta.sin() * phi.cos(),
+                theta.cos(),
+                -theta.sin() * phi.sin(),
+            );
+            vertices.push(Vertex {
+                position: n.into(),
+                normal: n.into(),
+                uv: [u, v],
+                ..Vertex::default()
+            });
+        }
+    }
+    let mut indices = Vec::new();
+    let row = segments + 1;
+    for ring in 0..rings {
+        for segment in 0..segments {
+            let a = ring * row + segment;
+            let b = a + row;
+            indices.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
+        }
+    }
+    generate_tangents(&mut vertices, &indices);
+    MeshData {
+        name: "sphere".to_owned(),
+        bounds: Aabb {
+            min: Vec3::splat(-1.0),
+            max: Vec3::ONE,
+        },
+        submeshes: vec![Submesh {
+            first_index: 0,
+            index_count: indices.len() as u32,
+            material,
+        }],
+        vertices,
+        indices,
+    }
+}
+
+/// A square in the XZ plane facing +Y, `size` wide, with the texture
+/// repeated `tiles` times.
+fn ground_mesh(size: f32, tiles: f32, material: u32) -> MeshData {
+    let h = size * 0.5;
+    let mut vertices: Vec<Vertex> = [(-h, h), (h, h), (h, -h), (-h, -h)]
+        .iter()
+        .map(|&(x, z)| Vertex {
+            position: [x, 0.0, z],
+            normal: [0.0, 1.0, 0.0],
+            uv: [(x / size + 0.5) * tiles, (z / size + 0.5) * tiles],
+            ..Vertex::default()
+        })
+        .collect();
+    let indices = vec![0, 1, 2, 0, 2, 3];
+    generate_tangents(&mut vertices, &indices);
+    MeshData {
+        name: "ground".to_owned(),
+        bounds: Aabb::from_points(vertices.iter().map(|v| Vec3::from(v.position))),
+        submeshes: vec![Submesh {
+            first_index: 0,
+            index_count: 6,
+            material,
+        }],
+        vertices,
+        indices,
+    }
+}
+
+/// A 64x64 checkerboard in sRGB, and a matching normal map with a rounded
+/// bump in every cell.
+fn ground_textures() -> (TextureData, TextureData) {
+    const SIZE: u32 = 64;
+    const CELL: u32 = 16;
+    let mut color = Vec::new();
+    let mut normals = Vec::new();
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let light = ((x / CELL) + (y / CELL)).is_multiple_of(2);
+            color.extend_from_slice(if light {
+                &[200, 196, 188, 255]
+            } else {
+                &[60, 62, 70, 255]
+            });
+            // A dome per cell: the normal tilts towards the cell edges.
+            let cx = (x % CELL) as f32 + 0.5 - CELL as f32 * 0.5;
+            let cy = (y % CELL) as f32 + 0.5 - CELL as f32 * 0.5;
+            let slope = 0.9 / CELL as f32;
+            let n = Vec3::new(cx * slope, -cy * slope, 1.0).normalize();
+            normals.extend(n.to_array().map(|c| ((c * 0.5 + 0.5) * 255.0 + 0.5) as u8));
+            normals.push(255);
+        }
+    }
+    let texture = |name: &str, format, pixels| TextureData {
+        name: name.to_owned(),
+        width: SIZE,
+        height: SIZE,
+        format,
+        mips: generate_mips(SIZE, SIZE, format, pixels),
+    };
+    (
+        texture("ground color", TextureFormat::Rgba8Srgb, color),
+        texture("ground normals", TextureFormat::Rgba8Unorm, normals),
+    )
+}
+
+/// Spheres with metalness rising by row and roughness by column, above a
+/// checkered, normal-mapped floor: a test of the PBR renderer, built in code
+/// so it needs no downloaded assets.
+pub fn pbr_test_scene() -> SceneData {
+    const COLUMNS: u32 = 5;
+    const ROWS: u32 = 3;
+    let (ground_color, ground_normals) = ground_textures();
+    let mut scene = SceneData {
+        textures: vec![ground_color, ground_normals],
+        ..SceneData::default()
+    };
+    scene.materials.push(MaterialData {
+        name: "ground".to_owned(),
+        metallic: 0.0,
+        roughness: 0.8,
+        base_color_texture: Some(0),
+        normal_texture: Some(1),
+        ..MaterialData::default()
+    });
+    scene.meshes.push(ground_mesh(14.0, 7.0, 0));
+    scene.nodes.push(NodeData {
+        name: "ground".to_owned(),
+        parent: None,
+        transform: Transform::IDENTITY,
+        mesh: Some(0),
+    });
+    for row in 0..ROWS {
+        for column in 0..COLUMNS {
+            let material = scene.materials.len() as u32;
+            scene.materials.push(MaterialData {
+                name: format!("sphere {row} {column}"),
+                base_color: [0.9, 0.55, 0.25, 1.0],
+                metallic: row as f32 / (ROWS - 1) as f32,
+                roughness: (column as f32 + 0.5) / COLUMNS as f32,
+                ..MaterialData::default()
+            });
+            let mesh = scene.meshes.len() as u32;
+            scene.meshes.push(sphere_mesh(24, 48, material));
+            let x = (column as f32 - (COLUMNS - 1) as f32 * 0.5) * 1.1;
+            let y = 0.55 + row as f32 * 1.1;
+            scene.nodes.push(NodeData {
+                name: format!("sphere {row} {column}"),
+                parent: None,
+                transform: Transform::from_translation(Vec3::new(x, y, 0.0)).with_scale(0.45),
+                mesh: Some(mesh),
+            });
+        }
+    }
+    scene
+}
+
+/// The PBR test scene, rendered by the library's [`SceneRenderer`] with a
+/// camera that circles it over time.
+pub struct PbrScene {
+    renderer: SceneRenderer,
+    scene: GpuScene,
+    /// What the last frame drew.
+    pub stats: RenderStats,
+}
+
+impl PbrScene {
+    /// Uploads the scene and creates the renderer for targets of
+    /// `color_format`.
+    pub fn new<D: Device>(device: &mut D, color_format: Format) -> Result<Self> {
+        let scene = GpuScene::upload(device, &pbr_test_scene())?;
+        let renderer = match SceneRenderer::new(device, color_format) {
+            Ok(renderer) => renderer,
+            Err(err) => {
+                scene.destroy(device);
+                return Err(err);
+            }
+        };
+        Ok(Self {
+            renderer,
+            scene,
+            stats: RenderStats::default(),
+        })
+    }
+
+    /// Draws the scene into `target` as seen at `time` seconds.
+    pub fn add_to_graph<D: Device>(
+        &mut self,
+        device: &mut D,
+        graph: &mut RenderGraph<'_>,
+        target: TextureId,
+        width: u32,
+        height: u32,
+        time: f32,
+    ) -> Result<()> {
+        let angle = (time * 0.25).sin() * 0.6;
+        let position = Vec3::new(angle.sin() * 7.5, 3.2, angle.cos() * 7.5);
+        let camera = Camera::look_at(position, Vec3::new(0.0, 1.4, 0.0), 45f32.to_radians());
+        self.stats = self.renderer.add_to_graph(
+            device,
+            graph,
+            &self.scene,
+            &camera,
+            &Lighting::default(),
+            target,
+            width,
+            height,
+        )?;
+        Ok(())
+    }
+
+    /// Destroys the scene's resources.
+    pub fn destroy<D: Device>(self, device: &mut D) {
+        self.renderer.destroy(device);
+        self.scene.destroy(device);
     }
 }

@@ -113,6 +113,14 @@ log reports the GPU and, every 600 frames, the number of frames drawn. The
 validation layers are not packaged into the app, so Android runs are not
 validated.
 
+A debug APK with debug info is over 100 MB, which can exceed the emulator's
+free storage (`INSTALL_FAILED_INSUFFICIENT_STORAGE`). Building without debug
+info gives an APK of a few megabytes:
+
+```sh
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=debuginfo cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android
+```
+
 ## Commit and pull request style
 
 - Keep pull requests focused on one change.

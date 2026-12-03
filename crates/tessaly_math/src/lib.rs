@@ -154,6 +154,41 @@ impl Aabb {
     }
 }
 
+/// The six planes of a view frustum, for culling.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frustum {
+    /// Planes as `(normal, distance)` in `xyz` and `w`; points inside satisfy
+    /// `dot(normal, p) + distance >= 0`.
+    pub planes: [Vec4; 6],
+}
+
+impl Frustum {
+    /// Extracts the planes of a view-projection matrix with clip-space depth
+    /// in `[0, 1]` (Gribb and Hartmann).
+    pub fn from_view_projection(m: &Mat4) -> Self {
+        let [r0, r1, r2, r3] = [m.row(0), m.row(1), m.row(2), m.row(3)];
+        let planes = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2].map(|p| {
+            let length = p.truncate().length();
+            if length > 0.0 { p / length } else { p }
+        });
+        Self { planes }
+    }
+
+    /// Returns `false` only if the box is entirely outside the frustum. It
+    /// may return `true` for some boxes just outside a corner.
+    pub fn intersects_aabb(&self, aabb: &Aabb) -> bool {
+        if aabb.is_empty() {
+            return false;
+        }
+        self.planes.iter().all(|plane| {
+            let normal = plane.truncate();
+            // The corner farthest along the plane's normal.
+            let corner = Vec3::select(normal.cmpge(Vec3::ZERO), aabb.max, aabb.min);
+            normal.dot(corner) + plane.w >= 0.0
+        })
+    }
+}
+
 /// A right-handed perspective projection with depth in `[0, 1]` whose field
 /// of view `fov` (radians) spans the shorter side of the viewport, so a scene
 /// framed for landscape also fits a portrait screen.
@@ -232,6 +267,35 @@ mod tests {
         }
         assert!(Aabb::EMPTY.transformed(&m).is_empty());
         assert_eq!(Aabb::EMPTY.union(b), b);
+    }
+
+    #[test]
+    fn frustum_culls_boxes_outside() {
+        let view = Mat4::look_at_rh(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Vec3::Y);
+        let projection = Mat4::perspective_rh(60f32.to_radians(), 1.0, 0.1, 50.0);
+        let frustum = Frustum::from_view_projection(&(projection * view));
+        let unit = |c: Vec3| Aabb {
+            min: c - 0.5,
+            max: c + 0.5,
+        };
+        assert!(frustum.intersects_aabb(&unit(Vec3::ZERO)));
+        assert!(
+            !frustum.intersects_aabb(&unit(Vec3::new(0.0, 0.0, 10.0))),
+            "behind"
+        );
+        assert!(
+            !frustum.intersects_aabb(&unit(Vec3::new(0.0, 0.0, -60.0))),
+            "too far"
+        );
+        assert!(
+            !frustum.intersects_aabb(&unit(Vec3::new(20.0, 0.0, 0.0))),
+            "to the side"
+        );
+        assert!(frustum.intersects_aabb(&Aabb {
+            min: Vec3::splat(-100.0),
+            max: Vec3::splat(100.0)
+        }));
+        assert!(!frustum.intersects_aabb(&Aabb::EMPTY));
     }
 
     #[test]

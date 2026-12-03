@@ -25,8 +25,8 @@ impl Example for Triangle {
     }
 
     fn render(
-        &self,
-        _device: &VulkanDevice,
+        &mut self,
+        _device: &mut VulkanDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
