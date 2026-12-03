@@ -153,6 +153,16 @@ pub struct ShaderCode<'a> {
     pub entry_point: &'a str,
 }
 
+/// Description of a compute pipeline. Like graphics pipelines, it uses the
+/// device's bindless resources and push constants.
+#[derive(Clone, Copy, Debug)]
+pub struct ComputePipelineDesc<'a> {
+    /// Debug name.
+    pub label: &'a str,
+    /// The compute shader.
+    pub shader: ShaderCode<'a>,
+}
+
 /// Format of one vertex attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum VertexFormat {

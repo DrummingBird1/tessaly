@@ -288,15 +288,16 @@ impl CommandList for VulkanCommandList<'_> {
     }
 
     fn bind_pipeline(&mut self, pipeline: Pipeline) {
-        let raw = *self
+        let (raw, bind_point) = *self
             .device
             .pipelines
             .get(pipeline)
             .unwrap_or_else(|| panic!("unknown or destroyed pipeline {pipeline:?}"));
-        // SAFETY: `raw` is a live graphics pipeline of this device.
+        // SAFETY: `raw` is a live pipeline of this device with this bind
+        // point.
         unsafe {
             self.raw_device()
-                .cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::GRAPHICS, raw);
+                .cmd_bind_pipeline(self.cmd, bind_point, raw);
         }
     }
 
@@ -365,6 +366,12 @@ impl CommandList for VulkanCommandList<'_> {
                 instances.start,
             );
         }
+    }
+
+    fn dispatch(&mut self, x: u32, y: u32, z: u32) {
+        // SAFETY: The caller bound a compute pipeline; the bindless
+        // descriptor set is bound to the compute bind point for every frame.
+        unsafe { self.raw_device().cmd_dispatch(self.cmd, x, y, z) };
     }
 
     fn copy_buffer(

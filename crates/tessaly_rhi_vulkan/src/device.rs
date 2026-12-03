@@ -10,9 +10,9 @@ use gpu_allocator::vulkan::{
     Allocation, AllocationCreateDesc, AllocationScheme, Allocator, AllocatorCreateDesc,
 };
 use tessaly_rhi::{
-    Access, Buffer, BufferDesc, BufferUsage, DeviceInfo, Error as RhiError, Frame,
-    GraphicsPipelineDesc, HandlePool, MemoryLocation, Pipeline, Result, Sampler, SamplerDesc,
-    Texture, TextureDesc, TextureUsage, VertexStepMode, markers,
+    Access, Buffer, BufferDesc, BufferUsage, ComputePipelineDesc, DeviceInfo, Error as RhiError,
+    Frame, GraphicsPipelineDesc, HandlePool, MemoryLocation, Pipeline, Result, Sampler,
+    SamplerDesc, Texture, TextureDesc, TextureUsage, VertexStepMode, markers,
 };
 
 use crate::bindless::Bindless;
@@ -68,7 +68,7 @@ pub struct VulkanDevice {
     pub(crate) buffers: HandlePool<markers::Buffer, BufferEntry>,
     pub(crate) textures: HandlePool<markers::Texture, TextureEntry>,
     samplers: HandlePool<markers::Sampler, vk::Sampler>,
-    pub(crate) pipelines: HandlePool<markers::Pipeline, vk::Pipeline>,
+    pub(crate) pipelines: HandlePool<markers::Pipeline, (vk::Pipeline, vk::PipelineBindPoint)>,
     pub(crate) bindless: Bindless,
     allocator: Option<Allocator>,
     swapchain: Option<Swapchain>,
@@ -332,7 +332,7 @@ impl VulkanDevice {
                 }
             }
             Garbage::Pipeline(handle) => {
-                if let Some(pipeline) = self.pipelines.remove(handle) {
+                if let Some((pipeline, _)) = self.pipelines.remove(handle) {
                     // SAFETY: The GPU finished every frame that used it.
                     unsafe { self.context.device().destroy_pipeline(pipeline, None) };
                 }
@@ -695,7 +695,42 @@ impl tessaly_rhi::Device for VulkanDevice {
         destroy_modules(&modules);
         let pipeline = result.map_err(|(_, err)| crate::Error::from(err))?[0];
         self.context.set_object_name(pipeline, desc.label);
-        Ok(self.pipelines.insert(pipeline))
+        Ok(self
+            .pipelines
+            .insert((pipeline, vk::PipelineBindPoint::GRAPHICS)))
+    }
+
+    fn create_compute_pipeline(&mut self, desc: &ComputePipelineDesc<'_>) -> Result<Pipeline> {
+        let device = self.context.device();
+        let words = ash::util::read_spv(&mut Cursor::new(desc.shader.bytes)).map_err(|err| {
+            RhiError::InvalidUsage(format!("`{}`: invalid SPIR-V: {err}", desc.label))
+        })?;
+        let name = CString::new(desc.shader.entry_point)
+            .map_err(|_| RhiError::InvalidUsage("entry point name contains NUL".to_owned()))?;
+        let info = vk::ShaderModuleCreateInfo::default().code(&words);
+        // SAFETY: `words` is SPIR-V with a valid header; the driver validates
+        // the rest.
+        let module =
+            unsafe { device.create_shader_module(&info, None) }.map_err(crate::Error::from)?;
+        let info = vk::ComputePipelineCreateInfo::default()
+            .stage(
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::COMPUTE)
+                    .module(module)
+                    .name(&name),
+            )
+            .layout(self.bindless.pipeline_layout);
+        // SAFETY: Every pointer in `info` refers to data that lives until the
+        // end of this call, and the layout is the device's bindless layout.
+        let result =
+            unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), &[info], None) };
+        // SAFETY: The module is only needed while creating the pipeline.
+        unsafe { device.destroy_shader_module(module, None) };
+        let pipeline = result.map_err(|(_, err)| crate::Error::from(err))?[0];
+        self.context.set_object_name(pipeline, desc.label);
+        Ok(self
+            .pipelines
+            .insert((pipeline, vk::PipelineBindPoint::COMPUTE)))
     }
 
     fn destroy_buffer(&mut self, buffer: Buffer) {
@@ -1105,7 +1140,7 @@ impl Drop for VulkanDevice {
             for sampler in self.samplers.drain() {
                 device.destroy_sampler(sampler, None);
             }
-            for pipeline in self.pipelines.drain() {
+            for (pipeline, _) in self.pipelines.drain() {
                 device.destroy_pipeline(pipeline, None);
             }
             for frame in self.frames.drain(..) {

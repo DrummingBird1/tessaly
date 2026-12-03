@@ -88,7 +88,8 @@ pub trait CommandList {
     /// atlas, such as the cascades of a shadow map.
     fn set_viewport(&mut self, x: u32, y: u32, width: u32, height: u32);
 
-    /// Binds a graphics pipeline for the following draws.
+    /// Binds a graphics pipeline for the following draws, or a compute
+    /// pipeline for the following dispatches.
     fn bind_pipeline(&mut self, pipeline: Pipeline);
 
     /// Binds a vertex buffer to `slot`.
@@ -107,6 +108,11 @@ pub trait CommandList {
 
     /// Draws indexed primitives.
     fn draw_indexed(&mut self, indices: Range<u32>, base_vertex: i32, instances: Range<u32>);
+
+    /// Runs the bound compute pipeline over a grid of workgroups. Must not be
+    /// called between [`begin_rendering`](Self::begin_rendering) and
+    /// [`end_rendering`](Self::end_rendering).
+    fn dispatch(&mut self, x: u32, y: u32, z: u32);
 
     /// Copies `size` bytes between buffers.
     fn copy_buffer(
