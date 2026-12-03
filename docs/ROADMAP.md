@@ -48,8 +48,8 @@ Status: in progress. `tessaly_jobs`, the minimal `tessaly_ecs` (see
 the `cube_field` example renders ECS entities updated on the job system.
 `tessaly_assets` imports glTF and cooks it into a binary scene format (see
 [RFC 0003](rfcs/0003-asset-import-and-cooked-scenes.md)). `tessaly_render`
-draws cooked scenes with physically based shading, a sun and sky light, and
-tone mapping. Next: Clustered Forward+ local lights, cascaded shadow maps,
+draws cooked scenes with physically based shading, a sun with cascaded shadow
+maps, sky light, and tone mapping. Next: Clustered Forward+ local lights,
 texture compression and the FPS camera. The [development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.

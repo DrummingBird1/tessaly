@@ -255,6 +255,33 @@ impl CommandList for VulkanCommandList<'_> {
         }
     }
 
+    fn set_viewport(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        // Flipped like the viewport set by `begin_rendering`, so clip space
+        // stays y-up inside the rectangle.
+        let viewport = vk::Viewport {
+            x: x as f32,
+            y: (y + height) as f32,
+            width: width as f32,
+            height: -(height as f32),
+            min_depth: 0.0,
+            max_depth: 1.0,
+        };
+        let scissor = vk::Rect2D {
+            offset: vk::Offset2D {
+                x: x as i32,
+                y: y as i32,
+            },
+            extent: vk::Extent2D { width, height },
+        };
+        let device = self.raw_device();
+        // SAFETY: Viewport and scissor are dynamic states of every pipeline
+        // this device creates; setting them has no other requirements.
+        unsafe {
+            device.cmd_set_viewport(self.cmd, 0, &[viewport]);
+            device.cmd_set_scissor(self.cmd, 0, &[scissor]);
+        }
+    }
+
     fn end_rendering(&mut self) {
         // SAFETY: Rendering was begun on this command buffer.
         unsafe { self.raw_device().cmd_end_rendering(self.cmd) };

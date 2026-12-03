@@ -5,35 +5,44 @@
 //! camera, draws the visible ones with the glTF metallic-roughness model into
 //! an HDR target, and tone maps the result into the output.
 //!
-//! Lighting is one directional light (the sun) plus hemisphere ambient light.
-//! Clustered Forward+ local lights and shadows build on this in M2.
+//! Lighting is one directional light (the sun) with cascaded shadow maps (see
+//! [`crate::shadow`]) plus hemisphere ambient light. Clustered Forward+ local
+//! lights build on this in M2.
 
 use tessaly_assets::{AlphaMode, SceneData, Submesh, TextureFormat};
 use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
+
+use crate::shadow::{CASCADES, ShadowSettings, compute_cascades};
 use tessaly_rhi::{
-    Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
-    Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc,
-    TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp, CullMode,
+    DepthState, Device, Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp,
+    MemoryLocation, Pipeline, PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp,
+    Texture, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat,
+    VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
 
 const PBR_SPV: &[u8] = include_bytes!("../shaders/spirv/pbr.spv");
 const TONEMAP_SPV: &[u8] = include_bytes!("../shaders/spirv/tonemap.spv");
+const SHADOW_SPV: &[u8] = include_bytes!("../shaders/spirv/shadow.spv");
 
 /// Format of the HDR scene color target.
 pub const HDR_FORMAT: Format = Format::Rgba16Float;
 /// Format of the depth buffer.
 pub const DEPTH_FORMAT: Format = Format::D32Float;
+/// Format of the shadow atlas.
+pub const SHADOW_FORMAT: Format = Format::D32Float;
 
 const NO_TEXTURE: u32 = u32::MAX;
 /// Size of `Material` in `pbr.slang`.
 const MATERIAL_SIZE: usize = 80;
-/// Size of `FrameData` in `pbr.slang`.
-const FRAME_DATA_SIZE: usize = 144;
+/// Size of `FrameData` in `scene_common.slang`.
+const FRAME_DATA_SIZE: usize = 208 + CASCADES * 64;
 /// Distance between frame data slots in the ring buffer.
-const FRAME_SLOT_SIZE: u64 = 256;
+const FRAME_SLOT_SIZE: u64 = 512;
+/// Byte offset of `Push::extra0` in `scene_common.slang`.
+const PUSH_EXTRA0: usize = 84;
 
 /// The viewpoint of a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,6 +127,7 @@ pub struct GpuScene {
     textures: Vec<Texture>,
     materials: Option<Buffer>,
     double_sided: Vec<bool>,
+    masked: Vec<bool>,
     /// The meshes placed in the world, one per scene node with a mesh. They
     /// may be changed freely between frames.
     pub instances: Vec<Instance>,
@@ -131,6 +141,7 @@ impl GpuScene {
             textures: Vec::new(),
             materials: None,
             double_sided: Vec::new(),
+            masked: Vec::new(),
             instances: Vec::new(),
         };
         match gpu.fill(device, scene) {
@@ -214,6 +225,7 @@ impl GpuScene {
             materials.extend(floats.iter().flat_map(|f| f.to_le_bytes()));
             materials.extend(indices.iter().flat_map(|i| i.to_le_bytes()));
             self.double_sided.push(m.double_sided);
+            self.masked.push(cutoff >= 0.0);
         }
         debug_assert_eq!(materials.len(), source.len() * MATERIAL_SIZE);
         self.materials = Some(static_buffer(
@@ -332,12 +344,15 @@ pub struct RenderStats {
     pub instances: u32,
     /// Instances inside the view frustum.
     pub visible_instances: u32,
-    /// Draw calls.
+    /// Draw calls of the scene pass.
     pub draws: u32,
+    /// Draw calls of all shadow cascades together.
+    pub shadow_draws: u32,
 }
 
 struct Draw {
-    double_sided: bool,
+    /// Double-sided for scene draws, alpha-masked for shadow draws.
+    variant: bool,
     mesh: u32,
     vertices: Buffer,
     indices: Buffer,
@@ -348,8 +363,12 @@ struct Draw {
 
 /// Draws [`GpuScene`]s with physically based shading and tone mapping.
 pub struct SceneRenderer {
+    /// How the sun's shadows are rendered; may be changed between frames.
+    pub shadows: ShadowSettings,
     pipeline: Pipeline,
     pipeline_double_sided: Pipeline,
+    shadow_pipeline: Pipeline,
+    shadow_pipeline_masked: Pipeline,
     tonemap: Pipeline,
     frame_buffer: Buffer,
     slots: u32,
@@ -377,6 +396,10 @@ impl SceneRenderer {
             stride: tessaly_assets::Vertex::SIZE as u32,
             step_mode: VertexStepMode::Vertex,
             attributes: &attributes,
+        }];
+        let shadow_vertex_buffers = [VertexBufferLayout {
+            attributes: &[attributes[0], attributes[3]],
+            ..vertex_buffers[0]
         }];
         let hdr_target = [ColorTarget {
             format: HDR_FORMAT,
@@ -413,6 +436,37 @@ impl SceneRenderer {
             let pipeline_double_sided = device
                 .create_graphics_pipeline(&scene_pipeline(CullMode::None, "pbr double-sided"))?;
             created_pipelines.push(pipeline_double_sided);
+            let shadow_pipeline_desc = |fragment, label| GraphicsPipelineDesc {
+                label,
+                vertex: ShaderCode {
+                    bytes: SHADOW_SPV,
+                    entry_point: "vs_main",
+                },
+                fragment,
+                vertex_buffers: &shadow_vertex_buffers,
+                topology: PrimitiveTopology::TriangleList,
+                // Both faces cast shadows, so open and double-sided meshes
+                // do too.
+                cull_mode: CullMode::None,
+                front_face: FrontFace::CounterClockwise,
+                color_targets: &[],
+                depth: Some(DepthState {
+                    format: SHADOW_FORMAT,
+                    write: true,
+                    compare: CompareOp::Less,
+                }),
+            };
+            let shadow_pipeline =
+                device.create_graphics_pipeline(&shadow_pipeline_desc(None, "shadow"))?;
+            created_pipelines.push(shadow_pipeline);
+            let shadow_pipeline_masked = device.create_graphics_pipeline(&shadow_pipeline_desc(
+                Some(ShaderCode {
+                    bytes: SHADOW_SPV,
+                    entry_point: "fs_masked",
+                }),
+                "shadow masked",
+            ))?;
+            created_pipelines.push(shadow_pipeline_masked);
             let tonemap = device.create_graphics_pipeline(&GraphicsPipelineDesc {
                 label: "tonemap",
                 vertex: ShaderCode {
@@ -448,8 +502,11 @@ impl SceneRenderer {
                 "frame data",
             )?;
             Ok(Self {
+                shadows: ShadowSettings::default(),
                 pipeline,
                 pipeline_double_sided,
+                shadow_pipeline,
+                shadow_pipeline_masked,
                 tonemap,
                 frame_buffer,
                 slots,
@@ -470,7 +527,8 @@ impl SceneRenderer {
     }
 
     /// Adds the passes that draw `scene` from `camera` into `target`, which
-    /// is `width` by `height` pixels.
+    /// is `width` by `height` pixels: the shadow cascades (if enabled), the
+    /// scene itself and tone mapping.
     ///
     /// Call once per frame: the frame data is written to the next of
     /// `frames_in_flight + 1` slots, so slots in use by the GPU are never
@@ -489,11 +547,28 @@ impl SceneRenderer {
     ) -> Result<RenderStats> {
         let aspect = width as f32 / height.max(1) as f32;
         let view_projection = camera.projection(aspect) * camera.view;
+        let sun = lighting.sun_direction.normalize_or(Vec3::Y);
+        let settings = self.shadows;
+        let resolution = settings.resolution.max(1);
+        let cascades = settings
+            .enabled
+            .then(|| compute_cascades(camera, aspect, sun, &scene.bounds(), &settings));
 
         let slot = self.next_slot;
         self.next_slot = (self.next_slot + 1) % self.slots;
         let frame_offset = u64::from(slot) * FRAME_SLOT_SIZE;
-        let sun = lighting.sun_direction.normalize_or(Vec3::Y);
+        // The camera looks down the view space's -z axis.
+        let forward = -camera.view.row(2).truncate().normalize_or(Vec3::NEG_Z);
+        let (splits, texels, matrices) = cascades.map_or(
+            ([0.0; CASCADES], [0.0; CASCADES], [Mat4::IDENTITY; CASCADES]),
+            |c| (c.splits, c.texel_sizes, c.matrices),
+        );
+        let shadow_params = [
+            1.0 / (2 * resolution) as f32,
+            settings.depth_bias,
+            settings.normal_bias,
+            0.0,
+        ];
         let mut frame = Vec::with_capacity(FRAME_DATA_SIZE);
         for v in view_projection
             .to_cols_array()
@@ -503,63 +578,78 @@ impl SceneRenderer {
             .chain(&lighting.sun_radiance.extend(0.0).to_array())
             .chain(&lighting.sky.extend(0.0).to_array())
             .chain(&lighting.ground.extend(0.0).to_array())
+            .chain(&forward.extend(0.0).to_array())
+            .chain(&splits)
+            .chain(&texels)
+            .chain(&shadow_params)
+            .chain(matrices.iter().flat_map(Mat4::as_ref))
         {
             frame.extend_from_slice(&v.to_le_bytes());
         }
         debug_assert_eq!(frame.len(), FRAME_DATA_SIZE);
         device.write_buffer(self.frame_buffer, frame_offset, &frame)?;
 
+        let common = DrawCommon {
+            frame_buffer: device.buffer_index(self.frame_buffer),
+            frame_offset: frame_offset as u32,
+            material_buffer: scene
+                .materials
+                .map_or(0, |materials| device.buffer_index(materials)),
+            sampler: device.sampler_index(self.sampler),
+        };
+        let point_sampler = device.sampler_index(self.hdr_sampler);
+
         let frustum = Frustum::from_view_projection(&view_projection);
-        let frame_buffer = device.buffer_index(self.frame_buffer);
-        let material_buffer = scene
-            .materials
-            .map_or(0, |materials| device.buffer_index(materials));
-        let sampler = device.sampler_index(self.sampler);
         let mut stats = RenderStats {
             instances: scene.instances.len() as u32,
             ..RenderStats::default()
         };
-        let mut draws = Vec::new();
-        for instance in &scene.instances {
-            let mesh = &scene.meshes[instance.mesh as usize];
-            let Some((vertices, indices)) = mesh.buffers else {
-                continue;
-            };
-            if !frustum.intersects_aabb(&mesh.bounds.transformed(&instance.transform)) {
-                continue;
-            }
-            stats.visible_instances += 1;
-            for submesh in &mesh.submeshes {
-                let mut push = Vec::with_capacity(96);
-                for f in instance.transform.to_cols_array() {
-                    push.extend_from_slice(&f.to_le_bytes());
-                }
-                for u in [
-                    frame_buffer,
-                    frame_offset as u32,
-                    material_buffer,
-                    submesh.material,
-                    sampler,
-                    0,
-                    0,
-                    0,
-                ] {
-                    push.extend_from_slice(&u.to_le_bytes());
-                }
-                draws.push(Draw {
-                    double_sided: scene.double_sided[submesh.material as usize],
-                    mesh: instance.mesh,
-                    vertices,
-                    indices,
-                    first_index: submesh.first_index,
-                    index_count: submesh.index_count,
-                    push,
-                });
+        let (mut draws, visible) =
+            collect_draws(scene, &frustum, &common, NO_TEXTURE, &scene.double_sided);
+        stats.visible_instances = visible;
+        stats.draws = draws.len() as u32;
+        if cascades.is_some() {
+            for draw in &mut draws {
+                draw.push[PUSH_EXTRA0 + 4..PUSH_EXTRA0 + 8]
+                    .copy_from_slice(&point_sampler.to_le_bytes());
             }
         }
-        // Fewer pipeline and buffer changes.
-        draws.sort_by_key(|d| (d.double_sided, d.mesh));
-        stats.draws = draws.len() as u32;
+
+        let atlas = cascades.map(|cascades| {
+            let atlas = graph.create_texture(
+                "shadow atlas",
+                TextureDesc::new_2d(
+                    2 * resolution,
+                    2 * resolution,
+                    SHADOW_FORMAT,
+                    TextureUsage::DEPTH_ATTACHMENT | TextureUsage::SAMPLED,
+                ),
+            );
+            let mut cascade_draws = Vec::with_capacity(CASCADES);
+            for (i, matrix) in cascades.matrices.iter().enumerate() {
+                let frustum = Frustum::from_view_projection(matrix);
+                let (draws, _) = collect_draws(scene, &frustum, &common, i as u32, &scene.masked);
+                stats.shadow_draws += draws.len() as u32;
+                cascade_draws.push(draws);
+            }
+            let (opaque, masked) = (self.shadow_pipeline, self.shadow_pipeline_masked);
+            graph
+                .add_pass("shadows")
+                .depth(atlas, LoadOp::Clear(1.0), StoreOp::Store)
+                .execute(move |cmd, _| {
+                    for (i, draws) in cascade_draws.iter().enumerate() {
+                        let i = i as u32;
+                        cmd.set_viewport(
+                            (i & 1) * resolution,
+                            (i >> 1) * resolution,
+                            resolution,
+                            resolution,
+                        );
+                        record_draws(cmd, draws, opaque, masked);
+                    }
+                });
+            atlas
+        });
 
         let hdr = graph.create_texture(
             "scene color",
@@ -577,40 +667,24 @@ impl SceneRenderer {
         // Where nothing is drawn, the sky shows.
         let background = lighting.sky.extend(1.0).to_array();
         let (pipeline, pipeline_double_sided) = (self.pipeline, self.pipeline_double_sided);
-        graph
+        let mut pass = graph
             .add_pass("scene")
             .color(hdr, LoadOp::Clear(background), StoreOp::Store)
-            .depth(depth, LoadOp::Clear(1.0), StoreOp::DontCare)
-            .execute(move |cmd, _| {
-                let mut bound: Option<(bool, Buffer)> = None;
-                for draw in &draws {
-                    if bound.map(|b| b.0) != Some(draw.double_sided) {
-                        cmd.bind_pipeline(if draw.double_sided {
-                            pipeline_double_sided
-                        } else {
-                            pipeline
-                        });
-                        bound = None;
-                    }
-                    if bound != Some((draw.double_sided, draw.vertices)) {
-                        cmd.bind_vertex_buffer(0, draw.vertices, 0);
-                        cmd.bind_index_buffer(draw.indices, 0, IndexFormat::U32);
-                        bound = Some((draw.double_sided, draw.vertices));
-                    }
-                    cmd.push_constants(&draw.push);
-                    cmd.draw_indexed(
-                        draw.first_index..draw.first_index + draw.index_count,
-                        0,
-                        0..1,
-                    );
+            .depth(depth, LoadOp::Clear(1.0), StoreOp::DontCare);
+        if let Some(atlas) = atlas {
+            pass = pass.read_texture(atlas);
+        }
+        pass.execute(move |cmd, ctx| {
+            if let Some(atlas) = atlas {
+                let index = ctx.texture_index(atlas).to_le_bytes();
+                for draw in &mut draws {
+                    draw.push[PUSH_EXTRA0..PUSH_EXTRA0 + 4].copy_from_slice(&index);
                 }
-            });
+            }
+            record_draws(cmd, &draws, pipeline, pipeline_double_sided);
+        });
 
-        let (tonemap, hdr_sampler, exposure) = (
-            self.tonemap,
-            device.sampler_index(self.hdr_sampler),
-            lighting.exposure,
-        );
+        let (tonemap, hdr_sampler, exposure) = (self.tonemap, point_sampler, lighting.exposure);
         graph
             .add_pass("tonemap")
             .read_texture(hdr)
@@ -631,9 +705,106 @@ impl SceneRenderer {
     pub fn destroy<D: Device>(self, device: &mut D) {
         device.destroy_pipeline(self.pipeline);
         device.destroy_pipeline(self.pipeline_double_sided);
+        device.destroy_pipeline(self.shadow_pipeline);
+        device.destroy_pipeline(self.shadow_pipeline_masked);
         device.destroy_pipeline(self.tonemap);
         device.destroy_buffer(self.frame_buffer);
         device.destroy_sampler(self.sampler);
         device.destroy_sampler(self.hdr_sampler);
+    }
+}
+
+/// Values every draw's push constants share.
+struct DrawCommon {
+    frame_buffer: u32,
+    frame_offset: u32,
+    material_buffer: u32,
+    sampler: u32,
+}
+
+/// The draws of every submesh whose instance intersects `frustum`, sorted to
+/// reduce state changes, and the number of those instances. `extra0` goes to
+/// the push constant of the same name, and `variant[material]` chooses
+/// between a draw's two pipelines.
+fn collect_draws(
+    scene: &GpuScene,
+    frustum: &Frustum,
+    common: &DrawCommon,
+    extra0: u32,
+    variant: &[bool],
+) -> (Vec<Draw>, u32) {
+    let mut visible = 0;
+    let mut draws = Vec::new();
+    for instance in &scene.instances {
+        let mesh = &scene.meshes[instance.mesh as usize];
+        let Some((vertices, indices)) = mesh.buffers else {
+            continue;
+        };
+        if !frustum.intersects_aabb(&mesh.bounds.transformed(&instance.transform)) {
+            continue;
+        }
+        visible += 1;
+        for submesh in &mesh.submeshes {
+            let mut push = Vec::with_capacity(96);
+            for f in instance.transform.to_cols_array() {
+                push.extend_from_slice(&f.to_le_bytes());
+            }
+            for u in [
+                common.frame_buffer,
+                common.frame_offset,
+                common.material_buffer,
+                submesh.material,
+                common.sampler,
+                extra0,
+                0,
+                0,
+            ] {
+                push.extend_from_slice(&u.to_le_bytes());
+            }
+            draws.push(Draw {
+                variant: variant[submesh.material as usize],
+                mesh: instance.mesh,
+                vertices,
+                indices,
+                first_index: submesh.first_index,
+                index_count: submesh.index_count,
+                push,
+            });
+        }
+    }
+    // Fewer pipeline and buffer changes.
+    draws.sort_by_key(|d| (d.variant, d.mesh));
+    (draws, visible)
+}
+
+/// Records `draws` with `pipeline`, or `variant_pipeline` for draws whose
+/// variant flag is set.
+fn record_draws(
+    cmd: &mut dyn CommandList,
+    draws: &[Draw],
+    pipeline: Pipeline,
+    variant_pipeline: Pipeline,
+) {
+    let mut bound: Option<(bool, Buffer)> = None;
+    for draw in draws {
+        if bound.map(|b| b.0) != Some(draw.variant) {
+            cmd.bind_pipeline(if draw.variant {
+                variant_pipeline
+            } else {
+                pipeline
+            });
+            bound = None;
+        }
+        if bound != Some((draw.variant, draw.vertices)) {
+            cmd.bind_vertex_buffer(0, draw.vertices, 0);
+            cmd.bind_index_buffer(draw.indices, 0, IndexFormat::U32);
+            bound = Some((draw.variant, draw.vertices));
+        }
+        cmd.push_constants(&draw.push);
+        cmd.draw_indexed(
+            draw.first_index..draw.first_index + draw.index_count,
+            0,
+            0..1,
+        );
     }
 }
