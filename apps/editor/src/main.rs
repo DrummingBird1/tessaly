@@ -398,6 +398,9 @@ fn screenshot(editor: &mut Editor, path: &std::path::Path) -> std::result::Resul
     gpu.shut_down();
     let pixels = pixels.map_err(|e| e.to_string())?;
 
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), WIDTH, HEIGHT);
     encoder.set_color(png::ColorType::Rgba);
