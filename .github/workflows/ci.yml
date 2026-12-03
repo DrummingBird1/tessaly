@@ -51,7 +51,12 @@ jobs:
         run: rustup toolchain install nightly --profile minimal --component miri
       - uses: Swatinem/rust-cache@v2
       # ADR 0016: crates with unsafe code that does not call the GPU.
+      # crossbeam-epoch turns integers into pointers, which the default
+      # Stacked Borrows model reports as undefined behavior; Tree Borrows
+      # models it and still checks our own unsafe code.
       - run: cargo +nightly miri test -p tessaly_jobs --locked
+        env:
+          MIRIFLAGS: -Zmiri-tree-borrows -Zmiri-permissive-provenance
 
   bench:
     name: Benchmarks against the base branch
