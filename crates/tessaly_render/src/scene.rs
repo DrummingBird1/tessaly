@@ -165,10 +165,13 @@ impl GpuScene {
 
     fn fill<D: Device>(&mut self, device: &mut D, scene: &SceneData) -> Result<()> {
         for (i, texture) in scene.textures.iter().enumerate() {
-            let format = match texture.format {
-                TextureFormat::Rgba8Srgb => Format::Rgba8Srgb,
-                TextureFormat::Rgba8Unorm => Format::Rgba8Unorm,
-            };
+            let format = rhi_format(texture.format);
+            if !device.info().supports_format(format) {
+                return Err(tessaly_rhi::Error::InvalidUsage(format!(
+                    "texture {i} (`{}`) is {format:?}, which this GPU cannot sample;                      cook the scene for this platform",
+                    texture.name
+                )));
+            }
             let handle = device.create_texture(
                 &TextureDesc {
                     width: texture.width,
@@ -821,6 +824,22 @@ impl SceneRenderer {
         device.destroy_buffer(self.cluster_buffer);
         device.destroy_sampler(self.sampler);
         device.destroy_sampler(self.hdr_sampler);
+    }
+}
+
+/// The RHI format of a cooked texture format.
+pub fn rhi_format(format: TextureFormat) -> Format {
+    match format {
+        TextureFormat::Rgba8Srgb => Format::Rgba8Srgb,
+        TextureFormat::Rgba8Unorm => Format::Rgba8Unorm,
+        TextureFormat::Bc1Srgb => Format::Bc1Srgb,
+        TextureFormat::Bc1Unorm => Format::Bc1Unorm,
+        TextureFormat::Bc3Srgb => Format::Bc3Srgb,
+        TextureFormat::Bc3Unorm => Format::Bc3Unorm,
+        TextureFormat::Bc4Unorm => Format::Bc4Unorm,
+        TextureFormat::Bc5Unorm => Format::Bc5Unorm,
+        TextureFormat::Astc4x4Srgb => Format::Astc4x4Srgb,
+        TextureFormat::Astc4x4Unorm => Format::Astc4x4Unorm,
     }
 }
 

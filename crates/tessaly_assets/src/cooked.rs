@@ -1,23 +1,22 @@
 //! The cooked runtime format of a scene (`.tscene`).
 //!
 //! A little-endian binary file: the magic `TSCN`, a format version, then the
-//! textures, materials, meshes and nodes. Strings are UTF-8 with a `u32`
+//! textures (each a name and a KTX2 file, see [`crate::ktx2`]), materials,
+//! meshes and nodes. Strings are UTF-8 with a `u32`
 //! length; optional indices use `u32::MAX` for "none". Reading validates
 //! every index and size, so corrupt files produce an error, not a panic or an
 //! out-of-bounds draw.
 
 use tessaly_math::{Aabb, Quat, Transform, Vec3};
 
-use crate::data::{
-    AlphaMode, MaterialData, MeshData, NodeData, SceneData, Submesh, TextureData, TextureFormat,
-    Vertex,
-};
+use crate::data::{AlphaMode, MaterialData, MeshData, NodeData, SceneData, Submesh, Vertex};
 use crate::error::{AssetError, Result};
+use crate::ktx2::{read_ktx2, write_ktx2};
 
 const MAGIC: [u8; 4] = *b"TSCN";
 
 /// Version of the cooked format. Increase it on every incompatible change.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 const NONE: u32 = u32::MAX;
 
@@ -30,16 +29,7 @@ pub fn write_scene(scene: &SceneData) -> Vec<u8> {
     w.len(scene.textures.len());
     for t in &scene.textures {
         w.str(&t.name);
-        w.u32(t.width);
-        w.u32(t.height);
-        w.u32(match t.format {
-            TextureFormat::Rgba8Srgb => 0,
-            TextureFormat::Rgba8Unorm => 1,
-        });
-        w.len(t.mips.len());
-        for mip in &t.mips {
-            w.bytes(mip);
-        }
+        w.bytes(&write_ktx2(t));
     }
 
     w.len(scene.materials.len());
@@ -121,44 +111,9 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
     }
 
     let mut scene = SceneData::default();
-    for _ in 0..r.count(13)? {
+    for _ in 0..r.count(8)? {
         let name = r.str()?;
-        let width = r.u32()?;
-        let height = r.u32()?;
-        let format = match r.u32()? {
-            0 => TextureFormat::Rgba8Srgb,
-            1 => TextureFormat::Rgba8Unorm,
-            other => return Err(invalid(format!("unknown texture format {other}"))),
-        };
-        if width == 0 || height == 0 || width > 16384 || height > 16384 {
-            return Err(invalid(format!("texture size {width}x{height}")));
-        }
-        let mip_count = r.count(4)?;
-        let expected = width.max(height).ilog2() as usize + 1;
-        if mip_count != expected {
-            return Err(invalid(format!(
-                "{mip_count} mip levels, expected {expected}"
-            )));
-        }
-        let mut mips = Vec::with_capacity(mip_count);
-        for level in 0..mip_count {
-            let size = ((width >> level).max(1) * (height >> level).max(1) * 4) as usize;
-            let mip = r.bytes()?;
-            if mip.len() != size {
-                return Err(invalid(format!(
-                    "mip {level} has {} bytes, expected {size}",
-                    mip.len()
-                )));
-            }
-            mips.push(mip.to_vec());
-        }
-        scene.textures.push(TextureData {
-            name,
-            width,
-            height,
-            format,
-            mips,
-        });
+        scene.textures.push(read_ktx2(r.bytes()?, name)?);
     }
 
     let texture_count = scene.textures.len();

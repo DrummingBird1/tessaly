@@ -140,18 +140,105 @@ impl Default for MaterialData {
 }
 
 /// Pixel format of a cooked texture.
+///
+/// Import produces 8-bit RGBA; cooking for a platform compresses it into
+/// blocks of 4x4 pixels: BC formats for desktop GPUs, ASTC for mobile ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TextureFormat {
     /// 8-bit RGBA, sRGB-encoded color.
     Rgba8Srgb,
     /// 8-bit RGBA, linear data.
     Rgba8Unorm,
+    /// BC1 (RGB with 1-bit alpha), sRGB-encoded color.
+    Bc1Srgb,
+    /// BC1, linear data.
+    Bc1Unorm,
+    /// BC3 (RGBA), sRGB-encoded color.
+    Bc3Srgb,
+    /// BC3, linear data.
+    Bc3Unorm,
+    /// BC4: one linear channel.
+    Bc4Unorm,
+    /// BC5: two linear channels, for normal maps.
+    Bc5Unorm,
+    /// ASTC LDR 4x4, sRGB-encoded color.
+    Astc4x4Srgb,
+    /// ASTC LDR 4x4, linear data.
+    Astc4x4Unorm,
 }
 
 impl TextureFormat {
+    /// Every format.
+    pub const ALL: [Self; 10] = [
+        Self::Rgba8Srgb,
+        Self::Rgba8Unorm,
+        Self::Bc1Srgb,
+        Self::Bc1Unorm,
+        Self::Bc3Srgb,
+        Self::Bc3Unorm,
+        Self::Bc4Unorm,
+        Self::Bc5Unorm,
+        Self::Astc4x4Srgb,
+        Self::Astc4x4Unorm,
+    ];
+
     /// Whether the color channels are sRGB-encoded.
     pub fn is_srgb(self) -> bool {
-        matches!(self, Self::Rgba8Srgb)
+        matches!(
+            self,
+            Self::Rgba8Srgb | Self::Bc1Srgb | Self::Bc3Srgb | Self::Astc4x4Srgb
+        )
+    }
+
+    /// Whether pixels are stored in compressed 4x4 blocks.
+    pub fn is_compressed(self) -> bool {
+        !matches!(self, Self::Rgba8Srgb | Self::Rgba8Unorm)
+    }
+
+    /// Size of a 4x4 block, or of one pixel for uncompressed formats, in
+    /// bytes.
+    pub fn bytes_per_block(self) -> u32 {
+        match self {
+            Self::Rgba8Srgb | Self::Rgba8Unorm => 4,
+            Self::Bc1Srgb | Self::Bc1Unorm | Self::Bc4Unorm => 8,
+            Self::Bc3Srgb
+            | Self::Bc3Unorm
+            | Self::Bc5Unorm
+            | Self::Astc4x4Srgb
+            | Self::Astc4x4Unorm => 16,
+        }
+    }
+
+    /// Size in bytes of one mip level of `width` by `height` pixels. Partial
+    /// blocks at the edges count as whole blocks.
+    pub fn level_size(self, width: u32, height: u32) -> usize {
+        let (width, height) = if self.is_compressed() {
+            (width.div_ceil(4), height.div_ceil(4))
+        } else {
+            (width, height)
+        };
+        width as usize * height as usize * self.bytes_per_block() as usize
+    }
+
+    /// The matching `VkFormat` value, as stored in KTX2 files.
+    pub fn vk_format(self) -> u32 {
+        match self {
+            Self::Rgba8Unorm => 37,
+            Self::Rgba8Srgb => 43,
+            Self::Bc1Unorm => 133,
+            Self::Bc1Srgb => 134,
+            Self::Bc3Unorm => 137,
+            Self::Bc3Srgb => 138,
+            Self::Bc4Unorm => 139,
+            Self::Bc5Unorm => 141,
+            Self::Astc4x4Unorm => 157,
+            Self::Astc4x4Srgb => 158,
+        }
+    }
+
+    /// The format with the given `VkFormat` value, if Tessaly supports it.
+    pub fn from_vk_format(value: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.vk_format() == value)
     }
 }
 

@@ -346,6 +346,159 @@ fn compute() {
     });
 }
 
+/// Hand-made 4x4 blocks of every compressed format decode to the expected
+/// colors: texel (0, 0) and texel (1, 0) of each block differ, so index order
+/// is checked too. Formats the GPU cannot sample are skipped.
+#[test]
+fn compressed_formats_decode() {
+    const SPV: &[u8] = include_bytes!("../shaders/spirv/blit.spv");
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+
+    let bc1 = [0x00, 0xF8, 0x1F, 0x00, 0x54, 0x55, 0x55, 0x55]; // red, then blue
+    let bc4 = [200, 50, 0x08, 0, 0, 0, 0, 0]; // 200, then 50
+    let green = [0xE0, 0x07, 0xE0, 0x07, 0, 0, 0, 0];
+    let bc3: Vec<u8> = [255, 0, 0x01, 0, 0, 0, 0, 0]
+        .iter()
+        .chain(&green)
+        .copied()
+        .collect();
+    let bc5: Vec<u8> = bc4
+        .iter()
+        .chain(&[100, 100, 0, 0, 0, 0, 0, 0])
+        .copied()
+        .collect();
+    // An ASTC void-extent block: one constant color, RGBA as UNORM16.
+    let mut astc = 0xFFFF_FFFF_FFFF_FDFCu64.to_le_bytes().to_vec();
+    for channel in [0xFFFFu16, 0x8080, 0, 0xFFFF] {
+        astc.extend_from_slice(&channel.to_le_bytes());
+    }
+    // Format, block, expected texel (0, 0), expected texel (1, 0).
+    type Case<'a> = (Format, &'a [u8], [u8; 4], [u8; 4]);
+    let cases: [Case; 5] = [
+        (Format::Bc1Unorm, &bc1, [255, 0, 0, 255], [0, 0, 255, 255]),
+        (Format::Bc3Unorm, &bc3, [0, 255, 0, 0], [0, 255, 0, 255]),
+        (Format::Bc4Unorm, &bc4, [200, 0, 0, 255], [50, 0, 0, 255]),
+        (
+            Format::Bc5Unorm,
+            &bc5,
+            [200, 100, 0, 255],
+            [50, 100, 0, 255],
+        ),
+        (
+            Format::Astc4x4Unorm,
+            &astc,
+            [255, 128, 0, 255],
+            [255, 128, 0, 255],
+        ),
+    ];
+
+    let pipeline = device
+        .create_graphics_pipeline(&GraphicsPipelineDesc {
+            label: "blit",
+            vertex: ShaderCode {
+                bytes: SPV,
+                entry_point: "vs_main",
+            },
+            fragment: Some(ShaderCode {
+                bytes: SPV,
+                entry_point: "fs_main",
+            }),
+            vertex_buffers: &[],
+            topology: PrimitiveTopology::TriangleList,
+            cull_mode: CullMode::None,
+            front_face: FrontFace::CounterClockwise,
+            color_targets: &[tessaly_rhi::ColorTarget {
+                format: Format::Rgba8Unorm,
+                blend: None,
+            }],
+            depth: None,
+        })
+        .unwrap();
+    let sampler = device
+        .create_sampler(&tessaly_rhi::SamplerDesc::NEAREST_CLAMP)
+        .unwrap();
+    let target = device
+        .create_texture(
+            &TextureDesc::new_2d(
+                4,
+                4,
+                Format::Rgba8Unorm,
+                TextureUsage::COLOR_ATTACHMENT | TextureUsage::TRANSFER_SRC,
+            ),
+            "decode target",
+        )
+        .unwrap();
+    let mut checked = Vec::new();
+    for (format, block, first, second) in cases {
+        if !device.info().supports_format(format) {
+            eprintln!("skipped {format:?}: not supported by this GPU");
+            continue;
+        }
+        let texture = device
+            .create_texture(
+                &TextureDesc::new_2d(
+                    4,
+                    4,
+                    format,
+                    TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+                ),
+                "compressed",
+            )
+            .unwrap();
+        device
+            .upload_texture(texture, block, Access::ShaderRead)
+            .unwrap();
+        let push: Vec<u8> = [device.texture_index(texture), device.sampler_index(sampler)]
+            .iter()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        device.begin_frame().unwrap().unwrap();
+        let mut graph = RenderGraph::new();
+        let id = graph.import_texture(
+            "target",
+            target,
+            Access::Undefined,
+            Some(Access::TransferSrc),
+        );
+        graph
+            .add_pass("blit")
+            .color(id, LoadOp::DontCare, StoreOp::Store)
+            .execute(move |cmd, _| {
+                cmd.bind_pipeline(pipeline);
+                cmd.push_constants(&push);
+                cmd.draw(0..3, 0..1);
+            });
+        let mut transients = TransientTextures::new();
+        graph.execute(&mut device, &mut transients).unwrap();
+        device.end_frame().unwrap();
+        device.wait_idle().unwrap();
+        let pixels = device.read_texture(target, Access::TransferSrc).unwrap();
+        let close = |actual: &[u8], expected: [u8; 4]| {
+            actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 2)
+        };
+        assert!(
+            close(&pixels[0..4], first) && close(&pixels[4..8], second),
+            "{format:?}: decoded {:?} and {:?}, expected {first:?} and {second:?}",
+            &pixels[0..4],
+            &pixels[4..8]
+        );
+        device.destroy_texture(texture);
+        checked.push(format);
+    }
+    eprintln!("decoded {checked:?}");
+    device.destroy_texture(target);
+    device.destroy_sampler(sampler);
+    device.destroy_pipeline(pipeline);
+    drop(device);
+    assert_eq!(
+        validation_error_count(),
+        errors_before,
+        "the validation layers reported errors"
+    );
+}
+
 /// The checked-in SPIR-V must match the Slang sources.
 #[test]
 fn compiled_shaders_are_up_to_date() {

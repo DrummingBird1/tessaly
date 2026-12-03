@@ -58,6 +58,7 @@ pub struct Context {
     queue_family: u32,
     queue: vk::Queue,
     device_name: String,
+    compression: vk::PhysicalDeviceFeatures,
     // Declared last so the window outlives every Vulkan object, including the
     // surface, even though `Drop` destroys the Vulkan objects explicitly.
     _target: Option<Arc<dyn SurfaceTarget>>,
@@ -215,8 +216,16 @@ impl Context {
             .dynamic_rendering(true)
             .synchronization2(true);
         let mut features12 = required_features12();
+        // Texture compression is optional: BC on desktop GPUs, ASTC on
+        // mobile ones. Enable whatever the GPU has.
+        // SAFETY: `physical_device` was enumerated from `instance`.
+        let supported = unsafe { instance.get_physical_device_features(physical_device) };
+        let compression = vk::PhysicalDeviceFeatures::default()
+            .texture_compression_bc(supported.texture_compression_bc == vk::TRUE)
+            .texture_compression_astc_ldr(supported.texture_compression_astc_ldr == vk::TRUE);
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_infos)
+            .enabled_features(&compression)
             .enabled_extension_names(&enabled_device_extensions)
             .push_next(&mut features12)
             .push_next(&mut features13);
@@ -244,6 +253,7 @@ impl Context {
             queue_family,
             queue,
             device_name,
+            compression,
             _target: target,
         })
     }
@@ -328,6 +338,16 @@ impl Context {
     /// Name of the GPU, as reported by the driver.
     pub fn device_name(&self) -> &str {
         &self.device_name
+    }
+
+    /// Whether the BC texture formats are enabled.
+    pub fn supports_bc(&self) -> bool {
+        self.compression.texture_compression_bc == vk::TRUE
+    }
+
+    /// Whether the ASTC LDR texture formats are enabled.
+    pub fn supports_astc(&self) -> bool {
+        self.compression.texture_compression_astc_ldr == vk::TRUE
     }
 }
 

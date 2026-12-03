@@ -21,6 +21,14 @@ pub(crate) fn format(format: Format) -> vk::Format {
         Format::Rgba32Float => vk::Format::R32G32B32A32_SFLOAT,
         Format::R32Uint => vk::Format::R32_UINT,
         Format::D32Float => vk::Format::D32_SFLOAT,
+        Format::Bc1Unorm => vk::Format::BC1_RGBA_UNORM_BLOCK,
+        Format::Bc1Srgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
+        Format::Bc3Unorm => vk::Format::BC3_UNORM_BLOCK,
+        Format::Bc3Srgb => vk::Format::BC3_SRGB_BLOCK,
+        Format::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
+        Format::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
+        Format::Astc4x4Unorm => vk::Format::ASTC_4X4_UNORM_BLOCK,
+        Format::Astc4x4Srgb => vk::Format::ASTC_4X4_SRGB_BLOCK,
         // `Format` is non-exhaustive for users of the RHI, not for this crate.
         #[allow(unreachable_patterns)]
         _ => vk::Format::UNDEFINED,
