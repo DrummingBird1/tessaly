@@ -3,7 +3,12 @@
 //! This crate re-exports the engine's public crates. Most users depend on it
 //! instead of the individual `tessaly_*` crates.
 
+pub use tessaly_assets as assets;
 pub use tessaly_core as core;
+pub use tessaly_ecs as ecs;
+pub use tessaly_jobs as jobs;
 pub use tessaly_math as math;
 pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
+/// The Vulkan 1.3 backend of [`rhi`].
+pub use tessaly_rhi_vulkan as vulkan;

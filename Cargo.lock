@@ -1847,10 +1847,14 @@ dependencies = [
 name = "tessaly"
 version = "0.1.0"
 dependencies = [
+ "tessaly_assets",
  "tessaly_core",
+ "tessaly_ecs",
+ "tessaly_jobs",
  "tessaly_math",
  "tessaly_render",
  "tessaly_rhi",
+ "tessaly_rhi_vulkan",
 ]
 
 [[package]]

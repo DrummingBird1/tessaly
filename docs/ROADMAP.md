@@ -41,12 +41,12 @@ an arm64 phone.
 - CI: image-comparison tests on a software Vulkan driver (Lavapipe), and an
   Android build.
 
-## M2: Vertical slice, the first public release (v0.1) (current)
+## M2: Vertical slice, the first public release (v0.1)
 
-Status: in progress. `tessaly_jobs`, the minimal `tessaly_ecs` (see
-[RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)) and `tessaly_math` exist, and
-the `cube_field` example renders ECS entities updated on the job system.
-`tessaly_assets` imports glTF and cooks it into a binary scene format (see
+Status: done, except the standard test scene. `tessaly_jobs`, the minimal
+`tessaly_ecs` (see [RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)) and
+`tessaly_math` drive the `cube_field` example. `tessaly_assets` imports glTF
+and cooks it into a binary scene format (see
 [RFC 0003](rfcs/0003-asset-import-and-cooked-scenes.md)). `tessaly_render`
 draws cooked scenes with physically based shading, a sun with cascaded shadow
 maps, clustered point and spot lights (Clustered Forward+), sky light, and
@@ -55,7 +55,10 @@ tone mapping. Cooked textures are KTX2, compressed on the GPU by `tessaly_cook`
 test scene built in code, on Windows, Linux and Android. Each render pass is
 timed on the GPU, and Tracy profiling is available behind a feature
 ([PROFILING.md](PROFILING.md)). Benchmarks run on every pull request and
-annotate regressions. Next: a standard test scene (Sponza or Bistro). The [development log](DEVLOG.md) lists what changed.
+annotate regressions, and Miri checks the job system. Still open: Sponza or
+Bistro as the standard scene, which waits for approval to download it, and
+publishing v0.1 ([RELEASING.md](RELEASING.md)). The
+[development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.
 - `tessaly_assets`: glTF import and a cooker to a binary runtime format
@@ -66,7 +69,7 @@ annotate regressions. Next: a standard test scene (Sponza or Bistro). The [devel
   Windows, Linux and Android from one codebase.
 - Benchmarks with regression alerts. Tracy profiling.
 
-## M3: The world
+## M3: The world (current)
 
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).
