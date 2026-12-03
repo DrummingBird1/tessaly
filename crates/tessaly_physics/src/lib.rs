@@ -45,7 +45,7 @@ use tessaly_ecs::SceneRegistry;
 /// `tessaly::Velocity`, so that saved scenes keep their physics.
 pub fn register_scene_components(registry: &mut SceneRegistry) {
     registry
-        .register::<RigidBody>("tessaly::RigidBody")
-        .register::<Collider>("tessaly::Collider")
-        .register::<Velocity>("tessaly::Velocity");
+        .register_default::<RigidBody>("tessaly::RigidBody")
+        .register_default::<Collider>("tessaly::Collider")
+        .register_default::<Velocity>("tessaly::Velocity");
 }

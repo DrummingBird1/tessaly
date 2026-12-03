@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Components as values (M4, PR #22)
+
+- `tessaly_ecs::reflect::Value` is a tree that any serde type converts to
+  and from. Unlike `ron::Value`, it keeps the names of structs, fields and
+  enum variants, so enums round-trip and the inspector can label them.
+- `Value::Default` reads as the zero value of whatever type is expected, and
+  a struct that lacks fields is completed with zeros. Switching an enum to
+  another variant therefore needs no knowledge of that variant's fields.
+- `enum_variants` lists every enum met while reading a value, with its path
+  and all its variant names, taken from what serde asks the deserializer
+  for.
+- `SceneRegistry` gained `components_of`, `get_value`, `set_value`,
+  `enum_variants`, `insert_default`, `remove` and `register_default`.
+  Entity references appear as stable IDs, as in saved scenes.
+- A `Name` component (`tessaly::Name`). `RigidBody` and `Collider` have
+  defaults, so the editor can add them.
+
 ## 2026-12-04: egui in the engine (M4, PR #21)
 
 - RFC 0007 plans the editor alpha: egui drawn by the engine, an inspector

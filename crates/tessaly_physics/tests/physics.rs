@@ -499,3 +499,53 @@ fn physics_components_survive_a_scene_round_trip() {
     step_physics(&mut loaded, DT);
     assert_eq!(physics(&loaded).body_count(), 2);
 }
+
+/// The editor's inspector edits physics components through their generic
+/// form, including switching a collider to another shape.
+#[test]
+fn components_are_editable_as_values() {
+    use tessaly_ecs::reflect::{Fields, Value};
+
+    let mut registry = SceneRegistry::new();
+    tessaly_physics::register_scene_components(&mut registry);
+    let mut world = World::new();
+    let body = world.spawn((
+        Transform::IDENTITY,
+        RigidBody::dynamic().with_mass(2.0),
+        Collider::cuboid(1.0, 2.0, 3.0),
+        Velocity::default(),
+    ));
+    for name in [
+        "tessaly::RigidBody",
+        "tessaly::Collider",
+        "tessaly::Velocity",
+    ] {
+        let value = registry.get_value(&world, body, name).unwrap().unwrap();
+        registry.set_value(&mut world, body, name, &value).unwrap();
+    }
+    assert_eq!(world.get::<RigidBody>(body).unwrap().mass, Some(2.0));
+    assert_eq!(
+        world.get::<Collider>(body),
+        Some(&Collider::cuboid(1.0, 2.0, 3.0))
+    );
+
+    let mut collider = registry
+        .get_value(&world, body, "tessaly::Collider")
+        .unwrap()
+        .unwrap();
+    let variants = registry
+        .enum_variants("tessaly::Collider", &collider)
+        .unwrap();
+    assert!(variants[0].1.contains(&"Sphere"));
+    if let Value::Enum {
+        variant, fields, ..
+    } = &mut collider
+    {
+        *variant = "Sphere".to_owned();
+        *fields = Fields::Unit;
+    }
+    registry
+        .set_value(&mut world, body, "tessaly::Collider", &collider)
+        .unwrap();
+    assert_eq!(world.get::<Collider>(body), Some(&Collider::sphere(0.0)));
+}

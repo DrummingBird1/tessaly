@@ -90,8 +90,9 @@ in a running application; the `viewer` example shows it.
 ## M4: Editor alpha (current)
 
 Status: in progress, following [RFC 0007](rfcs/0007-editor.md). The engine
-draws egui interfaces (`EguiRenderer`, feature `egui`). Next: reflection of
-components for the inspector, then the editor itself.
+draws egui interfaces (`EguiRenderer`, feature `egui`), and registered
+components can be read and edited generically (`tessaly_ecs::reflect`).
+Next: the editor itself.
 
 - Editor built with egui on top of the engine: viewport, scene hierarchy,
   inspector driven by component reflection, asset browser, undo/redo,

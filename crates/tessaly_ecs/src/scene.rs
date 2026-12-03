@@ -31,7 +31,8 @@ use serde::ser::{SerializeMap, SerializeStruct};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tessaly_math::Transform;
 
-use crate::{Component, Entity, Parent, World};
+use crate::reflect::{self, EnumAt, ReflectError, Value};
+use crate::{Component, Entity, Name, Parent, World};
 
 /// An ID that identifies an entity across saves and loads, and later across
 /// the network. [`World::save_scene`] gives one to every saved entity that
@@ -106,13 +107,17 @@ struct Registration {
     save: SaveFn,
     load: LoadFn,
     insert: InsertFn,
+    remove: fn(&mut World, Entity),
+    /// Inserts the type's `Default` value, for types registered with one.
+    default: Option<fn(&mut World, Entity)>,
 }
 
 /// The component types that scenes save and load, each under a name that
 /// stays the same when the Rust type is renamed or moved.
 ///
 /// [`SceneRegistry::new`] registers the engine's own components
-/// (`tessaly::Transform` and `tessaly::Parent`); [`Children`] and
+/// (`tessaly::Transform`, `tessaly::Name` and `tessaly::Parent`);
+/// [`Children`] and
 /// [`GlobalTransform`] are rebuilt on load instead.
 ///
 /// [`Children`]: crate::Children
@@ -149,7 +154,8 @@ impl SceneRegistry {
             by_name: HashMap::new(),
             by_type: HashMap::new(),
         };
-        registry.register::<Transform>("tessaly::Transform");
+        registry.register_default::<Transform>("tessaly::Transform");
+        registry.register_default::<Name>("tessaly::Name");
         registry.add(Registration {
             name: "tessaly::Parent",
             type_id: TypeId::of::<Parent>(),
@@ -165,6 +171,10 @@ impl SceneRegistry {
                 parent.map_entities(map);
                 let _ = world.set_parent(entity, parent.0);
             },
+            remove: |world, entity| {
+                world.remove_parent(entity);
+            },
+            default: None,
         });
         registry
     }
@@ -190,7 +200,25 @@ impl SceneRegistry {
             insert: |world, entity, value, _| {
                 let _ = world.insert(entity, downcast::<T>(value));
             },
+            remove: |world, entity| {
+                world.remove::<T>(entity);
+            },
+            default: None,
         })
+    }
+
+    /// Like [`register`](Self::register), and tools such as the editor may
+    /// add the component with its `Default` value.
+    pub fn register_default<T>(&mut self, name: &'static str) -> &mut Self
+    where
+        T: Component + Serialize + DeserializeOwned + Default,
+    {
+        self.register::<T>(name);
+        let last = self.registrations.len() - 1;
+        self.registrations[last].default = Some(|world, entity| {
+            let _ = world.insert(entity, T::default());
+        });
+        self
     }
 
     /// Like [`register`](Self::register), for components that refer to
@@ -213,6 +241,10 @@ impl SceneRegistry {
                 value.map_entities(map);
                 let _ = world.insert(entity, value);
             },
+            remove: |world, entity| {
+                world.remove::<T>(entity);
+            },
+            default: None,
         })
     }
 
@@ -237,6 +269,124 @@ impl SceneRegistry {
     /// The registered names, in registration order.
     pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.registrations.iter().map(|r| r.name)
+    }
+
+    fn registration(&self, name: &str) -> Result<&Registration, ReflectError> {
+        self.by_name
+            .get(name)
+            .map(|&index| &self.registrations[index])
+            .ok_or_else(|| ReflectError::new(format!("{name} is not a registered component")))
+    }
+
+    /// The registered components `entity` has, in registration order.
+    pub fn components_of(&self, world: &World, entity: Entity) -> Vec<&'static str> {
+        self.registrations
+            .iter()
+            .filter(|r| world.has_type(entity, r.type_id))
+            .map(|r| r.name)
+            .collect()
+    }
+
+    /// Whether the component `name` can be added with
+    /// [`insert_default`](Self::insert_default) from its `Default` value,
+    /// rather than with every field zero.
+    pub fn has_default(&self, name: &str) -> bool {
+        self.registration(name).is_ok_and(|r| r.default.is_some())
+    }
+
+    /// The component `name` of `entity` as a [`Value`], or `None` if the
+    /// entity does not have it. References to other entities become their
+    /// [`StableId`]s, as in a saved scene.
+    pub fn get_value(
+        &self,
+        world: &World,
+        entity: Entity,
+        name: &str,
+    ) -> Result<Option<Value>, ReflectError> {
+        let registration = self.registration(name)?;
+        let mut map = |e: Entity| {
+            world
+                .get::<StableId>(e)
+                .map_or(DANGLING, |id| Entity::from_bits(id.0))
+        };
+        match (registration.save)(world, entity, &mut map) {
+            Some(saved) => reflect::to_value(&saved).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Sets the component `name` of `entity` from a [`Value`], adding it if
+    /// the entity does not have it. Entity references in the value are
+    /// [`StableId`]s, as [`get_value`](Self::get_value) writes them.
+    pub fn set_value(
+        &self,
+        world: &mut World,
+        entity: Entity,
+        name: &str,
+        value: &Value,
+    ) -> Result<(), ReflectError> {
+        let registration = self.registration(name)?;
+        if !world.contains(entity) {
+            return Err(ReflectError::new(format!(
+                "entity {entity:?} does not exist"
+            )));
+        }
+        let loaded = (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
+            reflect::deserializer(value, None),
+        ))
+        .map_err(|e| ReflectError::new(e.to_string()))?;
+        let by_id: HashMap<u64, Entity> = world
+            .query::<(Entity, &StableId)>()
+            .into_iter()
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        let mut map = |e: Entity| by_id.get(&e.to_bits()).copied().unwrap_or(DANGLING);
+        (registration.insert)(world, entity, loaded, &mut map);
+        Ok(())
+    }
+
+    /// The enums inside a value of the component `name`, with the names of
+    /// their variants; see [`reflect::enum_variants`].
+    pub fn enum_variants(&self, name: &str, value: &Value) -> Result<Vec<EnumAt>, ReflectError> {
+        let registration = self.registration(name)?;
+        let found = std::cell::RefCell::new(Vec::new());
+        (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
+            reflect::deserializer(value, Some(&found)),
+        ))
+        .map_err(|e| ReflectError::new(e.to_string()))?;
+        Ok(found.into_inner())
+    }
+
+    /// Adds the component `name` to `entity`: its `Default` value if it was
+    /// registered with [`register_default`](Self::register_default),
+    /// otherwise with every field zero ([`Value::Default`]).
+    pub fn insert_default(
+        &self,
+        world: &mut World,
+        entity: Entity,
+        name: &str,
+    ) -> Result<(), ReflectError> {
+        let registration = self.registration(name)?;
+        match registration.default {
+            Some(default) if world.contains(entity) => {
+                default(world, entity);
+                Ok(())
+            }
+            _ => self.set_value(world, entity, name, &Value::Default),
+        }
+    }
+
+    /// Removes the component `name` from `entity`. Returns whether it had
+    /// it.
+    pub fn remove(&self, world: &mut World, entity: Entity, name: &str) -> bool {
+        let Ok(registration) = self.registration(name) else {
+            return false;
+        };
+        let had = world.has_type(entity, registration.type_id);
+        if had {
+            (registration.remove)(world, entity);
+        }
+        had
     }
 }
 
@@ -403,7 +553,7 @@ impl World {
         Ok(spawned)
     }
 
-    fn has_type(&self, entity: Entity, ty: TypeId) -> bool {
+    pub(crate) fn has_type(&self, entity: Entity, ty: TypeId) -> bool {
         self.entity_types(entity)
             .is_some_and(|types| types.binary_search(&ty).is_ok())
     }
