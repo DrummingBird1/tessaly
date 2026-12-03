@@ -20,7 +20,11 @@ use std::sync::Mutex;
 
 use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
 use tessaly_render::{RenderGraph, TextureId, TransientTextures};
-use tessaly_rhi::{Access, Device, Format, TextureDesc, TextureUsage};
+use tessaly_rhi::{
+    Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
+    GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, StoreOp,
+    TextureDesc, TextureUsage,
+};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 
 const WIDTH: u32 = 256;
@@ -257,6 +261,86 @@ fn pbr() {
         // Every cascade draws at least the spheres near the camera.
         assert!(scene.stats.shadow_draws > 0);
         scene.destroy(device);
+        pixels
+    });
+}
+
+/// A compute pass writes a storage buffer that a draw then reads, which
+/// exercises compute pipelines, dispatches and the barrier between them.
+#[test]
+fn compute() {
+    const SPV: &[u8] = include_bytes!("../shaders/spirv/compute_pattern.spv");
+    run_image_test("compute", |device| {
+        let compute = device
+            .create_compute_pipeline(&ComputePipelineDesc {
+                label: "compute pattern",
+                shader: ShaderCode {
+                    bytes: SPV,
+                    entry_point: "cs_main",
+                },
+            })
+            .unwrap();
+        let draw = device
+            .create_graphics_pipeline(&GraphicsPipelineDesc {
+                label: "draw pattern",
+                vertex: ShaderCode {
+                    bytes: SPV,
+                    entry_point: "vs_main",
+                },
+                fragment: Some(ShaderCode {
+                    bytes: SPV,
+                    entry_point: "fs_main",
+                }),
+                vertex_buffers: &[],
+                topology: PrimitiveTopology::TriangleList,
+                cull_mode: CullMode::None,
+                front_face: FrontFace::CounterClockwise,
+                color_targets: &[tessaly_rhi::ColorTarget {
+                    format: FORMAT,
+                    blend: None,
+                }],
+                depth: None,
+            })
+            .unwrap();
+        let buffer = device
+            .create_buffer(
+                &BufferDesc {
+                    size: 16 * 16 * 16,
+                    usage: BufferUsage::STORAGE,
+                    memory: MemoryLocation::GpuOnly,
+                },
+                "pattern",
+            )
+            .unwrap();
+        let index = device.buffer_index(buffer);
+        let push: Vec<u8> = [index, 1.0f32.to_bits()]
+            .iter()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        let pixels = render(device, |_, graph, target| {
+            let pattern = graph.import_buffer(buffer, Access::Undefined, None);
+            let compute_push = push.clone();
+            graph
+                .add_pass("fill pattern")
+                .buffer_access(pattern, Access::ShaderWrite)
+                .execute(move |cmd, _| {
+                    cmd.bind_pipeline(compute);
+                    cmd.push_constants(&compute_push);
+                    cmd.dispatch(2, 2, 1);
+                });
+            graph
+                .add_pass("draw pattern")
+                .buffer_access(pattern, Access::ShaderRead)
+                .color(target, LoadOp::DontCare, StoreOp::Store)
+                .execute(move |cmd, _| {
+                    cmd.bind_pipeline(draw);
+                    cmd.push_constants(&push);
+                    cmd.draw(0..3, 0..1);
+                });
+        });
+        device.destroy_pipeline(compute);
+        device.destroy_pipeline(draw);
+        device.destroy_buffer(buffer);
         pixels
     });
 }

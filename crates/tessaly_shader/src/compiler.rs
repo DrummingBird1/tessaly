@@ -98,6 +98,9 @@ impl Compiler {
             .arg("-fvk-use-entrypoint-name")
             .arg("-matrix-layout-column-major")
             .args(["-warnings-as-errors", "all"])
+            // Bindless arrays alias one binding with different types (read-only
+            // and writable storage buffers), which Vulkan allows.
+            .args(["-warnings-disable", "39001"])
             .arg("-o")
             .arg(&spv)
             .arg("-reflection-json")

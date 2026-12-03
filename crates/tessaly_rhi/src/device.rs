@@ -2,7 +2,9 @@
 
 use crate::access::Access;
 use crate::command::CommandList;
-use crate::desc::{BufferDesc, GraphicsPipelineDesc, SamplerDesc, TextureDesc};
+use crate::desc::{
+    BufferDesc, ComputePipelineDesc, GraphicsPipelineDesc, SamplerDesc, TextureDesc,
+};
 use crate::handle::{Buffer, Pipeline, Sampler, Texture};
 
 /// Errors returned by RHI backends.
@@ -73,6 +75,9 @@ pub trait Device {
 
     /// Creates a graphics pipeline.
     fn create_graphics_pipeline(&mut self, desc: &GraphicsPipelineDesc<'_>) -> Result<Pipeline>;
+
+    /// Creates a compute pipeline.
+    fn create_compute_pipeline(&mut self, desc: &ComputePipelineDesc<'_>) -> Result<Pipeline>;
 
     /// Destroys a buffer once the GPU no longer uses it.
     fn destroy_buffer(&mut self, buffer: Buffer);

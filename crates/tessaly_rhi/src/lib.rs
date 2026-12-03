@@ -33,10 +33,10 @@ pub use command::{
     ColorAttachment, CommandList, DepthAttachment, IndexFormat, LoadOp, RenderingDesc, StoreOp,
 };
 pub use desc::{
-    AddressMode, BlendMode, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState,
-    Filter, FrontFace, GraphicsPipelineDesc, MemoryLocation, PrimitiveTopology, SamplerDesc,
-    ShaderCode, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat,
-    VertexStepMode,
+    AddressMode, BlendMode, BufferDesc, BufferUsage, ColorTarget, CompareOp, ComputePipelineDesc,
+    CullMode, DepthState, Filter, FrontFace, GraphicsPipelineDesc, MemoryLocation,
+    PrimitiveTopology, SamplerDesc, ShaderCode, TextureDesc, TextureUsage, VertexAttribute,
+    VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 pub use device::{Device, DeviceInfo, Error, Frame, Result};
 pub use format::Format;

@@ -4,6 +4,15 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Compute shaders (M2, PR #10)
+
+- The RHI gains compute pipelines (`Device::create_compute_pipeline`) and
+  `CommandList::dispatch`; the render graph orders compute and graphics
+  passes with the same buffer and texture accesses as before.
+- Shaders can write bindless storage buffers through `g_rw_buffers`, which
+  aliases the read-only `g_buffers` array.
+- A `compute` image test: a compute pass fills a buffer that a draw reads.
+
 ## 2026-12-03: Cascaded shadow maps (M2, PR #9)
 
 - `tessaly_render::shadow`: the sun casts shadows from four cascades in one
