@@ -51,7 +51,9 @@ the `cube_field` example renders ECS entities updated on the job system.
 draws cooked scenes with physically based shading, a sun with cascaded shadow
 maps, clustered point and spot lights (Clustered Forward+), sky light, and
 tone mapping. Cooked textures are KTX2, compressed on the GPU by `tessaly_cook`
-(BC for desktop, ASTC for mobile). Next: the FPS camera and a test scene. The [development log](DEVLOG.md) lists what changed.
+(BC for desktop, ASTC for mobile). An FPS camera walks through the atrium, a
+test scene built in code, on Windows, Linux and Android. Next: benchmarks and
+Tracy profiling, and a standard test scene (Sponza or Bistro). The [development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.
 - `tessaly_assets`: glTF import and a cooker to a binary runtime format

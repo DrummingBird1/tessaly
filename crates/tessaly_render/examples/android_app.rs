@@ -1,5 +1,6 @@
-//! The examples as an Android app: the PBR scene first; each tap moves on to
-//! the next scene (textured mesh, cube field, triangle, then back).
+//! The examples as an Android app: the atrium first, where the left half of
+//! the screen moves and the right half looks around; each tap moves on to the
+//! next scene (PBR scene, textured mesh, cube field, triangle, then back).
 //!
 //! Needs the Android NDK and `cargo-apk` (see CONTRIBUTING.md):
 //!
@@ -17,20 +18,28 @@ mod common;
 #[cfg(target_os = "android")]
 mod app {
     use super::common::Example;
+    use super::common::atrium::AtriumScene;
     use super::common::scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
     use tessaly_render::encode::CookTarget;
-    use tessaly_render::{RenderGraph, TextureId};
+    use tessaly_render::{CameraInput, RenderGraph, TextureId};
     use tessaly_rhi::{Device, Format, Result};
     use tessaly_rhi_vulkan::VulkanDevice;
     use winit::platform::android::activity::AndroidApp;
 
-    const SCENE_NAMES: [&str; 4] = ["PBR scene", "textured mesh", "cube field", "triangle"];
+    const SCENE_NAMES: [&str; 5] = [
+        "atrium",
+        "PBR scene",
+        "textured mesh",
+        "cube field",
+        "triangle",
+    ];
 
     struct Scenes {
         triangle: TriangleScene,
         mesh: MeshScene,
         field: CubeFieldScene,
         pbr: PbrScene,
+        atrium: AtriumScene,
         current: usize,
     }
 
@@ -70,18 +79,31 @@ mod app {
                     return Err(err);
                 }
             };
+            let atrium = match AtriumScene::new(device, format, textures) {
+                Ok(atrium) => atrium,
+                Err(err) => {
+                    triangle.destroy(device);
+                    mesh.destroy(device);
+                    field.destroy(device);
+                    pbr.destroy(device);
+                    return Err(err);
+                }
+            };
             Ok(Self {
                 triangle,
                 mesh,
                 field,
                 pbr,
+                atrium,
                 current: 0,
             })
         }
 
-        fn update(&mut self, time: f32) {
-            if self.current == 2 {
-                self.field.update(time);
+        fn update(&mut self, time: f32, dt: f32, input: &CameraInput) {
+            match self.current {
+                0 => self.atrium.update(time, dt, input),
+                3 => self.field.update(time),
+                _ => {}
             }
         }
 
@@ -94,26 +116,32 @@ mod app {
             height: u32,
             time: f32,
         ) {
-            match self.current {
-                0 => {
-                    if let Err(err) = self
-                        .pbr
-                        .add_to_graph(device, graph, target, width, height, time)
-                    {
-                        log::error!("rendering failed: {err}");
-                    }
-                }
-                1 => self
-                    .mesh
+            let result = match self.current {
+                0 => self
+                    .atrium
                     .add_to_graph(device, graph, target, width, height, time),
-                2 => self
-                    .field
-                    .add_to_graph(device, graph, target, width, height),
+                1 => self
+                    .pbr
+                    .add_to_graph(device, graph, target, width, height, time),
+                2 => {
+                    self.mesh
+                        .add_to_graph(device, graph, target, width, height, time);
+                    Ok(())
+                }
+                3 => {
+                    self.field
+                        .add_to_graph(device, graph, target, width, height);
+                    Ok(())
+                }
                 _ => {
                     let aspect = width as f32 / height.max(1) as f32;
                     self.triangle
                         .add_to_graph(graph, target, aspect, time * 0.8);
+                    Ok(())
                 }
+            };
+            if let Err(err) = result {
+                log::error!("rendering failed: {err}");
             }
         }
 
@@ -122,6 +150,7 @@ mod app {
             self.mesh.destroy(device);
             self.field.destroy(device);
             self.pbr.destroy(device);
+            self.atrium.destroy(device);
         }
 
         fn tapped(&mut self) {

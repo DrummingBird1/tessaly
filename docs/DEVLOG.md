@@ -4,6 +4,24 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: An FPS camera in the atrium (M2, PR #14)
+
+- `tessaly_render::camera`: `FpsCamera` turns per-frame input
+  (`CameraInput`: movement, look and sprint, from any device) into a camera
+  that walks in the horizontal plane and never rolls.
+- The examples read the keyboard (WASD or arrows, Q and E, Shift), mouse
+  drags and touch: on a touch screen the left half is a movement stick and
+  the right half looks. A short tap or click still switches scenes.
+- The atrium, a test scene built in code until a standard scene (Sponza or
+  Bistro) can be downloaded: a courtyard with two floors of colonnades,
+  alpha-masked banners, a fountain and eight flickering torches under a low
+  sun, 107 instances in all. The `atrium` example walks a demo path until the
+  first input; the Android app starts in it. Tested on the Android emulator,
+  including walking and looking by touch.
+- `tessaly_assets::shapes`: spheres, planes, boxes and cylinders with
+  normals, tangents and texture coordinates, for scenes built in code.
+- An image test for the atrium.
+
 ## 2026-12-03: Texture compression on the GPU (M2, PR #13)
 
 - `tessaly_render::encode`: compute shaders compress RGBA8 textures to BC1,

@@ -12,7 +12,7 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::scenes::CubeFieldScene;
-use tessaly_render::{RenderGraph, TextureId};
+use tessaly_render::{CameraInput, RenderGraph, TextureId};
 use tessaly_rhi::{Format, Result};
 use tessaly_rhi_vulkan::VulkanDevice;
 
@@ -25,7 +25,7 @@ impl Example for CubeField {
         CubeFieldScene::new(device, format).map(Self)
     }
 
-    fn update(&mut self, time: f32) {
+    fn update(&mut self, time: f32, _dt: f32, _input: &CameraInput) {
         self.0.update(time);
     }
 

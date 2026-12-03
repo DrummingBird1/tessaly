@@ -96,8 +96,9 @@ cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
 ## Android
 
 The `android_app` example packages the example scenes as one Android app; a
-tap switches between them. The PBR scene compresses its textures to ASTC
-where the GPU supports it. Building it needs the Android SDK
+tap switches between them. It starts in the atrium, where dragging on the
+left half of the screen walks and dragging on the right half looks around.
+The scenes compress their textures to ASTC where the GPU supports it. Building it needs the Android SDK
 and NDK, the Rust targets and `cargo-apk`:
 
 ```sh
