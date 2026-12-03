@@ -1,6 +1,6 @@
 // Physically based shading of cooked scenes: the glTF metallic-roughness
-// model with a directional sun and hemisphere ambient light, written to an
-// HDR target. Matches `tessaly_render::scene`.
+// model with a shadowed sun, clustered point and spot lights, and hemisphere
+// ambient light, written to an HDR target. Matches `tessaly_render::scene`.
 
 #include "scene_common.slang"
 
@@ -135,6 +135,22 @@ float sun_shadow(FrameData frame, float3 position, float3 normal)
     return lit / 9.0;
 }
 
+// Light reflected towards `v` from a light in direction `l` with unit
+// radiance: the diffuse and specular lobes times n.l.
+float3 brdf(float3 n, float3 v, float3 l, float n_dot_v, float3 f0, float3 diffuse_color, float alpha)
+{
+    float n_dot_l = saturate(dot(n, l));
+    if (n_dot_l <= 0.0)
+        return float3(0.0, 0.0, 0.0);
+    float3 h = normalize(v + l);
+    float n_dot_h = saturate(dot(n, h));
+    float v_dot_h = saturate(dot(v, h));
+    float3 f = fresnel_schlick(f0, v_dot_h);
+    float3 specular = f * distribution_ggx(n_dot_h, alpha) * visibility_smith(n_dot_l, n_dot_v, alpha);
+    float3 diffuse = (1.0 - f) * diffuse_color / PI;
+    return (diffuse + specular) * n_dot_l;
+}
+
 [shader("fragment")]
 float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
 {
@@ -165,22 +181,46 @@ float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
     }
 
     float3 v = normalize(frame.camera_position.xyz - input.world_position);
-    float3 l = frame.sun_direction.xyz;
-    float3 h = normalize(v + l);
     float n_dot_v = max(dot(n, v), 1e-4);
-    float n_dot_l = saturate(dot(n, l));
-    float n_dot_h = saturate(dot(n, h));
-    float v_dot_h = saturate(dot(v, h));
-
     float3 f0 = lerp(float3(0.04, 0.04, 0.04), base.rgb, metallic);
     float3 diffuse_color = base.rgb * (1.0 - metallic);
     float alpha = roughness * roughness;
 
-    float3 f = fresnel_schlick(f0, v_dot_h);
-    float3 specular = f * distribution_ggx(n_dot_h, alpha) * visibility_smith(n_dot_l, n_dot_v, alpha);
-    float3 diffuse = (1.0 - f) * diffuse_color / PI;
-    float shadow = n_dot_l > 0.0 ? sun_shadow(frame, input.world_position, geometric_normal) : 0.0;
-    float3 color = (diffuse + specular) * frame.sun_radiance.rgb * (n_dot_l * shadow);
+    // The sun.
+    float3 sun = frame.sun_direction.xyz;
+    float3 color = float3(0.0, 0.0, 0.0);
+    if (dot(n, sun) > 0.0)
+    {
+        float shadow = sun_shadow(frame, input.world_position, geometric_normal);
+        color = brdf(n, v, sun, n_dot_v, f0, diffuse_color, alpha) * frame.sun_radiance.rgb * shadow;
+    }
+
+    // Point and spot lights of this pixel's cluster. Without lights, the
+    // renderer skips culling and the cluster buffer must not be read.
+    uint count = 0;
+    uint base_offset = 0;
+    ByteAddressBuffer clusters = g_buffers[NonUniformResourceIndex(frame.cluster_info.w)];
+    if (frame.cluster_info.z > 0)
+    {
+        float view_depth = dot(input.world_position - frame.camera_position.xyz, frame.camera_forward.xyz);
+        base_offset = cluster_index(frame, input.position.xy, view_depth) * CLUSTER_STRIDE;
+        count = min(clusters.Load(base_offset), MAX_LIGHTS_PER_CLUSTER);
+    }
+    for (uint i = 0; i < count; i++)
+    {
+        Light light = load_light(frame, clusters.Load(base_offset + 4 + i * 4));
+        float3 to_light = light.position_range.xyz - input.world_position;
+        float distance2 = max(dot(to_light, to_light), 1e-4);
+        float3 l = to_light * rsqrt(distance2);
+        // Inverse-square falloff, smoothly windowed to zero at the range.
+        float ratio = distance2 / (light.position_range.w * light.position_range.w);
+        float window = saturate(1.0 - ratio * ratio);
+        float spot = saturate(dot(-l, light.direction_scale.xyz) * light.direction_scale.w
+                              + light.view_position_offset.w);
+        float attenuation = window * window * spot * spot / distance2;
+        if (attenuation > 0.0)
+            color += brdf(n, v, l, n_dot_v, f0, diffuse_color, alpha) * light.radiance.rgb * attenuation;
+    }
 
     float3 ambient = lerp(frame.ground_color.rgb, frame.sky_color.rgb, n.y * 0.5 + 0.5);
     color += ambient * (diffuse_color + env_brdf_approx(f0, roughness, n_dot_v)) * occlusion;

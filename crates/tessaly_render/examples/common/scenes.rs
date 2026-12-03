@@ -14,7 +14,7 @@ use tessaly_ecs::World;
 use tessaly_jobs::JobSystem;
 use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3, perspective_short_side};
 use tessaly_render::{
-    Camera, GpuScene, Lighting, RenderGraph, RenderStats, SceneRenderer, TextureId,
+    Camera, GpuScene, Light, Lighting, RenderGraph, RenderStats, SceneRenderer, TextureId,
 };
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
@@ -654,6 +654,42 @@ pub fn pbr_test_scene() -> SceneData {
     scene
 }
 
+/// The lights of the PBR test scene at `time` seconds: colored point lights
+/// circling the spheres near the floor, and a spot light from above.
+pub fn pbr_test_lights(time: f32) -> Vec<Light> {
+    const COLORS: [[f32; 3]; 6] = [
+        [1.0, 0.25, 0.2],
+        [0.3, 1.0, 0.3],
+        [0.25, 0.4, 1.0],
+        [1.0, 0.8, 0.2],
+        [0.9, 0.3, 1.0],
+        [0.2, 0.9, 1.0],
+    ];
+    let mut lights: Vec<Light> = COLORS
+        .iter()
+        .enumerate()
+        .map(|(i, &color)| {
+            let angle = time * 0.5 + i as f32 * std::f32::consts::TAU / COLORS.len() as f32;
+            Light::point(
+                Vec3::new(angle.cos() * 3.4, 0.35, angle.sin() * 1.8),
+                Vec3::from(color),
+                4.0,
+                3.5,
+            )
+        })
+        .collect();
+    lights.push(Light::spot(
+        Vec3::new(-3.0, 4.0, 2.5),
+        Vec3::new(0.25, -1.0, -0.2),
+        Vec3::new(1.0, 0.95, 0.85),
+        40.0,
+        9.0,
+        0.15,
+        0.3,
+    ));
+    lights
+}
+
 /// The PBR test scene, rendered by the library's [`SceneRenderer`] with a
 /// camera that circles it over time.
 pub struct PbrScene {
@@ -700,7 +736,10 @@ impl PbrScene {
             graph,
             &self.scene,
             &camera,
-            &Lighting::default(),
+            &Lighting {
+                lights: pbr_test_lights(time),
+                ..Lighting::default()
+            },
             target,
             width,
             height,

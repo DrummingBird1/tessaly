@@ -6,26 +6,30 @@
 //! an HDR target, and tone maps the result into the output.
 //!
 //! Lighting is one directional light (the sun) with cascaded shadow maps (see
-//! [`crate::shadow`]) plus hemisphere ambient light. Clustered Forward+ local
-//! lights build on this in M2.
+//! [`crate::shadow`]), point and spot lights culled into clusters (see
+//! [`crate::lights`]), and hemisphere ambient light.
 
 use tessaly_assets::{AlphaMode, SceneData, Submesh, TextureFormat};
 use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
 
-use crate::shadow::{CASCADES, ShadowSettings, compute_cascades};
 use tessaly_rhi::{
-    Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp, CullMode,
-    DepthState, Device, Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp,
-    MemoryLocation, Pipeline, PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp,
-    Texture, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat,
-    VertexStepMode,
+    Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp,
+    ComputePipelineDesc, CullMode, DepthState, Device, Format, FrontFace, GraphicsPipelineDesc,
+    IndexFormat, LoadOp, MemoryLocation, Pipeline, PrimitiveTopology, Result, Sampler, SamplerDesc,
+    ShaderCode, StoreOp, Texture, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout,
+    VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
+use crate::lights::{
+    CLUSTER_BUFFER_SIZE, CLUSTER_COUNT, CLUSTERS_Z, GPU_LIGHT_SIZE, Light, MAX_LIGHTS,
+};
+use crate::shadow::{CASCADES, ShadowSettings, compute_cascades};
 
 const PBR_SPV: &[u8] = include_bytes!("../shaders/spirv/pbr.spv");
 const TONEMAP_SPV: &[u8] = include_bytes!("../shaders/spirv/tonemap.spv");
 const SHADOW_SPV: &[u8] = include_bytes!("../shaders/spirv/shadow.spv");
+const LIGHT_CULLING_SPV: &[u8] = include_bytes!("../shaders/spirv/light_culling.spv");
 
 /// Format of the HDR scene color target.
 pub const HDR_FORMAT: Format = Format::Rgba16Float;
@@ -38,11 +42,14 @@ const NO_TEXTURE: u32 = u32::MAX;
 /// Size of `Material` in `pbr.slang`.
 const MATERIAL_SIZE: usize = 80;
 /// Size of `FrameData` in `scene_common.slang`.
-const FRAME_DATA_SIZE: usize = 208 + CASCADES * 64;
+const FRAME_DATA_SIZE: usize = 208 + CASCADES * 64 + 48;
 /// Distance between frame data slots in the ring buffer.
 const FRAME_SLOT_SIZE: u64 = 512;
 /// Byte offset of `Push::extra0` in `scene_common.slang`.
 const PUSH_EXTRA0: usize = 84;
+const _: () = assert!(FRAME_DATA_SIZE as u64 <= FRAME_SLOT_SIZE);
+/// Size of the lights of one frame in the light ring buffer.
+const LIGHT_SLOT_SIZE: u64 = (MAX_LIGHTS * GPU_LIGHT_SIZE) as u64;
 
 /// The viewpoint of a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,7 +85,7 @@ impl Camera {
 }
 
 /// The light of a frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lighting {
     /// Direction towards the sun (normalized when used).
     pub sun_direction: Vec3,
@@ -90,6 +97,8 @@ pub struct Lighting {
     pub ground: Vec3,
     /// Multiplier applied before tone mapping.
     pub exposure: f32,
+    /// Point and spot lights. Up to [`MAX_LIGHTS`] are used.
+    pub lights: Vec<Light>,
 }
 
 impl Default for Lighting {
@@ -100,6 +109,7 @@ impl Default for Lighting {
             sky: Vec3::new(0.30, 0.36, 0.45),
             ground: Vec3::new(0.10, 0.09, 0.08),
             exposure: 1.0,
+            lights: Vec::new(),
         }
     }
 }
@@ -348,6 +358,8 @@ pub struct RenderStats {
     pub draws: u32,
     /// Draw calls of all shadow cascades together.
     pub shadow_draws: u32,
+    /// Point and spot lights used.
+    pub lights: u32,
 }
 
 struct Draw {
@@ -370,7 +382,11 @@ pub struct SceneRenderer {
     shadow_pipeline: Pipeline,
     shadow_pipeline_masked: Pipeline,
     tonemap: Pipeline,
+    light_culling: Pipeline,
     frame_buffer: Buffer,
+    light_buffer: Buffer,
+    cluster_buffer: Buffer,
+    warned_lights: bool,
     slots: u32,
     next_slot: u32,
     sampler: Sampler,
@@ -429,6 +445,7 @@ impl SceneRenderer {
 
         let mut created_pipelines = Vec::new();
         let mut created_samplers = Vec::new();
+        let mut created_buffers = Vec::new();
         let result = (|| -> Result<Self> {
             let pipeline =
                 device.create_graphics_pipeline(&scene_pipeline(CullMode::Back, "pbr"))?;
@@ -492,15 +509,38 @@ impl SceneRenderer {
             created_samplers.push(sampler);
             let hdr_sampler = device.create_sampler(&SamplerDesc::NEAREST_CLAMP)?;
             created_samplers.push(hdr_sampler);
-            let slots = device.info().frames_in_flight + 1;
-            let frame_buffer = device.create_buffer(
-                &BufferDesc {
-                    size: u64::from(slots) * FRAME_SLOT_SIZE,
-                    usage: BufferUsage::STORAGE,
-                    memory: MemoryLocation::CpuToGpu,
+            let light_culling = device.create_compute_pipeline(&ComputePipelineDesc {
+                label: "light culling",
+                shader: ShaderCode {
+                    bytes: LIGHT_CULLING_SPV,
+                    entry_point: "cs_main",
                 },
+            })?;
+            created_pipelines.push(light_culling);
+            let slots = device.info().frames_in_flight + 1;
+            let mut buffer = |size, memory, label| {
+                let buffer = device.create_buffer(
+                    &BufferDesc {
+                        size,
+                        usage: BufferUsage::STORAGE,
+                        memory,
+                    },
+                    label,
+                )?;
+                created_buffers.push(buffer);
+                Ok::<_, tessaly_rhi::Error>(buffer)
+            };
+            let frame_buffer = buffer(
+                u64::from(slots) * FRAME_SLOT_SIZE,
+                MemoryLocation::CpuToGpu,
                 "frame data",
             )?;
+            let light_buffer = buffer(
+                u64::from(slots) * LIGHT_SLOT_SIZE,
+                MemoryLocation::CpuToGpu,
+                "lights",
+            )?;
+            let cluster_buffer = buffer(CLUSTER_BUFFER_SIZE, MemoryLocation::GpuOnly, "clusters")?;
             Ok(Self {
                 shadows: ShadowSettings::default(),
                 pipeline,
@@ -508,7 +548,11 @@ impl SceneRenderer {
                 shadow_pipeline,
                 shadow_pipeline_masked,
                 tonemap,
+                light_culling,
                 frame_buffer,
+                light_buffer,
+                cluster_buffer,
+                warned_lights: false,
                 slots,
                 next_slot: 0,
                 sampler,
@@ -521,6 +565,9 @@ impl SceneRenderer {
             }
             for sampler in created_samplers {
                 device.destroy_sampler(sampler);
+            }
+            for buffer in created_buffers {
+                device.destroy_buffer(buffer);
             }
         }
         result
@@ -546,7 +593,8 @@ impl SceneRenderer {
         height: u32,
     ) -> Result<RenderStats> {
         let aspect = width as f32 / height.max(1) as f32;
-        let view_projection = camera.projection(aspect) * camera.view;
+        let projection = camera.projection(aspect);
+        let view_projection = projection * camera.view;
         let sun = lighting.sun_direction.normalize_or(Vec3::Y);
         let settings = self.shadows;
         let resolution = settings.resolution.max(1);
@@ -569,6 +617,39 @@ impl SceneRenderer {
             settings.normal_bias,
             0.0,
         ];
+
+        // Lights go to their own ring buffer, in the same slot as the frame.
+        if lighting.lights.len() > MAX_LIGHTS && !self.warned_lights {
+            log::warn!(
+                "{} lights in a frame; only the first {MAX_LIGHTS} are used",
+                lighting.lights.len()
+            );
+            self.warned_lights = true;
+        }
+        let lights = &lighting.lights[..lighting.lights.len().min(MAX_LIGHTS)];
+        let light_offset = u64::from(slot) * LIGHT_SLOT_SIZE;
+        if !lights.is_empty() {
+            let mut bytes = Vec::with_capacity(lights.len() * GPU_LIGHT_SIZE);
+            for light in lights {
+                light.write_gpu(&camera.view, &mut bytes);
+            }
+            device.write_buffer(self.light_buffer, light_offset, &bytes)?;
+        }
+        let cluster_params = [
+            projection.x_axis.x,
+            projection.y_axis.y,
+            CLUSTERS_Z as f32 / (camera.far / camera.near).ln(),
+            camera.near,
+        ];
+        let cluster_screen = [width as f32, height as f32, 0.0, 0.0];
+        let cluster_info = [
+            device.buffer_index(self.light_buffer),
+            light_offset as u32,
+            lights.len() as u32,
+            device.buffer_index(self.cluster_buffer),
+        ]
+        .map(f32::from_bits);
+
         let mut frame = Vec::with_capacity(FRAME_DATA_SIZE);
         for v in view_projection
             .to_cols_array()
@@ -583,6 +664,9 @@ impl SceneRenderer {
             .chain(&texels)
             .chain(&shadow_params)
             .chain(matrices.iter().flat_map(Mat4::as_ref))
+            .chain(&cluster_params)
+            .chain(&cluster_screen)
+            .chain(&cluster_info)
         {
             frame.extend_from_slice(&v.to_le_bytes());
         }
@@ -651,6 +735,26 @@ impl SceneRenderer {
             atlas
         });
 
+        // Light culling: one thread per cluster.
+        let clusters = (!lights.is_empty()).then(|| {
+            let clusters = graph.import_buffer(self.cluster_buffer, Access::ShaderRead, None);
+            let mut push = vec![0; 64];
+            for u in [common.frame_buffer, common.frame_offset] {
+                push.extend_from_slice(&u.to_le_bytes());
+            }
+            let culling = self.light_culling;
+            graph
+                .add_pass("light culling")
+                .buffer_access(clusters, Access::ShaderWrite)
+                .execute(move |cmd, _| {
+                    cmd.bind_pipeline(culling);
+                    cmd.push_constants(&push);
+                    cmd.dispatch(CLUSTER_COUNT.div_ceil(64), 1, 1);
+                });
+            clusters
+        });
+        stats.lights = lights.len() as u32;
+
         let hdr = graph.create_texture(
             "scene color",
             TextureDesc::new_2d(
@@ -673,6 +777,9 @@ impl SceneRenderer {
             .depth(depth, LoadOp::Clear(1.0), StoreOp::DontCare);
         if let Some(atlas) = atlas {
             pass = pass.read_texture(atlas);
+        }
+        if let Some(clusters) = clusters {
+            pass = pass.buffer_access(clusters, Access::ShaderRead);
         }
         pass.execute(move |cmd, ctx| {
             if let Some(atlas) = atlas {
@@ -708,7 +815,10 @@ impl SceneRenderer {
         device.destroy_pipeline(self.shadow_pipeline);
         device.destroy_pipeline(self.shadow_pipeline_masked);
         device.destroy_pipeline(self.tonemap);
+        device.destroy_pipeline(self.light_culling);
         device.destroy_buffer(self.frame_buffer);
+        device.destroy_buffer(self.light_buffer);
+        device.destroy_buffer(self.cluster_buffer);
         device.destroy_sampler(self.sampler);
         device.destroy_sampler(self.hdr_sampler);
     }

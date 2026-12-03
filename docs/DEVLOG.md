@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Clustered point and spot lights (M2, PR #11)
+
+- `tessaly_render::lights`: point and spot lights (`Light`, with glTF-style
+  intensity, range and cone angles) in `Lighting::lights`, up to 1024 per
+  frame.
+- Clustered Forward+: the view is split into 16 x 9 screen tiles and 24
+  exponential depth slices. A compute pass assigns lights to clusters each
+  frame, and the scene shader only shades the lights of each pixel's
+  cluster. Lights fade smoothly to zero at their range.
+- Checked against shading every light for every pixel: the images are
+  identical.
+- The `pbr` example has six colored point lights circling the spheres and a
+  spot light.
+
 ## 2026-12-03: Compute shaders (M2, PR #10)
 
 - The RHI gains compute pipelines (`Device::create_compute_pipeline`) and
