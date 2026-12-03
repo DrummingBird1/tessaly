@@ -316,7 +316,15 @@ impl MeshScene {
         let aspect = width as f32 / height.max(1) as f32;
         let model = Mat4::from_rotation_y(time * 0.8) * Mat4::from_rotation_x(0.5 + time * 0.3);
         let view = Mat4::look_at_rh(Vec3::new(0.0, 0.0, 2.6), Vec3::ZERO, Vec3::Y);
-        let projection = Mat4::perspective_rh(45f32.to_radians(), aspect, 0.1, 100.0);
+        // A 45° field of view across the shorter side, so the cube also fits
+        // a portrait target.
+        let half_fov = 22.5f32.to_radians();
+        let fov_y = if aspect < 1.0 {
+            2.0 * (half_fov.tan() / aspect).atan()
+        } else {
+            2.0 * half_fov
+        };
+        let projection = Mat4::perspective_rh(fov_y, aspect, 0.1, 100.0);
         let light_world = Vec3::new(0.5, 0.8, 1.0).normalize();
         let light_object = model.inverse().transform_vector3(light_world).normalize();
         let push = MeshPush {

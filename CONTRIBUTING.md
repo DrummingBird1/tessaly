@@ -93,6 +93,26 @@ SPIR-V, so building Tessaly does not need the Slang compiler. After editing a
 cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
 ```
 
+## Android
+
+The `android_app` example packages the triangle and the textured mesh as one
+Android app; a tap switches between them. Building it needs the Android SDK
+and NDK, the Rust targets and `cargo-apk`:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-apk
+# ANDROID_HOME points to the SDK, ANDROID_NDK_ROOT to the NDK inside it.
+cargo apk run -p tessaly_render --example android_app --target aarch64-linux-android  # phone
+cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android   # emulator
+adb logcat -s tessaly
+```
+
+The device needs Vulkan 1.3. The emulator provides it with `-gpu host`. The
+log reports the GPU and, every 600 frames, the number of frames drawn. The
+validation layers are not packaged into the app, so Android runs are not
+validated.
+
 ## Commit and pull request style
 
 - Keep pull requests focused on one change.

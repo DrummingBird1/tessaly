@@ -20,5 +20,35 @@ tessaly_rhi_vulkan.workspace = true
 tessaly_shader.workspace = true
 winit = "0.30"
 
+[target.'cfg(target_os = "android")'.dev-dependencies]
+android_logger = "0.15"
+winit = { version = "0.30", features = ["android-native-activity"] }
+
+# The Android app: `cargo apk run -p tessaly_render --example android_app`.
+[[example]]
+name = "android_app"
+crate-type = ["cdylib"]
+
+[package.metadata.android]
+package = "org.tessaly.examples"
+apk_name = "tessaly-examples"
+build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 30
+target_sdk_version = 35
+
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.vulkan.version"
+required = true
+version = 0x00403000
+
+[package.metadata.android.application]
+label = "Tessaly examples"
+
+[package.metadata.android.application.activity]
+orientation = "unspecified"
+config_changes = "orientation|screenSize|screenLayout|keyboardHidden"
+
 [lints]
 workspace = true
