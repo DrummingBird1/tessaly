@@ -112,7 +112,8 @@ The `android_app` example packages the example scenes as one Android app; a
 tap switches between them. It starts in the atrium, where dragging on the
 left half of the screen walks and dragging on the right half looks around.
 The scenes compress their textures to ASTC where the GPU supports it. Building it needs the Android SDK
-and NDK, the Rust targets and `cargo-apk`:
+and NDK, the Rust targets, `cargo-apk`, and Ninja next to CMake (Jolt Physics is
+built for Android with the NDK's CMake toolchain and the Ninja generator):
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android

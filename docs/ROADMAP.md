@@ -75,7 +75,9 @@ Status: in progress. The full ECS of [RFC 0004](rfcs/0004-full-ecs.md) is
 done: change detection, query filters, events, schedules that run systems in
 parallel when their declared access allows, deferred commands, parent and
 child hierarchies with transform propagation, and RON text scenes with stable
-entity IDs. Next: physics with Jolt, then hot-reload.
+entity IDs. Physics with Jolt ([RFC 0005](rfcs/0005-physics.md)) is done:
+rigid bodies, colliders, collision events and ray casts, kept in step with
+the ECS and run on the job system. Next: hot-reload.
 
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).

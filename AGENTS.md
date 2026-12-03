@@ -42,13 +42,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo doc --workspace --no-deps        # RUSTDOCFLAGS="-D warnings"
 cargo deny check
-cargo bench -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets --bench '*'
+cargo bench -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets -p tessaly_physics --bench '*'
 cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 cargo run -p tessaly_render --example triangle -- --frames 300
 cargo run -p tessaly_render --example textured_mesh -- --frames 300
 cargo run -p tessaly_render --example cube_field -- --frames 300
 cargo run -p tessaly_render --example pbr -- --frames 300
 cargo run -p tessaly_render --example atrium -- --frames 300
+cargo run -p tessaly_render --example physics -- --frames 300
 cargo run --release -p tessaly_render --features tracy --example atrium   # Tracy; see docs/PROFILING.md
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md

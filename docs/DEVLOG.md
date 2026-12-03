@@ -4,6 +4,33 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Physics with Jolt (M3, PR #19)
+
+- `tessaly_physics` implements RFC 0005. Entities with a `RigidBody`, a
+  `Collider` and a `Transform` become Jolt bodies; `step_physics` builds,
+  rebuilds and removes bodies as entities change, applies moved transforms
+  and written velocities, runs fixed 1/60 s steps, writes poses back
+  (relative to the parent, if any) and sends `CollisionEvent`s. `Physics`
+  also casts rays and applies impulses.
+- The binding is `oxijolt` 1.6 (Jolt 5.6), built from source with no
+  downloads. `joltc-sys`, tried first, failed on current MSVC because Jolt
+  treats a new Windows SDK warning as an error, and could not cross-compile
+  to Android from Windows. Nothing of the binding shows in Tessaly's API.
+- Jolt's jobs run on `tessaly_jobs`. A test steps the same pile of boxes on
+  one thread, one and four workers and Jolt's own pool and gets
+  bit-identical transforms.
+- Jolt reports contacts as removed when both bodies fall asleep. Such pairs
+  are kept as dormant, so a resting object does not report that it left the
+  floor.
+- `World::last_changed` and `World::increment_change_tick` let code outside
+  a schedule track changes by tick.
+- A `physics` example rains cubes onto a floor. Benchmarks: 1000 awake boxes
+  take 0.72 ms per frame on one thread and 0.45 ms on four workers; asleep,
+  71 µs. Keeping a set of awake bodies, instead of asking Jolt body by body,
+  cut the sleeping case from 155 µs.
+- Builds now need CMake 3.20 and a C++17 compiler; Android builds also need
+  Ninja. iOS is not yet a target of the binding.
+
 ## 2026-12-03: Text scenes with stable IDs (M3, PR #18)
 
 - `World::save_scene` writes every entity with a registered component as

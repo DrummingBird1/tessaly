@@ -9,6 +9,22 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+log = "0.4"
+# Jolt Physics 5.6 through the joltc C API. Without default features it builds
+# the vendored Jolt sources with CMake and downloads nothing.
+oxijolt = { version = "=1.6.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tessaly_core.workspace = true
+tessaly_ecs.workspace = true
+tessaly_jobs.workspace = true
+tessaly_math = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "physics"
+harness = false
 
 [lints]
 workspace = true

@@ -5,6 +5,27 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
+## Unreleased
+
+Milestone M3, the world, in progress.
+
+### World
+
+- The full ECS of RFC 0004: change detection (`Mut<T>`, `Added`,
+  `Changed`), query filters (`With`, `Without`), double-buffered events,
+  schedules that run systems in parallel when their declared access allows,
+  deferred commands, parent and child hierarchies with `GlobalTransform`
+  propagation, and RON text scenes with stable entity IDs.
+- `tessaly_physics` (RFC 0005): Jolt Physics 5.6 behind a Rust interface.
+  `RigidBody`, `Collider` and `Velocity` components, `step_physics` with
+  fixed steps on the engine's job system, collision events, ray casts and
+  impulses. Deterministic on any number of threads.
+
+### Breaking changes
+
+- Mutable queries yield `Mut<T>` instead of `&mut T`.
+- Building the engine needs CMake 3.20 and a C++17 compiler, for Jolt.
+
 ## 0.1.0 (unreleased)
 
 The first vertical slice (milestone M2): a renderer, an asset pipeline and a
