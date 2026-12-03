@@ -4,6 +4,18 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Cascaded shadow maps (M2, PR #9)
+
+- `tessaly_render::shadow`: the sun casts shadows from four cascades in one
+  depth atlas. Cascades split the view range with the practical split scheme,
+  cover their slice with a bounding sphere, and snap to whole texels, so
+  shadow edges do not shimmer as the camera moves. Casters outside the view
+  but between it and the sun still cast shadows.
+- 3x3 bilinear percentage-closer filtering, normal-offset and depth bias,
+  alpha-masked casters, and `ShadowSettings` to tune or turn them off.
+- `CommandList::set_viewport` draws into part of an attachment.
+- The scene shaders share their data layout in `scene_common.slang`.
+
 ## 2026-12-03: Physically based rendering (M2, PR #8)
 
 - `tessaly_render::scene`: `GpuScene` uploads a cooked scene (meshes,

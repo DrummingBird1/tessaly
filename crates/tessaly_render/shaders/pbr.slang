@@ -2,54 +2,9 @@
 // model with a directional sun and hemisphere ambient light, written to an
 // HDR target. Matches `tessaly_render::scene`.
 
-#include "bindless.slang"
+#include "scene_common.slang"
 
-static const uint NO_TEXTURE = 0xffffffff;
 static const float PI = 3.14159265;
-
-// Per-frame data, stored in a ring buffer (`FrameData` in scene.rs).
-struct FrameData
-{
-    // The view-projection matrix as four columns, so its layout in the
-    // buffer does not depend on the compiler's matrix layout rules.
-    float4 view_projection[4];
-    float4 camera_position;
-    float4 sun_direction; // towards the sun, normalized
-    float4 sun_radiance;  // linear RGB
-    float4 sky_color;     // ambient light from above
-    float4 ground_color;  // ambient light from below
-};
-
-// One material (`GpuMaterial` in scene.rs).
-struct Material
-{
-    float4 base_color;
-    float4 emissive_normal_scale; // rgb: emissive, w: normal scale
-    float4 params;                // metallic, roughness, occlusion strength, alpha cutoff (< 0: opaque)
-    uint4 textures0;              // base color, metallic-roughness, normal, occlusion
-    uint4 textures1;              // emissive, unused...
-};
-
-struct Push
-{
-    float4x4 model;
-    uint frame_buffer;
-    uint frame_offset;
-    uint material_buffer;
-    uint material_index;
-    uint sampler;
-};
-[[vk::push_constant]] ConstantBuffer<Push> pc;
-
-FrameData frame_data()
-{
-    return g_buffers[NonUniformResourceIndex(pc.frame_buffer)].Load<FrameData>(pc.frame_offset);
-}
-
-Material material()
-{
-    return g_buffers[NonUniformResourceIndex(pc.material_buffer)].Load<Material>(pc.material_index * 80);
-}
 
 struct VsIn
 {
@@ -84,20 +39,12 @@ VsOut vs_main(VsIn input)
     float3x3 cofactor = float3x3(cross(r1, r2), cross(r2, r0), cross(r0, r1));
 
     VsOut output;
-    output.position = frame.view_projection[0] * world.x + frame.view_projection[1] * world.y
-        + frame.view_projection[2] * world.z + frame.view_projection[3] * world.w;
+    output.position = transform(frame.view_projection, world);
     output.world_position = world.xyz;
     output.normal = mul(cofactor, input.normal);
     output.tangent = float4(mul(linear_part, input.tangent.xyz), input.tangent.w);
     output.uv = input.uv;
     return output;
-}
-
-float4 sample_or(uint texture, float2 uv, float4 fallback)
-{
-    if (texture == NO_TEXTURE)
-        return fallback;
-    return sample_texture(texture, pc.sampler, uv);
 }
 
 // GGX normal distribution.
@@ -133,6 +80,61 @@ float3 env_brdf_approx(float3 f0, float roughness, float n_dot_v)
     return f0 * ab.x + ab.y;
 }
 
+// Fraction of the sun's light that reaches `position`, from the cascaded
+// shadow atlas: 3x3 bilinear percentage-closer filtering.
+float sun_shadow(FrameData frame, float3 position, float3 normal)
+{
+    if (pc.extra0 == NO_TEXTURE)
+        return 1.0;
+    float view_depth = dot(position - frame.camera_position.xyz, frame.camera_forward.xyz);
+    uint cascade = CASCADES;
+    for (uint i = 0; i < CASCADES; i++)
+    {
+        if (view_depth < frame.cascade_splits[i])
+        {
+            cascade = i;
+            break;
+        }
+    }
+    if (cascade == CASCADES)
+        return 1.0;
+
+    // Moving the point along its normal by a few texels keeps surfaces from
+    // shadowing themselves.
+    float3 offset = normal * (frame.shadow_params.z * frame.cascade_texels[cascade]);
+    float4 clip = cascade_transform(frame, cascade, float4(position + offset, 1.0));
+    float3 ndc = clip.xyz / clip.w;
+    if (ndc.z >= 1.0)
+        return 1.0;
+    float receiver = ndc.z - frame.shadow_params.y;
+
+    // Clip space is y-up and the atlas is stored top row first. Each cascade
+    // fills one quadrant; stay two texels inside it so filtering never reads
+    // a neighbor.
+    float inv_size = frame.shadow_params.x;
+    float2 uv = float2(ndc.x, -ndc.y) * 0.25 + 0.25;
+    uv = clamp(uv, 2.0 * inv_size, 0.5 - 2.0 * inv_size);
+    uv += float2(cascade & 1, cascade >> 1) * 0.5;
+
+    Texture2D atlas = g_textures[NonUniformResourceIndex(pc.extra0)];
+    SamplerState point = g_samplers[NonUniformResourceIndex(pc.extra1)];
+    float2 texel = uv / inv_size - 0.5;
+    float2 base = floor(texel);
+    float2 f = texel - base;
+    float lit = 0.0;
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            // The four texels around the tap: (0,1), (1,1), (1,0), (0,0).
+            float4 depths = atlas.GatherRed(point, (base + float2(x, y) + 1.0) * inv_size);
+            float4 pass = step(receiver, depths);
+            lit += lerp(lerp(pass.w, pass.z, f.x), lerp(pass.x, pass.y, f.x), f.y);
+        }
+    }
+    return lit / 9.0;
+}
+
 [shader("fragment")]
 float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
 {
@@ -152,6 +154,7 @@ float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
     float3 n = normalize(input.normal);
     if (!front_facing)
         n = -n;
+    float3 geometric_normal = n;
     if (m.textures0.z != NO_TEXTURE)
     {
         float3 t = normalize(input.tangent.xyz - n * dot(n, input.tangent.xyz));
@@ -176,7 +179,8 @@ float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
     float3 f = fresnel_schlick(f0, v_dot_h);
     float3 specular = f * distribution_ggx(n_dot_h, alpha) * visibility_smith(n_dot_l, n_dot_v, alpha);
     float3 diffuse = (1.0 - f) * diffuse_color / PI;
-    float3 color = (diffuse + specular) * frame.sun_radiance.rgb * n_dot_l;
+    float shadow = n_dot_l > 0.0 ? sun_shadow(frame, input.world_position, geometric_normal) : 0.0;
+    float3 color = (diffuse + specular) * frame.sun_radiance.rgb * (n_dot_l * shadow);
 
     float3 ambient = lerp(frame.ground_color.rgb, frame.sky_color.rgb, n.y * 0.5 + 0.5);
     color += ambient * (diffuse_color + env_brdf_approx(f0, roughness, n_dot_v)) * occlusion;

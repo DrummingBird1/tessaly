@@ -82,6 +82,12 @@ pub trait CommandList {
     /// Ends the rendering begun by [`begin_rendering`](Self::begin_rendering).
     fn end_rendering(&mut self);
 
+    /// Restricts the following draws to a rectangle of the attachments, in
+    /// pixels from the top-left corner. [`begin_rendering`](Self::begin_rendering)
+    /// resets it to the whole attachment. Used to draw into parts of an
+    /// atlas, such as the cascades of a shadow map.
+    fn set_viewport(&mut self, x: u32, y: u32, width: u32, height: u32);
+
     /// Binds a graphics pipeline for the following draws.
     fn bind_pipeline(&mut self, pipeline: Pipeline);
 

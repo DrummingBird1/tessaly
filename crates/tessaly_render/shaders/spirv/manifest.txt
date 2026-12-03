@@ -1,6 +1,8 @@
 # Written by `tessaly-shaderc build`. Hashes of the sources the SPIR-V was built from.
 7d429c5840911bd2 bindless.slang
-cfe7ff27873a8e49 pbr.slang
+b9ba6575ff01d236 pbr.slang
+837e53230e526ae4 scene_common.slang
+b967f43f88052566 shadow.slang
 31fb3453a0d3b9b7 textured_mesh.slang
 74ac93d23783f0b7 tonemap.slang
 d4798f3695e69328 triangle.slang
