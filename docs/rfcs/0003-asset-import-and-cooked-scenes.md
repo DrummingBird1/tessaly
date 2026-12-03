@@ -10,7 +10,8 @@ The first version of `tessaly_assets` (ADR 0012): import glTF 2.0 into
 engine-side data types, process it (normals, tangents, mip chains), and store
 it in a versioned binary format that the runtime can load without parsing
 glTF. A `tessaly-cook` command does both steps. Texture compression (KTX2
-with BCn and ASTC) and asynchronous loading are follow-up steps of M2.
+with BCn and ASTC, encoded on the GPU) was added later in M2 and is described
+below; asynchronous loading is a follow-up step.
 
 ## Motivation
 
@@ -70,8 +71,32 @@ descriptors against an independent KTX2 implementation.
 
 ### Tool
 
-`tessaly-cook <input.gltf|input.glb> <output.tscene>` imports, cooks and
-prints a summary.
+`tessaly-cook <input.gltf|input.glb> <output.tscene> [--target desktop|mobile|none]`
+(the `tessaly_cook` app) imports, cooks and prints a summary. It lives in its
+own app crate because compression runs on the GPU through `tessaly_render`,
+and `tessaly_assets` must not depend on the renderer.
+
+### GPU texture compression
+
+`tessaly_render::encode` chooses each texture's format from how materials use
+it: normal maps become BC5, occlusion-only textures BC4, base colors with
+alpha BC3, and other color and data textures BC1. A texture used in
+conflicting ways (a normal map that is also a base color) stays uncompressed.
+A compute shader encodes one 4x4 block per thread (BC1 endpoints along the
+principal axis of the block's colors, refined by least squares; BC4 endpoints
+at the block's range), and the blocks are read back into the cooked file.
+Values are compressed as stored, so sRGB textures are compressed in sRGB
+space, as the GPU decodes them. A GPU test measures the quality on a test
+image (PSNR in dB: BC1 about 35, BC3 about 36, BC4 and BC5 about 47).
+
+For mobile every texture becomes ASTC 4x4. Each block uses one partition,
+8-bit endpoints and one weight per texel: RGB endpoints with 3-bit weights
+when the block is opaque, RGBA endpoints with 2-bit weights when it has
+alpha. These modes need no trit or quint packing, which keeps the shader
+small; the cost is quality on blocks with several distinct colors, where
+partitions would help (about 37 dB opaque and 32 dB with alpha on the test
+image). Endpoints are stored so that the decoder never applies blue
+contraction. A test decodes the blocks with an independent CPU decoder.
 
 ## Performance and safety
 

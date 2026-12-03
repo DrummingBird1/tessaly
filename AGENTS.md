@@ -50,7 +50,7 @@ cargo run -p tessaly_render --example pbr -- --frames 300
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md
 cargo run -p tessaly_shader -- build crates/tessaly_render/shaders   # after editing .slang files
-cargo run -p tessaly_assets --bin tessaly-cook -- in.gltf out.tscene   # cook a glTF scene
+cargo run -p tessaly_cook -- in.gltf out.tscene   # cook a glTF scene; --target desktop|mobile|none
 ```
 
 Image tests (`cargo test -p tessaly_render`) skip without a Vulkan 1.3 GPU; set

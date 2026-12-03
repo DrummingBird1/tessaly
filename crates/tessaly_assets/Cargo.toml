@@ -14,10 +14,6 @@ log = "0.4"
 tessaly_math.workspace = true
 thiserror = "2"
 
-[[bin]]
-name = "tessaly-cook"
-path = "src/bin/cook.rs"
-
 [lints]
 workspace = true
 

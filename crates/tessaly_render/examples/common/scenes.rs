@@ -13,6 +13,7 @@ use tessaly_assets::{
 use tessaly_ecs::World;
 use tessaly_jobs::JobSystem;
 use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3, perspective_short_side};
+use tessaly_render::encode::{CookTarget, encode_scene};
 use tessaly_render::{
     Camera, GpuScene, Light, Lighting, RenderGraph, RenderStats, SceneRenderer, TextureId,
 };
@@ -701,9 +702,18 @@ pub struct PbrScene {
 
 impl PbrScene {
     /// Uploads the scene and creates the renderer for targets of
-    /// `color_format`.
-    pub fn new<D: Device>(device: &mut D, color_format: Format) -> Result<Self> {
-        let scene = GpuScene::upload(device, &pbr_test_scene())?;
+    /// `color_format`. Textures are compressed on the GPU for `textures`, as
+    /// the cook tool would.
+    pub fn new<D: Device>(
+        device: &mut D,
+        color_format: Format,
+        textures: CookTarget,
+    ) -> Result<Self> {
+        let mut data = pbr_test_scene();
+        encode_scene(device, &mut data, textures)?;
+        let formats: Vec<_> = data.textures.iter().map(|t| t.format).collect();
+        log::info!("PBR scene textures: {formats:?}");
+        let scene = GpuScene::upload(device, &data)?;
         let renderer = match SceneRenderer::new(device, color_format) {
             Ok(renderer) => renderer,
             Err(err) => {

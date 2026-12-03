@@ -17,6 +17,7 @@ members = [
     "crates/tessaly_shader",
     "crates/tessaly_ui",
     "crates/tessaly",
+    "apps/cook",
     "apps/editor",
     "apps/runtime",
 ]

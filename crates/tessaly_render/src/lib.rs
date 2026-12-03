@@ -7,11 +7,13 @@
 //! - [`shadow`]: cascaded shadow maps for the sun.
 //! - [`lights`]: point and spot lights with clustered culling (Clustered
 //!   Forward+).
+//! - [`encode`]: texture compression on the GPU, for cooking.
 //!
 //! Shaders shared by the renderer and its examples live in the crate's
 //! `shaders` directory; `shaders/bindless.slang` declares the bindless
 //! resource arrays that every shader uses.
 
+pub mod encode;
 pub mod graph;
 pub mod lights;
 pub mod scene;

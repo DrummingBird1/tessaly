@@ -5,8 +5,9 @@
 //!   normals and tangents (generated when the file has none), PBR materials,
 //!   textures with full mip chains, and the node hierarchy.
 //! - [`write_scene`] and [`read_scene`] convert a [`SceneData`] to and from
-//!   the cooked binary format; `tessaly-cook` does both steps from the
-//!   command line.
+//!   the cooked binary format. The `tessaly-cook` tool (the `tessaly_cook`
+//!   app) does both steps from the command line and compresses textures on
+//!   the GPU.
 //!
 //! Cooked textures are KTX2 files ([`write_ktx2`], [`read_ktx2`]) in
 //! uncompressed RGBA8 or in the block-compressed formats of

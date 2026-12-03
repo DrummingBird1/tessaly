@@ -154,6 +154,28 @@ pub trait Device {
     /// Meant for tests and screenshots: it stalls the GPU.
     fn read_texture(&mut self, texture: Texture, current: Access) -> Result<Vec<u8>>;
 
+    /// Reads `size` bytes at `offset` of a buffer back to the CPU and waits
+    /// for the result. `current` is the buffer's access, such as
+    /// [`Access::ShaderWrite`] after a compute pass wrote it; the buffer is
+    /// returned to it afterwards. The buffer needs
+    /// [`BufferUsage::TRANSFER_SRC`](crate::BufferUsage::TRANSFER_SRC).
+    ///
+    /// Meant for tools and tests: it stalls the GPU.
+    fn read_buffer(
+        &mut self,
+        buffer: Buffer,
+        offset: u64,
+        size: u64,
+        current: Access,
+    ) -> Result<Vec<u8>>;
+
+    /// Records commands with `record`, submits them and waits until the GPU
+    /// has run them. For one-off work such as GPU tools and load-time
+    /// processing, like uploads it may be called while a frame is being
+    /// recorded; the commands run before that frame. They record their own
+    /// barriers.
+    fn run_now(&mut self, record: &mut dyn FnMut(&mut dyn CommandList)) -> Result<()>;
+
     /// Starts a frame: waits until the GPU finished the frame that last used
     /// the same resources, frees deferred destructions and acquires the
     /// window image.
