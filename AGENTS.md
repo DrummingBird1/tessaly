@@ -54,6 +54,8 @@ cargo run -p tessaly_render --features hot-reload --example viewer -- scene.gltf
 cargo run --release -p tessaly_render --features tracy --example atrium   # Tracy; see docs/PROFILING.md
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md
+cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron --frames 300
+cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron --screenshot editor.png   # offscreen
 cargo run -p tessaly_shader -- build crates/tessaly_render/shaders   # after editing .slang files
 cargo run -p tessaly_cook -- in.gltf out.tscene   # cook a glTF scene; --target desktop|mobile|none
 ```

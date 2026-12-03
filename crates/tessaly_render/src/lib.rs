@@ -8,6 +8,8 @@
 //! - [`lights`]: point and spot lights with clustered culling (Clustered
 //!   Forward+).
 //! - [`encode`]: texture compression on the GPU, for cooking.
+//! - [`model`]: entities that show model files, for worlds built in the
+//!   editor.
 //! - `egui` (feature `egui`): drawing egui user interfaces.
 //!
 //! Shaders shared by the renderer and its examples live in the crate's
@@ -20,6 +22,7 @@ pub mod egui;
 pub mod encode;
 pub mod graph;
 pub mod lights;
+pub mod model;
 pub mod scene;
 pub mod shadow;
 
@@ -28,5 +31,6 @@ pub use camera::{CameraInput, FpsCamera};
 pub use egui::EguiRenderer;
 pub use graph::{BufferId, PassBuilder, PassContext, RenderGraph, TextureId, TransientTextures};
 pub use lights::{Light, Spot};
+pub use model::{Model, Models};
 pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders};
 pub use shadow::ShadowSettings;

@@ -1,0 +1,182 @@
+(
+    entities: [
+        (
+            id: 1,
+            components: {
+                "tessaly::Collider": Box(
+                    half_extents: (0.5, 0.01, 0.5),
+                ),
+                "tessaly::Model": (
+                    path: "builtin:plane",
+                ),
+                "tessaly::Name": ("Ground"),
+                "tessaly::RigidBody": (
+                    kind: Static,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (0.0, 0.0, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (10.0, 1.0, 10.0),
+                ),
+            },
+        ),
+        (
+            id: 2,
+            components: {
+                "tessaly::Collider": Box(
+                    half_extents: (0.5, 0.5, 0.5),
+                ),
+                "tessaly::Model": (
+                    path: "builtin:cube",
+                ),
+                "tessaly::Name": ("Crate 1"),
+                "tessaly::RigidBody": (
+                    kind: Dynamic,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (0.0, 0.5, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 3,
+            components: {
+                "tessaly::Collider": Box(
+                    half_extents: (0.5, 0.5, 0.5),
+                ),
+                "tessaly::Model": (
+                    path: "builtin:cube",
+                ),
+                "tessaly::Name": ("Crate 2"),
+                "tessaly::RigidBody": (
+                    kind: Dynamic,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (1.1, 0.5, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 4,
+            components: {
+                "tessaly::Collider": Box(
+                    half_extents: (0.5, 0.5, 0.5),
+                ),
+                "tessaly::Model": (
+                    path: "builtin:cube",
+                ),
+                "tessaly::Name": ("Crate 3"),
+                "tessaly::RigidBody": (
+                    kind: Dynamic,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (0.55, 1.5, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 5,
+            components: {
+                "tessaly::Collider": Sphere(
+                    radius: 0.5,
+                ),
+                "tessaly::Model": (
+                    path: "builtin:sphere",
+                ),
+                "tessaly::Name": ("Ball"),
+                "tessaly::RigidBody": (
+                    kind: Dynamic,
+                    friction: 0.2,
+                    restitution: 0.5,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (-1.5, 4.0, 0.3),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.8, 0.8, 0.8),
+                ),
+            },
+        ),
+        (
+            id: 6,
+            components: {
+                "tessaly::Collider": Cylinder(
+                    half_height: 0.5,
+                    radius: 0.5,
+                ),
+                "tessaly::Model": (
+                    path: "builtin:cylinder",
+                ),
+                "tessaly::Name": ("Pillar"),
+                "tessaly::RigidBody": (
+                    kind: Static,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (3.0, 1.0, -1.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.6, 2.0, 0.6),
+                ),
+            },
+        ),
+        (
+            id: 7,
+            components: {
+                "tessaly::Model": (
+                    path: "builtin:sphere",
+                ),
+                "tessaly::Name": ("Lamp"),
+                "tessaly::Parent": 6,
+                "tessaly::Transform": (
+                    translation: (0.0, 0.65, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.2, 0.3, 1.2),
+                ),
+            },
+        ),
+    ],
+)

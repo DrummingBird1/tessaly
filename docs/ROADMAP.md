@@ -87,18 +87,20 @@ in a running application; the `viewer` example shows it.
 - Scenes as text (RON) for clean diffs in version control.
 - Hot-reload for assets and shaders.
 
-## M4: Editor alpha (current)
+## M4: Editor alpha (done)
 
-Status: in progress, following [RFC 0007](rfcs/0007-editor.md). The engine
-draws egui interfaces (`EguiRenderer`, feature `egui`), and registered
-components can be read and edited generically (`tessaly_ecs::reflect`).
-Next: the editor itself.
+Status: done, following [RFC 0007](rfcs/0007-editor.md). The engine draws
+egui interfaces (`EguiRenderer`, feature `egui`), registered components can
+be read and edited generically (`tessaly_ecs::reflect`), and `apps/editor`
+edits scenes: viewport, hierarchy, inspector, asset list, undo and redo,
+and play-in-editor. Not yet: transform handles in the viewport and
+multiple selection.
 
 - Editor built with egui on top of the engine: viewport, scene hierarchy,
   inspector driven by component reflection, asset browser, undo/redo,
   play-in-editor.
 
-## M5: Gameplay
+## M5: Gameplay (current)
 
 - `tessaly_script`: WebAssembly scripting with wasmtime and a WIT-defined API.
 - `tessaly_audio`: mixer and spatial audio.

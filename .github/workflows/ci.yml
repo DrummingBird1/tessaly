@@ -136,6 +136,10 @@ jobs:
             xvfb-run -a cargo run -p "$1" --example "$2" --locked -- --frames 120
             echo "::endgroup::"
           done
+      - name: Editor, validation-clean
+        run: |
+          xvfb-run -a cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
+          cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
       - name: Upload image-test output
         if: failure()
         uses: actions/upload-artifact@v4
