@@ -65,7 +65,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
-      BENCH_PACKAGES: -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets
+      BENCH_PACKAGES: -p tessaly_ecs -p tessaly_jobs -p tessaly_math -p tessaly_assets -p tessaly_physics
       # Shared runners are noisy: only changes above 10% count.
       BENCH_ARGS: --warm-up-time 1 --measurement-time 3 --noise-threshold 0.10
     steps:

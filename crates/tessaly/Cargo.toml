@@ -21,6 +21,7 @@ tessaly_core.workspace = true
 tessaly_ecs.workspace = true
 tessaly_jobs.workspace = true
 tessaly_math.workspace = true
+tessaly_physics.workspace = true
 tessaly_render.workspace = true
 tessaly_rhi.workspace = true
 tessaly_rhi_vulkan.workspace = true

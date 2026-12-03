@@ -8,6 +8,7 @@ pub use tessaly_core as core;
 pub use tessaly_ecs as ecs;
 pub use tessaly_jobs as jobs;
 pub use tessaly_math as math;
+pub use tessaly_physics as physics;
 pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
 /// The Vulkan 1.3 backend of [`rhi`].

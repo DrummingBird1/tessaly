@@ -163,7 +163,16 @@ impl World {
     /// made before the next one (such as by code outside the schedule) count
     /// as changes for the systems that already ran.
     pub(crate) fn end_system(&mut self) {
+        self.increment_change_tick();
+    }
+
+    /// Advances the change tick and returns the new one. Code that keeps
+    /// ticks from [`last_changed`](Self::last_changed) calls it after reading
+    /// them, so that writes made afterwards get a newer tick even outside a
+    /// schedule.
+    pub fn increment_change_tick(&mut self) -> Tick {
         self.change_tick += 1;
+        self.change_tick
     }
 
     pub(crate) fn flush_reserved(&mut self) {
@@ -242,6 +251,14 @@ impl World {
     pub fn is_added<T: Component>(&self, entity: Entity) -> bool {
         self.ticks_of::<T>(entity)
             .is_some_and(|(added, _)| added > self.last_run)
+    }
+
+    /// The tick at which the entity's `T` was last changed (or added), or
+    /// `None` if it has no `T`. Comparing it with an earlier value tells
+    /// whether the component changed in between, independent of
+    /// [`last_run`](Self::last_run).
+    pub fn last_changed<T: Component>(&self, entity: Entity) -> Option<Tick> {
+        self.ticks_of::<T>(entity).map(|(_, changed)| changed)
     }
 
     /// The sorted component types of an entity.

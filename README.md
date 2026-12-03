@@ -36,12 +36,15 @@ Why each of these was chosen is recorded in the
 ## Try it
 
 Requirements: Rust (the version in `rust-toolchain.toml` is installed
-automatically by `rustup`) and a GPU with a Vulkan 1.3 driver.
+automatically by `rustup`), a GPU with a Vulkan 1.3 driver, and CMake 3.20 or
+newer with a C++17 compiler (Visual Studio on Windows), which build Jolt
+Physics on the first build.
 
 ```sh
 cargo run --release -p tessaly_render --example atrium
 cargo run -p tessaly_render --example pbr
 cargo run -p tessaly_render --example cube_field
+cargo run -p tessaly_render --example physics
 cargo run -p tessaly_render --example textured_mesh
 cargo run -p tessaly_render --example triangle
 cargo run -p tessaly_rhi_vulkan --example clear_screen
@@ -53,6 +56,7 @@ Space to rise, Q or Ctrl to sink, Shift to run, and drag the mouse to look.
 `pbr` shows physically based materials, normal mapping, cascaded sun shadows,
 clustered point and spot lights, and tone mapping. `cube_field` draws a grid
 of cubes that are ECS entities, updated in parallel on the job system.
+`physics` rains cubes onto a floor, simulated by Jolt Physics.
 `textured_mesh` and `triangle` are the smallest uses of the RHI and the render
 graph, and `clear_screen` uses raw Vulkan. A short click switches scenes in
 examples that have several. To check your setup against the Vulkan validation
