@@ -22,6 +22,9 @@ pub trait Example: Sized {
     /// Creates the example's resources for a backbuffer of `format`.
     fn new(device: &mut VulkanDevice, format: Format) -> Result<Self>;
 
+    /// Advances the simulation to `time` seconds. Called before `render`.
+    fn update(&mut self, _time: f32) {}
+
     /// Adds the frame's passes, which render into `target`.
     fn render(
         &self,
@@ -65,7 +68,8 @@ impl<E: Example> Running<E> {
             self.example = Some(E::new(&mut self.device, desc.format)?);
             self.format = Some(desc.format);
         }
-        let example = self.example.as_ref().expect("created above");
+        let example = self.example.as_mut().expect("created above");
+        example.update(time);
 
         let mut graph = RenderGraph::new();
         let target = graph.import_texture(

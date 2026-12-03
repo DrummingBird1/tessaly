@@ -1606,6 +1606,9 @@ dependencies = [
 [[package]]
 name = "tessaly_math"
 version = "0.1.0"
+dependencies = [
+ "glam",
+]
 
 [[package]]
 name = "tessaly_physics"
@@ -1621,9 +1624,11 @@ version = "0.1.0"
 dependencies = [
  "android_logger",
  "env_logger",
- "glam",
  "log",
  "png",
+ "tessaly_ecs",
+ "tessaly_jobs",
+ "tessaly_math",
  "tessaly_rhi",
  "tessaly_rhi_vulkan",
  "tessaly_shader",

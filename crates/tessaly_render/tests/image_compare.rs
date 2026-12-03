@@ -18,7 +18,7 @@ mod scenes;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use scenes::{MeshScene, TriangleScene};
+use scenes::{CubeFieldScene, MeshScene, TriangleScene};
 use tessaly_render::{RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{Access, Device, Format, TextureDesc, TextureUsage};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
@@ -217,6 +217,21 @@ fn textured_mesh() {
         let scene = MeshScene::new(device, FORMAT).unwrap();
         let pixels = render(device, |device, graph, target| {
             scene.add_to_graph(device, graph, target, WIDTH, HEIGHT, 1.0);
+        });
+        scene.destroy(device);
+        pixels
+    });
+}
+
+#[test]
+fn cube_field() {
+    run_image_test("cube_field", |device| {
+        let mut scene = CubeFieldScene::new(device, FORMAT).unwrap();
+        let grid = CubeFieldScene::GRID as usize;
+        assert_eq!(scene.cube_count(), grid * grid);
+        scene.update(1.5);
+        let pixels = render(device, |device, graph, target| {
+            scene.add_to_graph(device, graph, target, WIDTH, HEIGHT);
         });
         scene.destroy(device);
         pixels

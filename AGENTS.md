@@ -45,6 +45,7 @@ cargo deny check
 cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 cargo run -p tessaly_render --example triangle -- --frames 300
 cargo run -p tessaly_render --example textured_mesh -- --frames 300
+cargo run -p tessaly_render --example cube_field -- --frames 300
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md
 cargo run -p tessaly_shader -- build crates/tessaly_render/shaders   # after editing .slang files
