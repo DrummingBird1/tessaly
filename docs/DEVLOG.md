@@ -4,6 +4,16 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: M2 closes, and v0.1 is ready to publish (PR #17)
+
+- M2 is done except the standard test scene (Sponza or Bistro), which waits
+  for approval to download it. M3 is the current milestone.
+- `CHANGELOG.md` describes 0.1.0, and `docs/RELEASING.md` is the release
+  checklist. All 19 crates package and build with `cargo package`.
+- The `tessaly` facade crate also re-exports the ECS, the job system, assets
+  and the Vulkan backend, and forwards the `tracy` feature.
+- The README describes the current state and the atrium's controls.
+
 ## 2026-12-03: Benchmarks and Miri (M2, PR #16)
 
 - Criterion benchmarks for the ECS (spawning, iterating with one thread and
