@@ -43,6 +43,13 @@ pub struct RigidBody {
     pub sensor: bool,
 }
 
+impl Default for RigidBody {
+    /// A dynamic body, as tools add it.
+    fn default() -> Self {
+        Self::dynamic()
+    }
+}
+
 impl RigidBody {
     /// A dynamic body with default material values.
     pub fn dynamic() -> Self {
@@ -169,6 +176,13 @@ impl Collider {
             half_height,
             radius,
         }
+    }
+}
+
+impl Default for Collider {
+    /// A cube one unit wide, as tools add it.
+    fn default() -> Self {
+        Self::cuboid(0.5, 0.5, 0.5)
     }
 }
 

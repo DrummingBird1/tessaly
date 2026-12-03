@@ -20,6 +20,11 @@ Milestone M3, the world, and the start of M4, the editor.
   `RigidBody`, `Collider` and `Velocity` components, `step_physics` with
   fixed steps on the engine's job system, collision events, ray casts and
   impulses. Deterministic on any number of threads.
+- `tessaly_ecs::reflect`: a `Value` tree that any serde type converts to
+  and from, keeping struct and variant names. `SceneRegistry` reads,
+  writes, adds and removes components by name through it.
+- A `Name` component, saved as `tessaly::Name`. `RigidBody` and `Collider`
+  implement `Default`.
 
 ### Tools
 

@@ -920,4 +920,144 @@ mod scenes {
             Err(SceneError::DuplicateId(4))
         ));
     }
+
+    #[test]
+    fn components_are_read_and_written_as_values() {
+        use crate::reflect::{Fields, Value};
+
+        let registry = registry();
+        let (mut world, hero, sword) = world();
+        assert_eq!(
+            registry.components_of(&world, hero),
+            ["tessaly::Transform", "game::Health"]
+        );
+        assert_eq!(
+            registry.components_of(&world, sword),
+            ["tessaly::Transform", "tessaly::Parent"]
+        );
+
+        // Edit a field through the generic form.
+        let mut health = registry
+            .get_value(&world, hero, "game::Health")
+            .unwrap()
+            .unwrap();
+        let Value::Struct {
+            fields: Fields::Named(fields),
+            ..
+        } = &mut health
+        else {
+            panic!("{health:?}");
+        };
+        fields[0].1 = Value::U64(9);
+        registry
+            .set_value(&mut world, hero, "game::Health", &health)
+            .unwrap();
+        assert_eq!(
+            world.get::<Health>(hero),
+            Some(&Health {
+                current: 9,
+                max: 10
+            })
+        );
+
+        // Entity references are stable IDs in values.
+        world.save_scene(&registry).unwrap();
+        let hero_id = world.get::<StableId>(hero).unwrap().0;
+        let parent = registry
+            .get_value(&world, sword, "tessaly::Parent")
+            .unwrap()
+            .unwrap();
+        assert_eq!(parent, Value::U64(hero_id));
+        let other = world.spawn((StableId(99), Transform::IDENTITY));
+        registry
+            .set_value(&mut world, sword, "tessaly::Parent", &Value::U64(99))
+            .unwrap();
+        assert_eq!(world.get::<Parent>(sword), Some(&Parent(other)));
+        assert!(
+            world
+                .get::<Children>(other)
+                .unwrap()
+                .as_slice()
+                .contains(&sword)
+        );
+
+        // Values of the wrong shape and unknown names are errors.
+        assert!(
+            registry
+                .set_value(&mut world, hero, "game::Health", &Value::Bool(true))
+                .is_err()
+        );
+        assert!(registry.get_value(&world, hero, "game::Mana").is_err());
+        assert_eq!(
+            registry.get_value(&world, sword, "game::Health").unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn components_are_added_and_removed_by_name() {
+        let registry = registry();
+        let (mut world, hero, sword) = world();
+        assert!(registry.has_default("tessaly::Name"));
+        assert!(!registry.has_default("game::Health"));
+
+        registry
+            .insert_default(&mut world, hero, "tessaly::Name")
+            .unwrap();
+        assert_eq!(
+            world.get::<crate::Name>(hero),
+            Some(&crate::Name::default())
+        );
+        // Without a `Default`, every field is zero.
+        registry
+            .insert_default(&mut world, sword, "game::Health")
+            .unwrap();
+        assert_eq!(
+            world.get::<Health>(sword),
+            Some(&Health { current: 0, max: 0 })
+        );
+
+        assert!(registry.remove(&mut world, sword, "tessaly::Parent"));
+        assert!(!world.has::<Parent>(sword));
+        assert!(
+            world
+                .get::<Children>(hero)
+                .is_none_or(|c| c.as_slice().is_empty())
+        );
+        assert!(!registry.remove(&mut world, sword, "tessaly::Parent"));
+        assert!(registry.remove(&mut world, hero, "game::Health"));
+        assert!(!world.has::<Health>(hero));
+    }
+
+    #[test]
+    fn names_are_saved() {
+        let registry = registry();
+        let mut world = World::new();
+        world.spawn((crate::Name::new("Hero"),));
+        let text = world.save_scene(&registry).unwrap();
+        assert!(text.contains("\"tessaly::Name\": (\"Hero\")"), "{text}");
+        let mut loaded = World::new();
+        let entities = loaded.load_scene(&registry, &text).unwrap();
+        assert_eq!(
+            loaded
+                .get::<crate::Name>(entities[0])
+                .map(crate::Name::as_str),
+            Some("Hero")
+        );
+    }
+
+    #[test]
+    fn enum_variants_are_listed_by_component() {
+        #[derive(Debug, Serialize, Deserialize)]
+        enum Shape {
+            Ball(f32),
+            Cube { side: f32 },
+        }
+
+        let mut registry = SceneRegistry::new();
+        registry.register::<Shape>("game::Shape");
+        let value = crate::reflect::to_value(&Shape::Ball(1.0)).unwrap();
+        let found = registry.enum_variants("game::Shape", &value).unwrap();
+        assert_eq!(found, [(vec![], &["Ball", "Cube"][..])]);
+    }
 }

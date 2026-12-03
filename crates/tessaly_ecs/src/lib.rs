@@ -5,6 +5,8 @@
 //! events, resources, schedules that run systems in parallel when their
 //! declared access allows, parent and child hierarchies with transform
 //! propagation, and text scenes with stable entity IDs (see RFC 0004).
+//! [`reflect`] reads and writes registered components in a generic form, for
+//! tools such as the editor's inspector (RFC 0007).
 //!
 //! Any `Send + Sync + 'static` type is a [`Component`].
 //!
@@ -23,7 +25,9 @@ mod change;
 mod entity;
 mod event;
 mod hierarchy;
+mod name;
 mod query;
+pub mod reflect;
 mod scene;
 mod schedule;
 mod storage;
@@ -35,6 +39,7 @@ pub use change::{Mut, Tick};
 pub use entity::Entity;
 pub use event::{EventCursor, Events};
 pub use hierarchy::{Children, GlobalTransform, HierarchyError, Parent, propagate_transforms};
+pub use name::Name;
 pub use query::{
     Added, Changed, ComponentAccess, EntitySlice, Fetcher, MutIter, MutSlice, OptionIter,
     OptionSlice, Query, QueryData, QueryFilter, QueryItem, QueryIter, QuerySlice,
