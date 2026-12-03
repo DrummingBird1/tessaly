@@ -40,6 +40,9 @@ fn env_flag(name: &str) -> bool {
 }
 
 fn device() -> Option<VulkanDevice> {
+    // Validation messages go to the log; without a logger a failing test would
+    // only say that errors were reported, not which ones.
+    let _ = env_logger::builder().is_test(true).try_init();
     let desc = ContextDesc {
         app_name: "image tests".to_owned(),
         ..ContextDesc::default()

@@ -18,9 +18,10 @@ struct VsOut
     float2 uv : TEXCOORD0;
 };
 
-// One triangle that covers the screen.
+// One triangle that covers the screen. `SV_VulkanVertexID` is the raw vertex
+// index, so no draw-parameters capability is needed.
 [shader("vertex")]
-VsOut vs_main(uint id : SV_VertexID)
+VsOut vs_main(uint id : SV_VulkanVertexID)
 {
     float2 uv = float2((id << 1) & 2, id & 2);
     VsOut output;

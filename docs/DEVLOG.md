@@ -19,6 +19,8 @@ request or a group of related ones. The milestones are described in
   shows it first.
 - Examples render with mutable access to the device, so renderers can write
   per-frame data.
+- Image tests print validation-layer messages, so a CI failure names the
+  problem.
 
 ## 2026-12-03: glTF import and cooked scenes (M2, PR #7)
 
