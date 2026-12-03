@@ -12,16 +12,20 @@
 //! The comparison tolerates small differences, because GPUs and drivers
 //! differ slightly in rasterization and filtering.
 
+#[path = "../examples/common/atrium.rs"]
+mod atrium;
 #[path = "../examples/common/scenes.rs"]
 mod scenes;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use atrium::AtriumScene;
 use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
 use tessaly_assets::{TextureData, TextureFormat};
+use tessaly_math::Vec3;
 use tessaly_render::encode::{CookTarget, TextureEncoder};
-use tessaly_render::{RenderGraph, TextureId, TransientTextures};
+use tessaly_render::{FpsCamera, RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{
     Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
     GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, StoreOp,
@@ -263,6 +267,30 @@ fn pbr() {
         // Every cascade draws at least the spheres near the camera.
         assert!(scene.stats.shadow_draws > 0);
         assert_eq!(scene.stats.lights, 7);
+        scene.destroy(device);
+        pixels
+    });
+}
+
+/// The atrium from inside a colonnade: many instances, shadows from thin
+/// casters, alpha-masked banners and torches.
+#[test]
+fn atrium() {
+    run_image_test("atrium", |device| {
+        let mut scene = AtriumScene::new(device, FORMAT, CookTarget::Uncompressed).unwrap();
+        scene.camera = FpsCamera::looking_at(Vec3::new(11.0, 1.8, -3.0), Vec3::new(-2.0, 3.0, 2.5));
+        let pixels = render(device, |device, graph, target| {
+            scene
+                .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
+                .unwrap();
+        });
+        let stats = scene.stats;
+        assert_eq!(stats.instances, 107);
+        // Things behind the camera are culled.
+        assert!(stats.visible_instances < stats.instances, "{stats:?}");
+        assert!(stats.visible_instances > 40, "{stats:?}");
+        assert!(stats.shadow_draws > 0);
+        assert_eq!(stats.lights, 8);
         scene.destroy(device);
         pixels
     });

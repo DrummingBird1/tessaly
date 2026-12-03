@@ -7,12 +7,11 @@
 #![allow(dead_code)] // Each example and test uses only some of the scenes.
 
 use tessaly_assets::{
-    MaterialData, MeshData, NodeData, SceneData, Submesh, TextureData, TextureFormat, Vertex,
-    generate_mips, generate_tangents,
+    MaterialData, NodeData, SceneData, TextureData, TextureFormat, generate_mips, shapes,
 };
 use tessaly_ecs::World;
 use tessaly_jobs::JobSystem;
-use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3, perspective_short_side};
+use tessaly_math::{Mat4, Quat, Transform, Vec3, perspective_short_side};
 use tessaly_render::encode::{CookTarget, encode_scene};
 use tessaly_render::{
     Camera, GpuScene, Light, Lighting, RenderGraph, RenderStats, SceneRenderer, TextureId,
@@ -489,84 +488,6 @@ impl CubeFieldScene {
     }
 }
 
-/// A UV sphere of radius 1 with `rings` latitude and `segments` longitude
-/// steps, built through the asset types so it gets tangents like an
-/// imported mesh.
-fn sphere_mesh(rings: u32, segments: u32, material: u32) -> MeshData {
-    let mut vertices = Vec::new();
-    for ring in 0..=rings {
-        let v = ring as f32 / rings as f32;
-        let theta = v * std::f32::consts::PI;
-        for segment in 0..=segments {
-            let u = segment as f32 / segments as f32;
-            let phi = u * std::f32::consts::TAU;
-            let n = Vec3::new(
-                theta.sin() * phi.cos(),
-                theta.cos(),
-                -theta.sin() * phi.sin(),
-            );
-            vertices.push(Vertex {
-                position: n.into(),
-                normal: n.into(),
-                uv: [u, v],
-                ..Vertex::default()
-            });
-        }
-    }
-    let mut indices = Vec::new();
-    let row = segments + 1;
-    for ring in 0..rings {
-        for segment in 0..segments {
-            let a = ring * row + segment;
-            let b = a + row;
-            indices.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
-        }
-    }
-    generate_tangents(&mut vertices, &indices);
-    MeshData {
-        name: "sphere".to_owned(),
-        bounds: Aabb {
-            min: Vec3::splat(-1.0),
-            max: Vec3::ONE,
-        },
-        submeshes: vec![Submesh {
-            first_index: 0,
-            index_count: indices.len() as u32,
-            material,
-        }],
-        vertices,
-        indices,
-    }
-}
-
-/// A square in the XZ plane facing +Y, `size` wide, with the texture
-/// repeated `tiles` times.
-fn ground_mesh(size: f32, tiles: f32, material: u32) -> MeshData {
-    let h = size * 0.5;
-    let mut vertices: Vec<Vertex> = [(-h, h), (h, h), (h, -h), (-h, -h)]
-        .iter()
-        .map(|&(x, z)| Vertex {
-            position: [x, 0.0, z],
-            normal: [0.0, 1.0, 0.0],
-            uv: [(x / size + 0.5) * tiles, (z / size + 0.5) * tiles],
-            ..Vertex::default()
-        })
-        .collect();
-    let indices = vec![0, 1, 2, 0, 2, 3];
-    generate_tangents(&mut vertices, &indices);
-    MeshData {
-        name: "ground".to_owned(),
-        bounds: Aabb::from_points(vertices.iter().map(|v| Vec3::from(v.position))),
-        submeshes: vec![Submesh {
-            first_index: 0,
-            index_count: 6,
-            material,
-        }],
-        vertices,
-        indices,
-    }
-}
-
 /// A 64x64 checkerboard in sRGB, and a matching normal map with a rounded
 /// bump in every cell.
 fn ground_textures() -> (TextureData, TextureData) {
@@ -623,7 +544,7 @@ pub fn pbr_test_scene() -> SceneData {
         normal_texture: Some(1),
         ..MaterialData::default()
     });
-    scene.meshes.push(ground_mesh(14.0, 7.0, 0));
+    scene.meshes.push(shapes::plane(14.0, 7.0, 0));
     scene.nodes.push(NodeData {
         name: "ground".to_owned(),
         parent: None,
@@ -641,7 +562,7 @@ pub fn pbr_test_scene() -> SceneData {
                 ..MaterialData::default()
             });
             let mesh = scene.meshes.len() as u32;
-            scene.meshes.push(sphere_mesh(24, 48, material));
+            scene.meshes.push(shapes::sphere(24, 48, material));
             let x = (column as f32 - (COLUMNS - 1) as f32 * 0.5) * 1.1;
             let y = 0.55 + row as f32 * 1.1;
             scene.nodes.push(NodeData {

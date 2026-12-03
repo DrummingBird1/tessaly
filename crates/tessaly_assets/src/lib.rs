@@ -12,6 +12,8 @@
 //! Cooked textures are KTX2 files ([`write_ktx2`], [`read_ktx2`]) in
 //! uncompressed RGBA8 or in the block-compressed formats of
 //! [`TextureFormat`]: BC on desktop GPUs, ASTC on mobile ones.
+//!
+//! [`shapes`] builds simple meshes in code.
 
 mod cooked;
 mod data;
@@ -19,6 +21,7 @@ mod error;
 mod gltf_import;
 mod ktx2;
 mod process;
+pub mod shapes;
 
 pub use cooked::{FORMAT_VERSION, read_scene, write_scene};
 pub use data::{

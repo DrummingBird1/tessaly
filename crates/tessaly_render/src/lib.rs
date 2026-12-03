@@ -13,12 +13,14 @@
 //! `shaders` directory; `shaders/bindless.slang` declares the bindless
 //! resource arrays that every shader uses.
 
+pub mod camera;
 pub mod encode;
 pub mod graph;
 pub mod lights;
 pub mod scene;
 pub mod shadow;
 
+pub use camera::{CameraInput, FpsCamera};
 pub use graph::{BufferId, PassBuilder, PassContext, RenderGraph, TextureId, TransientTextures};
 pub use lights::{Light, Spot};
 pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer};

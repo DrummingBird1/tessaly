@@ -1,17 +1,21 @@
 //! A small windowed runner shared by the examples.
 
+pub mod atrium;
 pub mod scenes;
 
+use std::collections::{HashMap, HashSet};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
-use tessaly_render::{RenderGraph, TextureId, TransientTextures};
+use tessaly_math::{Vec2, Vec3};
+use tessaly_render::{CameraInput, RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{Access, Device, Format, Result};
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, TouchPhase, WindowEvent};
+use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 /// An example program.
@@ -22,8 +26,10 @@ pub trait Example: Sized {
     /// Creates the example's resources for a backbuffer of `format`.
     fn new(device: &mut VulkanDevice, format: Format) -> Result<Self>;
 
-    /// Advances the simulation to `time` seconds. Called before `render`.
-    fn update(&mut self, _time: f32) {}
+    /// Advances the simulation to `time` seconds, `dt` seconds after the
+    /// previous frame, with the input gathered since then. Called before
+    /// `render`.
+    fn update(&mut self, _time: f32, _dt: f32, _input: &CameraInput) {}
 
     /// Adds the frame's passes, which render into `target`.
     fn render(
@@ -39,7 +45,8 @@ pub trait Example: Sized {
     /// Destroys the example's resources.
     fn destroy(self, device: &mut VulkanDevice);
 
-    /// Called when the window is clicked or tapped.
+    /// Called when the window is clicked or tapped (pressed and released
+    /// without dragging).
     fn tapped(&mut self) {}
 }
 
@@ -52,7 +59,7 @@ struct Running<E> {
 }
 
 impl<E: Example> Running<E> {
-    fn frame(&mut self, time: f32) -> Result<()> {
+    fn frame(&mut self, time: f32, dt: f32, input: &CameraInput) -> Result<()> {
         let Some(frame) = self.device.begin_frame()? else {
             return Ok(()); // Minimized.
         };
@@ -69,7 +76,7 @@ impl<E: Example> Running<E> {
             self.format = Some(desc.format);
         }
         let example = self.example.as_mut().expect("created above");
-        example.update(time);
+        example.update(time, dt, input);
 
         let mut graph = RenderGraph::new();
         let target = graph.import_texture(
@@ -101,10 +108,169 @@ impl<E: Example> Running<E> {
     }
 }
 
+/// Movement of a touch, in pixels, below which lifting it is a tap.
+const TAP_DISTANCE: f32 = 24.0;
+/// Distance of a movement-stick touch from where it started, as a fraction of
+/// the window's shorter side, that counts as full speed.
+const STICK_RANGE: f32 = 0.15;
+
+/// What a touch controls: touches that start on the left half of the window
+/// move, those on the right half look around.
+#[derive(Clone, Copy, PartialEq)]
+enum TouchRole {
+    Move,
+    Look,
+}
+
+struct TouchState {
+    role: TouchRole,
+    start: Vec2,
+    last: Vec2,
+    travel: f32,
+}
+
+/// Keyboard, mouse and touch input, turned into a [`CameraInput`] each frame:
+/// WASD (or the arrow keys) to move, Q and E for down and up, Shift to
+/// sprint, and dragging with the mouse to look around. On touch screens the
+/// left half of the window is a movement stick and the right half looks.
+#[derive(Default)]
+struct Input {
+    keys: HashSet<KeyCode>,
+    mouse_down: bool,
+    mouse_travel: f32,
+    cursor: Option<Vec2>,
+    look: Vec2,
+    touches: HashMap<u64, TouchState>,
+}
+
+impl Input {
+    fn key(&self, code: KeyCode) -> f32 {
+        if self.keys.contains(&code) { 1.0 } else { 0.0 }
+    }
+
+    /// The input since the last call.
+    fn take(&mut self, window_size: Vec2) -> CameraInput {
+        let axis = |positive: [KeyCode; 2], negative: [KeyCode; 2]| {
+            let held = |codes: [KeyCode; 2]| codes.iter().map(|&c| self.key(c)).fold(0.0, f32::max);
+            held(positive) - held(negative)
+        };
+        let mut movement = Vec3::new(
+            axis(
+                [KeyCode::KeyD, KeyCode::ArrowRight],
+                [KeyCode::KeyA, KeyCode::ArrowLeft],
+            ),
+            axis(
+                [KeyCode::KeyE, KeyCode::Space],
+                [KeyCode::KeyQ, KeyCode::ControlLeft],
+            ),
+            axis(
+                [KeyCode::KeyW, KeyCode::ArrowUp],
+                [KeyCode::KeyS, KeyCode::ArrowDown],
+            ),
+        );
+        let range = window_size.min_element().max(1.0) * STICK_RANGE;
+        for touch in self.touches.values() {
+            if touch.role == TouchRole::Move {
+                let stick = ((touch.last - touch.start) / range).clamp_length_max(1.0);
+                // Up the screen is forward.
+                movement += Vec3::new(stick.x, 0.0, -stick.y);
+            }
+        }
+        CameraInput {
+            movement,
+            look: std::mem::take(&mut self.look),
+            sprint: self.keys.contains(&KeyCode::ShiftLeft)
+                || self.keys.contains(&KeyCode::ShiftRight),
+        }
+    }
+
+    /// Handles a window event. Returns `true` for a tap or click.
+    fn event(&mut self, event: &WindowEvent, window_size: Vec2) -> bool {
+        match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    if event.state == ElementState::Pressed {
+                        self.keys.insert(code);
+                    } else {
+                        self.keys.remove(&code);
+                    }
+                }
+            }
+            WindowEvent::Focused(false) => {
+                self.keys.clear();
+                self.mouse_down = false;
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left | MouseButton::Right,
+                ..
+            } => {
+                if *state == ElementState::Pressed {
+                    self.mouse_down = true;
+                    self.mouse_travel = 0.0;
+                } else if self.mouse_down {
+                    self.mouse_down = false;
+                    return self.mouse_travel < TAP_DISTANCE;
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let position = Vec2::new(position.x as f32, position.y as f32);
+                if let Some(last) = self.cursor
+                    && self.mouse_down
+                {
+                    self.look += position - last;
+                    self.mouse_travel += (position - last).length();
+                }
+                self.cursor = Some(position);
+            }
+            WindowEvent::Touch(touch) => {
+                let position = Vec2::new(touch.location.x as f32, touch.location.y as f32);
+                match touch.phase {
+                    TouchPhase::Started => {
+                        let role = if position.x < window_size.x * 0.5 {
+                            TouchRole::Move
+                        } else {
+                            TouchRole::Look
+                        };
+                        self.touches.insert(
+                            touch.id,
+                            TouchState {
+                                role,
+                                start: position,
+                                last: position,
+                                travel: 0.0,
+                            },
+                        );
+                    }
+                    TouchPhase::Moved => {
+                        if let Some(state) = self.touches.get_mut(&touch.id) {
+                            let delta = position - state.last;
+                            if state.role == TouchRole::Look {
+                                self.look += delta;
+                            }
+                            state.travel += delta.length();
+                            state.last = position;
+                        }
+                    }
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        if let Some(state) = self.touches.remove(&touch.id) {
+                            return touch.phase == TouchPhase::Ended && state.travel < TAP_DISTANCE;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
 struct App<E> {
     window: Option<Arc<Window>>,
     running: Option<Running<E>>,
     start: Instant,
+    last_frame: f32,
+    input: Input,
     frames_drawn: u64,
     frame_limit: Option<u64>,
     failed: bool,
@@ -168,6 +334,18 @@ impl<E: Example> ApplicationHandler for App<E> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let window_size = self.window.as_ref().map_or(Vec2::ONE, |window| {
+            let size = window.inner_size();
+            Vec2::new(size.width as f32, size.height as f32)
+        });
+        if self.input.event(&event, window_size)
+            && let Some(example) = self
+                .running
+                .as_mut()
+                .and_then(|running| running.example.as_mut())
+        {
+            example.tapped();
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
@@ -175,27 +353,16 @@ impl<E: Example> ApplicationHandler for App<E> {
                     running.device.resize(size.width, size.height);
                 }
             }
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                ..
-            }
-            | WindowEvent::Touch(winit::event::Touch {
-                phase: TouchPhase::Started,
-                ..
-            }) => {
-                if let Some(example) = self
-                    .running
-                    .as_mut()
-                    .and_then(|running| running.example.as_mut())
-                {
-                    example.tapped();
-                }
-            }
             WindowEvent::RedrawRequested => {
                 let (Some(window), Some(running)) = (&self.window, &mut self.running) else {
                     return;
                 };
-                if let Err(err) = running.frame(self.start.elapsed().as_secs_f32()) {
+                let time = self.start.elapsed().as_secs_f32();
+                // Long pauses (such as a debugger break) do not jump ahead.
+                let dt = (time - self.last_frame).clamp(0.0, 0.1);
+                self.last_frame = time;
+                let input = self.input.take(window_size);
+                if let Err(err) = running.frame(time, dt, &input) {
                     log::error!("frame failed: {err}");
                     self.failed = true;
                     event_loop.exit();
@@ -274,6 +441,8 @@ pub fn run<E: Example>() -> ExitCode {
         window: None,
         running: None,
         start: Instant::now(),
+        last_frame: 0.0,
+        input: Input::default(),
         frames_drawn: 0,
         frame_limit,
         failed: false,
@@ -323,6 +492,8 @@ pub fn run_android<E: Example>(android_app: winit::platform::android::activity::
         window: None,
         running: None,
         start: Instant::now(),
+        last_frame: 0.0,
+        input: Input::default(),
         frames_drawn: 0,
         frame_limit: None,
         failed: false,
