@@ -15,17 +15,18 @@ exit criteria pass in CI.
 **Exit:** CI green on Windows, Linux and macOS; `clear_screen` runs without
 validation errors on Windows and Linux.
 
-Status: CI is green on all three systems, and `clear_screen` runs without
-validation errors on Windows (NVIDIA). The Linux run is the job of the
-Lavapipe CI job added in M1; M0 is done when it passes.
+Status: done. CI is green on all three systems, and `clear_screen` runs
+without validation errors on Windows (NVIDIA) and on Linux (Lavapipe, in the
+GPU CI job added in M1).
 
 ## M1: RHI and the first triangle (current)
 
 Status: the RHI, the Vulkan backend, Slang compilation, the render graph, both
 examples and the Lavapipe image tests exist (see
-[RFC 0001](rfcs/0001-rhi-and-render-graph.md)). Still open: running the
-examples on an Android device, which needs the `android-activity` glue and an
-APK build; CI already cross-compiles the engine crates for Android.
+[RFC 0001](rfcs/0001-rhi-and-render-graph.md)). The examples run on Android
+as one app (`android_app`), tested on the x86_64 emulator with host-GPU Vulkan,
+including rotation and going to the background and back. Still open: a run on
+an arm64 phone.
 
 - `tessaly_rhi`: backend-neutral traits for devices, queues, buffers, textures,
   pipelines, command recording and synchronization.

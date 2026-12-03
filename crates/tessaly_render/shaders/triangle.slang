@@ -26,6 +26,9 @@ VsOut vs_main(VsIn input)
     float s = sin(pc.angle);
     float2 p = float2(c * input.position.x - s * input.position.y,
                       s * input.position.x + c * input.position.y);
+    // Keep the triangle's shape, and fit it to the shorter side of the
+    // target, so it stays whole in portrait orientation too.
+    p *= min(1.0, pc.aspect);
     p.x /= pc.aspect;
 
     VsOut output;

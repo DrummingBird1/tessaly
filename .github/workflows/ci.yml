@@ -101,6 +101,10 @@ jobs:
         run: >
           cargo build --locked --target aarch64-linux-android
           -p tessaly -p tessaly_rhi -p tessaly_rhi_vulkan -p tessaly_render -p tessaly_shader --lib
+      - name: Check the Android examples app
+        run: >
+          cargo clippy --locked --target aarch64-linux-android
+          -p tessaly_render --all-targets -- -D warnings
 
   dco:
     name: DCO sign-off

@@ -48,6 +48,9 @@ Vulkan. To check your setup against the Vulkan validation layers, install the
 [Vulkan SDK](https://vulkan.lunarg.com/) and run an example in a debug build;
 it reports the number of validation errors when it exits.
 
+The same examples run on Android as one app (tap to switch scenes); see
+[CONTRIBUTING.md](CONTRIBUTING.md#android) for the setup.
+
 ## Repository layout
 
 | Path | Contents |
