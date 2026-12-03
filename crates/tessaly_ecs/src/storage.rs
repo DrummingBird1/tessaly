@@ -20,6 +20,9 @@ pub(crate) trait AnyColumn: Send + Sync {
 
 pub(crate) struct Column<T>(pub Vec<T>);
 
+/// A column with its type erased, as archetypes store it.
+pub(crate) type BoxedColumn = Box<dyn AnyColumn>;
+
 impl<T: Component> AnyColumn for Column<T> {
     fn new_empty(&self) -> Box<dyn AnyColumn> {
         Box::new(Column::<T>(Vec::new()))

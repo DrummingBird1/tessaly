@@ -50,10 +50,11 @@ The work lands in four pull requests, in this order.
 
 ### 2. Parallel schedules and commands
 
-- **Locked columns.** Every column and every resource sits behind its own
-  `RwLock`. `&mut World` methods use `get_mut` and never lock, so exclusive
-  code keeps its speed. Code that only has `&World` locks the columns it
-  touches; the schedule guarantees that the locks never contend.
+- **Split borrows.** Before a stage runs, the schedule takes `&mut World`
+  and hands each column and resource to the stage's systems: as `&mut` to
+  the one system that declared a write, as `&` to every system that
+  declared a read, and not at all to the others. The borrow checker proves
+  this split sound, so there are no locks and no `unsafe` code.
 - **Systems declare access.** A parallel system is a closure taking
   `&mut SystemContext`, plus its access: the component types it reads and
   writes, the resources it reads and writes, and whether it needs the whole
@@ -62,7 +63,7 @@ The work lands in four pull requests, in this order.
   ```rust
   schedule.add(
       System::new("integrate", |ctx| {
-          for (mut p, v) in ctx.query::<(&mut Position, &Velocity)>().iter_mut() {
+          for (mut p, v) in ctx.query::<(&mut Position, &Velocity)>() {
               p.0 += v.0;
           }
       })
@@ -74,11 +75,12 @@ The work lands in four pull requests, in this order.
   `SystemContext` checks every query and resource access against the
   declaration and panics, naming the system and the type, when one is
   missing. A bad declaration is a bug found on the first run, never a data
-  race.
+  race: an undeclared column is not even reachable.
 - **Stages.** The schedule keeps systems in the order they were added and
   groups consecutive systems whose access does not conflict into a stage.
-  Systems in a stage run as jobs on `tessaly_jobs`; stages run one after
-  another. Two accesses conflict when one writes something the other reads or
+  `Schedule::run_parallel` runs the systems of a stage as jobs on
+  `tessaly_jobs` (`Schedule::run` runs them one after another); stages run
+  one after another. Two accesses conflict when one writes something the other reads or
   writes. Systems that need the whole world (`FnMut(&mut World)`, as today)
   are a stage of their own.
 - **Commands.** Systems cannot spawn, despawn, insert or remove while others
@@ -117,12 +119,10 @@ The work lands in four pull requests, in this order.
 - Two `u64` ticks per component value add 16 bytes per component per entity.
   Writes through `Mut<T>` store one tick. Iteration that only reads touches
   no tick columns unless the query uses `Added` or `Changed`.
-- `RwLock::get_mut` costs nothing, so exclusive code does not get slower.
-  Locking in parallel systems costs one uncontended lock per matched
-  archetype column per query, tens of nanoseconds each.
-- The ECS stays free of `unsafe` code: locks and the schedule's
-  conflict-free stages replace the `UnsafeCell` world access other engines
-  use.
+- Splitting the world for a stage costs one small allocation per system
+  and archetype, independent of the number of entities.
+- The ECS stays free of `unsafe` code: borrows split by the schedule
+  replace the `UnsafeCell` world access other engines use.
 - The benchmarks of PR #16 cover iteration and spawning; parallel schedules
   get their own benchmark.
 
@@ -132,10 +132,12 @@ The work lands in four pull requests, in this order.
   (`fn(Query<..>, Res<..>)`), as in `bevy_ecs`: no separate declaration, but
   heavy generic machinery and either `unsafe` world access or locks anyway.
   It can be added on top of the explicit declaration later.
-- **`unsafe` shared world access** instead of locks: avoids the locks, but
-  makes the ECS's soundness depend on the scheduler's correctness and adds
-  `unsafe` code that Miri has to check. The cost of locks does not justify it
-  yet.
+- **`unsafe` shared world access:** no split step, but makes the ECS's
+  soundness depend on the scheduler's correctness and adds `unsafe` code that
+  Miri has to check.
+- **A lock per column**, so that any `&World` can write: flexible, but every
+  query pays for locks and a wrong declaration deadlocks or panics at a
+  random point instead of at the access.
 - **Building the dependency graph from explicit `before`/`after` constraints**
   instead of insertion order: more parallelism, but harder to predict. Order
   of insertion with automatic stages is enough for M3; explicit constraints

@@ -4,6 +4,21 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-03: Parallel schedules and commands (M3, PR #19)
+
+- `System`: a closure plus a declaration of the components and resources it
+  reads and writes. `SystemContext` gives it queries, `get`/`get_mut`,
+  resources, events and `Commands`, and panics on any undeclared access.
+- `Schedule` groups consecutive systems that do not conflict into stages.
+  `run_parallel` runs each stage's systems at the same time on the job
+  system; whole-world systems (`add_system`) still run alone.
+- Before a stage, the schedule splits the world's columns and resources
+  among its systems (`&mut` for the writer, `&` for readers), so the
+  parallel schedule needs neither locks nor `unsafe` code.
+- `Commands` spawn, despawn, insert and remove after the stage. Spawned
+  entities get their ID at once, reserved with an atomic counter.
+- Each system runs in a Tracy zone with its name.
+
 ## 2026-12-03: Change detection, filters and events (M3, PR #18)
 
 - [RFC 0004](rfcs/0004-full-ecs.md) plans the full ECS in four steps; this

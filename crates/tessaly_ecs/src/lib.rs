@@ -2,8 +2,9 @@
 //!
 //! Entities with generational IDs, components stored by archetype, queries
 //! with filters and parallel iteration on [`tessaly_jobs`], change detection,
-//! events, resources, and schedules. Parallel schedules, hierarchies and
-//! serialization follow in M3 (see RFC 0004).
+//! events, resources, and schedules that run systems in parallel when their
+//! declared access allows. Hierarchies and serialization follow in M3 (see
+//! RFC 0004).
 //!
 //! Any `Send + Sync + 'static` type is a [`Component`].
 //!
@@ -24,6 +25,7 @@ mod event;
 mod query;
 mod schedule;
 mod storage;
+mod system;
 mod world;
 
 pub use bundle::{Bundle, BundleSink, ComponentSet};
@@ -38,6 +40,7 @@ pub use query::{
 pub use schedule::Schedule;
 #[doc(hidden)]
 pub use storage::Ticks;
+pub use system::{Access, Commands, System, SystemContext};
 pub use world::{NoSuchEntity, World};
 
 /// Data attached to an entity. Implemented for every `Send + Sync + 'static`

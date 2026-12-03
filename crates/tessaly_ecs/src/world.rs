@@ -120,7 +120,60 @@ impl World {
 
     /// Creates an entity with the components in `bundle`.
     pub fn spawn<B: Bundle>(&mut self, bundle: B) -> Entity {
-        let archetype = match self.by_bundle.get(&TypeId::of::<B>()) {
+        let archetype = self.bundle_archetype::<B>();
+        let row = self.archetypes[archetype].len();
+        let entity = self.entities.alloc(Location { archetype, row });
+        self.write_bundle(archetype, entity, bundle);
+        entity
+    }
+
+    /// Creates an entity that [`Commands::spawn`](crate::Commands::spawn)
+    /// reserved, with the components in `bundle`. Returns `false` (and
+    /// drops the bundle) if `entity` is not such an entity.
+    pub(crate) fn spawn_reserved<B: Bundle>(&mut self, entity: Entity, bundle: B) -> bool {
+        let archetype = self.bundle_archetype::<B>();
+        let row = self.archetypes[archetype].len();
+        if !self.entities.place(entity, Location { archetype, row }) {
+            return false;
+        }
+        self.write_bundle(archetype, entity, bundle);
+        true
+    }
+
+    /// The archetypes, the resources and the entities, borrowed separately
+    /// so a schedule can hand them out to systems.
+    pub(crate) fn parts_mut(
+        &mut self,
+    ) -> (
+        &mut Vec<Archetype>,
+        &mut HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+        &Entities,
+    ) {
+        (&mut self.archetypes, &mut self.resources, &self.entities)
+    }
+
+    /// Advances the change tick for a stage of systems that run together.
+    pub(crate) fn begin_stage(&mut self) -> Tick {
+        self.change_tick += 1;
+        self.change_tick
+    }
+
+    pub(crate) fn flush_reserved(&mut self) {
+        self.entities.flush_reserved();
+    }
+
+    fn write_bundle<B: Bundle>(&mut self, archetype: usize, entity: Entity, bundle: B) {
+        let archetype = &mut self.archetypes[archetype];
+        archetype.entities.push(entity);
+        bundle.write(&mut BundleSink {
+            archetype,
+            tick: self.change_tick,
+        });
+    }
+
+    /// The archetype for the components of `B`.
+    fn bundle_archetype<B: Bundle>(&mut self) -> usize {
+        match self.by_bundle.get(&TypeId::of::<B>()) {
             Some(&a) => a,
             None => {
                 let mut set = ComponentSet::default();
@@ -130,16 +183,7 @@ impl World {
                 self.by_bundle.insert(TypeId::of::<B>(), a);
                 a
             }
-        };
-        let row = self.archetypes[archetype].len();
-        let entity = self.entities.alloc(Location { archetype, row });
-        let archetype = &mut self.archetypes[archetype];
-        archetype.entities.push(entity);
-        bundle.write(&mut BundleSink {
-            archetype,
-            tick: self.change_tick,
-        });
-        entity
+        }
     }
 
     /// Removes an entity and drops its components. Returns `false` if it did
@@ -275,15 +319,15 @@ impl World {
             .iter()
             .filter(|a| a.len() > 0 && matches(&access, &a.types) && F::matches_archetype(&a.types))
             .map(|a| {
-                let mask = F::row_mask(&a.types, &a.ticks, self.last_run);
-                let slice = Q::fetch(&mut Fetcher::shared(
+                let mut fetcher = Fetcher::shared(
                     &a.types,
                     &a.columns,
                     &a.ticks,
                     &a.entities,
                     self.change_tick,
-                ));
-                (slice, mask)
+                );
+                let mask = F::row_mask(&fetcher, self.last_run);
+                (Q::fetch(&mut fetcher), mask)
             })
             .collect();
         Query::new(slices)
@@ -312,21 +356,15 @@ impl World {
             .iter_mut()
             .filter(|a| a.len() > 0 && matches(&access, &a.types) && F::matches_archetype(&a.types))
             .map(|a| {
-                let mask = F::row_mask(&a.types, &a.ticks, last_run);
                 let Archetype {
                     types,
                     columns,
                     ticks,
                     entities,
                 } = a;
-                let slice = Q::fetch(&mut Fetcher::exclusive(
-                    types,
-                    columns,
-                    ticks,
-                    entities,
-                    change_tick,
-                ));
-                (slice, mask)
+                let mut fetcher = Fetcher::exclusive(types, columns, ticks, entities, change_tick);
+                let mask = F::row_mask(&fetcher, last_run);
+                (Q::fetch(&mut fetcher), mask)
             })
             .collect();
         Query::new(slices)

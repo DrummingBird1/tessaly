@@ -73,8 +73,9 @@ publishing v0.1 ([RELEASING.md](RELEASING.md)). The
 
 Status: in progress, following [RFC 0004](rfcs/0004-full-ecs.md). The ECS
 has change detection (`Mut<T>`, `Added` and `Changed` filters), `With` and
-`Without` filters, and events. Next: parallel schedules with commands, then
-hierarchies, then serialization.
+`Without` filters, events, and schedules that run systems in parallel when
+their declared access allows, with deferred commands. Next: hierarchies, then
+serialization.
 
 - Full ECS: parallel schedules, events, hierarchies, change detection,
   serialization with stable entity IDs (designed for networking later).

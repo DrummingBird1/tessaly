@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tessaly_jobs::JobSystem;
 
 use crate::{
-    Added, Changed, Entity, EventCursor, Events, NoSuchEntity, Schedule, With, Without, World,
+    Added, Changed, Entity, EventCursor, Events, NoSuchEntity, Schedule, System, With, Without,
+    World,
 };
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -383,4 +384,236 @@ fn events_live_for_two_runs() {
             .count(),
         0
     );
+}
+
+fn integrate() -> System {
+    System::new("integrate", |ctx| {
+        for (mut p, v) in ctx.query::<(&mut Pos, &Vel)>() {
+            p.0 += v.0;
+        }
+    })
+    .writes::<Pos>()
+    .reads::<Vel>()
+}
+
+#[test]
+fn stages_group_systems_without_conflicts() {
+    let mut schedule = Schedule::new();
+    schedule
+        .add(integrate())
+        .add(System::new("names", |_| {}).reads::<Name>())
+        // Reads what `integrate` writes: a new stage, which `damp` joins.
+        .add(System::new("read positions", |_| {}).reads::<Pos>())
+        .add(System::new("damp", |_| {}).writes::<Vel>())
+        .add_system(|_: &mut World| {})
+        .add(System::new("after", |_| {}).reads::<Pos>());
+    let stages: Vec<usize> = schedule.stages().iter().map(Vec::len).collect();
+    assert_eq!(stages, [2, 2, 1, 1]);
+}
+
+#[test]
+fn parallel_schedule_matches_sequential() {
+    #[derive(Default)]
+    struct Total(f32);
+
+    let build = || {
+        let mut schedule = Schedule::new();
+        schedule
+            .add(integrate())
+            .add(
+                System::new("count names", |ctx| {
+                    let n = ctx.query::<&Name>().len();
+                    ctx.resource_mut::<Total>().unwrap().0 += n as f32;
+                })
+                .reads::<Name>()
+                .writes_resource::<Total>(),
+            )
+            .add(
+                System::new("sum", |ctx| {
+                    let sum: f32 = ctx.query::<&Pos>().into_iter().map(|p| p.0).sum();
+                    ctx.resource_mut::<Total>().unwrap().0 += sum;
+                })
+                .reads::<Pos>()
+                .writes_resource::<Total>(),
+            );
+        schedule
+    };
+    let world = || {
+        let mut world = World::new();
+        world.insert_resource(Total::default());
+        for i in 0..100 {
+            world.spawn((Pos(i as f32), Vel(1.0)));
+            if i % 2 == 0 {
+                world.spawn((Pos(0.0), Vel(0.5), Name("n")));
+            }
+        }
+        world
+    };
+    let jobs = JobSystem::new(3);
+    let (mut a, mut b) = (world(), world());
+    let (mut sa, mut sb) = (build(), build());
+    for _ in 0..3 {
+        sa.run(&mut a);
+        sb.run_parallel(&mut b, &jobs);
+    }
+    assert_eq!(
+        a.resource::<Total>().unwrap().0,
+        b.resource::<Total>().unwrap().0
+    );
+    assert!(a.resource::<Total>().unwrap().0 > 0.0);
+}
+
+#[test]
+fn systems_in_one_stage_run_at_the_same_time() {
+    use std::sync::mpsc;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    // Each system signals the other and waits for its signal. Run one after
+    // the other, the first would time out.
+    let (to_b, from_a) = mpsc::channel::<()>();
+    let (to_a, from_b) = mpsc::channel::<()>();
+    let from_a = Arc::new(Mutex::new(from_a));
+    let from_b = Arc::new(Mutex::new(from_b));
+    let met = Arc::new(AtomicUsize::new(0));
+    let mut schedule = Schedule::new();
+    let (met_a, met_b) = (met.clone(), met.clone());
+    schedule
+        .add(
+            System::new("a", move |_| {
+                to_b.send(()).unwrap();
+                if from_b
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10))
+                    .is_ok()
+                {
+                    met_a.fetch_add(1, Ordering::SeqCst);
+                }
+            })
+            .writes::<Pos>(),
+        )
+        .add(
+            System::new("b", move |_| {
+                to_a.send(()).unwrap();
+                if from_a
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10))
+                    .is_ok()
+                {
+                    met_b.fetch_add(1, Ordering::SeqCst);
+                }
+            })
+            .writes::<Vel>(),
+        );
+    assert_eq!(schedule.stages().len(), 1);
+    let jobs = JobSystem::new(2);
+    schedule.run_parallel(&mut World::new(), &jobs);
+    assert_eq!(met.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+#[should_panic(expected = "system `sneaky` writes component")]
+fn undeclared_access_panics() {
+    let mut schedule = Schedule::new();
+    schedule.add(
+        System::new("sneaky", |ctx| {
+            for mut p in ctx.query::<&mut Pos>() {
+                p.0 = 0.0;
+            }
+        })
+        .reads::<Pos>(),
+    );
+    let mut world = World::new();
+    world.spawn((Pos(1.0),));
+    schedule.run(&mut world);
+}
+
+#[test]
+fn commands_apply_after_the_stage() {
+    let mut world = World::new();
+    let old = world.spawn((Pos(1.0), Vel(0.0)));
+    let mut schedule = Schedule::new();
+    schedule.add(
+        System::new("spawner", move |ctx| {
+            let n = ctx.query::<&Pos>().len();
+            let mut commands = ctx.commands();
+            let child = commands.spawn((Pos(n as f32), Name("new")));
+            commands.insert(child, Vel(2.0));
+            commands.despawn(old);
+            commands.remove::<Vel>(old);
+        })
+        .reads::<Pos>(),
+    );
+    schedule.run(&mut world);
+    assert!(!world.contains(old));
+    let spawned: Vec<(f32, f32)> = world
+        .query::<(&Pos, &Vel, &Name)>()
+        .into_iter()
+        .map(|(p, v, _)| (p.0, v.0))
+        .collect();
+    assert_eq!(spawned, [(1.0, 2.0)]);
+    // The second run spawns another entity; `old` is already gone.
+    schedule.run(&mut world);
+    assert_eq!(world.len(), 2);
+}
+
+#[test]
+fn parallel_systems_see_their_own_changes() {
+    #[derive(Default)]
+    struct Seen(Vec<usize>);
+
+    let mut world = World::new();
+    world.insert_resource(Seen::default());
+    let e = world.spawn((Pos(0.0),));
+    let mut schedule = Schedule::new();
+    let mut runs = 0;
+    schedule.add_system(move |world: &mut World| {
+        runs += 1;
+        if runs != 2 {
+            world.get_mut::<Pos>(e).unwrap().0 += 1.0;
+        }
+    });
+    schedule.add(
+        System::new("observer", |ctx| {
+            let n = ctx.query_filtered::<&Pos, Changed<Pos>>().len();
+            ctx.resource_mut::<Seen>().unwrap().0.push(n);
+        })
+        .reads::<Pos>()
+        .writes_resource::<Seen>(),
+    );
+    let jobs = JobSystem::new(2);
+    for _ in 0..3 {
+        schedule.run_parallel(&mut world, &jobs);
+    }
+    assert_eq!(world.resource::<Seen>().unwrap().0, [1, 0, 1]);
+}
+
+#[test]
+fn systems_send_and_read_events() {
+    struct Ping(u32);
+
+    let mut world = World::new();
+    world.add_event::<Ping>();
+    world.insert_resource(0u32);
+    let mut schedule = Schedule::new();
+    let mut cursor = EventCursor::<Ping>::default();
+    schedule
+        .add(System::new("send", |ctx| ctx.send_event(Ping(2))).sends_events::<Ping>())
+        .add(
+            System::new("read", move |ctx| {
+                let sum: u32 = cursor
+                    .read(ctx.events::<Ping>().unwrap())
+                    .map(|p| p.0)
+                    .sum();
+                *ctx.resource_mut::<u32>().unwrap() += sum;
+            })
+            .reads_events::<Ping>()
+            .writes_resource::<u32>(),
+        );
+    for _ in 0..3 {
+        schedule.run(&mut world);
+    }
+    assert_eq!(*world.resource::<u32>().unwrap(), 6);
 }

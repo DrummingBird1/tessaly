@@ -40,22 +40,44 @@ pub type QueryItem<'w, Q> = <<Q as QueryData>::Slice<'w> as QuerySlice>::Item;
 pub struct ComponentAccess {
     pub(crate) type_id: TypeId,
     pub(crate) type_name: &'static str,
+    /// Whether matched entities must have the component.
     pub(crate) required: bool,
+    /// Whether the query writes it.
+    pub(crate) mutable: bool,
 }
 
 impl ComponentAccess {
-    fn of<T: Component>(required: bool) -> Self {
+    fn of<T: Component>(required: bool, mutable: bool) -> Self {
         Self {
             type_id: TypeId::of::<T>(),
             type_name: type_name::<T>(),
             required,
+            mutable,
         }
     }
 }
 
-enum ColumnRef<'w> {
-    Shared(&'w dyn AnyColumn),
+/// One column of an archetype, as a query or system may use it.
+pub(crate) enum ColumnRef<'w> {
+    Shared(&'w dyn AnyColumn, &'w Ticks),
     Mut(&'w mut dyn AnyColumn, &'w mut Ticks),
+}
+
+impl ColumnRef<'_> {
+    /// A shorter borrow of the same column.
+    pub(crate) fn reborrow(&mut self) -> ColumnRef<'_> {
+        match self {
+            Self::Shared(c, t) => ColumnRef::Shared(*c, t),
+            Self::Mut(c, t) => ColumnRef::Mut(&mut **c, t),
+        }
+    }
+
+    fn ticks(&self) -> &Ticks {
+        match self {
+            Self::Shared(_, t) => t,
+            Self::Mut(_, t) => t,
+        }
+    }
 }
 
 /// Hands out the columns of one archetype to a query.
@@ -71,7 +93,7 @@ impl<'w> Fetcher<'w> {
     pub(crate) fn shared(
         types: &'w [TypeId],
         columns: &'w [Box<dyn AnyColumn>],
-        _ticks: &'w [Ticks],
+        ticks: &'w [Ticks],
         entities: &'w [Entity],
         change_tick: Tick,
     ) -> Self {
@@ -79,11 +101,39 @@ impl<'w> Fetcher<'w> {
             types,
             columns: columns
                 .iter()
-                .map(|c| Some(ColumnRef::Shared(&**c)))
+                .zip(ticks)
+                .map(|(c, t)| Some(ColumnRef::Shared(&**c, t)))
                 .collect(),
             entities,
             change_tick,
         }
+    }
+
+    /// A fetcher over columns handed out one by one; `None` marks a column
+    /// the caller may not use.
+    pub(crate) fn from_refs(
+        types: &'w [TypeId],
+        columns: Vec<Option<ColumnRef<'w>>>,
+        entities: &'w [Entity],
+        change_tick: Tick,
+    ) -> Self {
+        Self {
+            types,
+            columns,
+            entities,
+            change_tick,
+        }
+    }
+
+    /// The ticks of the `ty` column, if the archetype has it.
+    fn ticks(&self, ty: TypeId) -> Option<&Ticks> {
+        let i = self.types.binary_search(&ty).ok()?;
+        Some(
+            self.columns[i]
+                .as_ref()
+                .expect("filters read only columns the query may use")
+                .ticks(),
+        )
     }
 
     pub(crate) fn exclusive(
@@ -116,7 +166,7 @@ impl<'w> Fetcher<'w> {
 
     fn take_ref<T: Component>(&mut self) -> Option<&'w [T]> {
         let column: &'w dyn AnyColumn = match self.take(TypeId::of::<T>())? {
-            ColumnRef::Shared(c) => c,
+            ColumnRef::Shared(c, _) => c,
             ColumnRef::Mut(c, _) => c,
         };
         Some(&downcast::<T>(column).0)
@@ -129,7 +179,7 @@ impl<'w> Fetcher<'w> {
                 changed: &mut ticks.changed,
                 tick: self.change_tick,
             }),
-            ColumnRef::Shared(_) => unreachable!("a read-only query asked for &mut access"),
+            ColumnRef::Shared(..) => unreachable!("a read-only query asked for &mut access"),
         }
     }
 }
@@ -334,7 +384,7 @@ impl<T: Component> QueryData for &T {
     type Slice<'w> = &'w [T];
 
     fn access(out: &mut Vec<ComponentAccess>) {
-        out.push(ComponentAccess::of::<T>(true));
+        out.push(ComponentAccess::of::<T>(true, false));
     }
 
     fn fetch<'w>(fetcher: &mut Fetcher<'w>) -> Self::Slice<'w> {
@@ -348,7 +398,7 @@ impl<T: Component> QueryData for &mut T {
     type Slice<'w> = MutSlice<'w, T>;
 
     fn access(out: &mut Vec<ComponentAccess>) {
-        out.push(ComponentAccess::of::<T>(true));
+        out.push(ComponentAccess::of::<T>(true, true));
     }
 
     fn fetch<'w>(fetcher: &mut Fetcher<'w>) -> Self::Slice<'w> {
@@ -372,7 +422,7 @@ impl<T: Component> QueryData for Option<&T> {
     type Slice<'w> = OptionSlice<&'w [T]>;
 
     fn access(out: &mut Vec<ComponentAccess>) {
-        out.push(ComponentAccess::of::<T>(false));
+        out.push(ComponentAccess::of::<T>(false, false));
     }
 
     fn fetch<'w>(fetcher: &mut Fetcher<'w>) -> Self::Slice<'w> {
@@ -389,7 +439,7 @@ impl<T: Component> QueryData for Option<&mut T> {
     type Slice<'w> = OptionSlice<MutSlice<'w, T>>;
 
     fn access(out: &mut Vec<ComponentAccess>) {
-        out.push(ComponentAccess::of::<T>(false));
+        out.push(ComponentAccess::of::<T>(false, true));
     }
 
     fn fetch<'w>(fetcher: &mut Fetcher<'w>) -> Self::Slice<'w> {
@@ -639,9 +689,12 @@ pub trait QueryFilter {
     /// can pass.
     #[doc(hidden)]
     fn matches_archetype(types: &[TypeId]) -> bool;
-    /// Which rows pass, given the archetype's ticks; `None` means all.
+    /// Which rows pass; `None` means all.
     #[doc(hidden)]
-    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>>;
+    fn row_mask(fetcher: &Fetcher<'_>, last_run: Tick) -> Option<Vec<bool>>;
+    /// The components whose values (or ticks) the filter reads.
+    #[doc(hidden)]
+    fn access(_out: &mut Vec<ComponentAccess>) {}
 }
 
 /// Passes entities that have a `T`, without reading it.
@@ -663,7 +716,7 @@ impl<T: Component> QueryFilter for With<T> {
         types.binary_search(&TypeId::of::<T>()).is_ok()
     }
 
-    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+    fn row_mask(_: &Fetcher<'_>, _: Tick) -> Option<Vec<bool>> {
         None
     }
 }
@@ -673,21 +726,20 @@ impl<T: Component> QueryFilter for Without<T> {
         types.binary_search(&TypeId::of::<T>()).is_err()
     }
 
-    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+    fn row_mask(_: &Fetcher<'_>, _: Tick) -> Option<Vec<bool>> {
         None
     }
 }
 
 fn tick_mask<T: Component>(
-    types: &[TypeId],
-    ticks: &[Ticks],
+    fetcher: &Fetcher<'_>,
     last_run: Tick,
     which: fn(&Ticks) -> &[Tick],
 ) -> Option<Vec<bool>> {
-    let i = types
-        .binary_search(&TypeId::of::<T>())
+    let ticks = fetcher
+        .ticks(TypeId::of::<T>())
         .expect("archetype matched the filter");
-    Some(which(&ticks[i]).iter().map(|&t| t > last_run).collect())
+    Some(which(ticks).iter().map(|&t| t > last_run).collect())
 }
 
 impl<T: Component> QueryFilter for Added<T> {
@@ -695,8 +747,12 @@ impl<T: Component> QueryFilter for Added<T> {
         With::<T>::matches_archetype(types)
     }
 
-    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
-        tick_mask::<T>(types, ticks, last_run, |t| &t.added)
+    fn row_mask(fetcher: &Fetcher<'_>, last_run: Tick) -> Option<Vec<bool>> {
+        tick_mask::<T>(fetcher, last_run, |t| &t.added)
+    }
+
+    fn access(out: &mut Vec<ComponentAccess>) {
+        out.push(ComponentAccess::of::<T>(true, false));
     }
 }
 
@@ -705,8 +761,12 @@ impl<T: Component> QueryFilter for Changed<T> {
         With::<T>::matches_archetype(types)
     }
 
-    fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
-        tick_mask::<T>(types, ticks, last_run, |t| &t.changed)
+    fn row_mask(fetcher: &Fetcher<'_>, last_run: Tick) -> Option<Vec<bool>> {
+        tick_mask::<T>(fetcher, last_run, |t| &t.changed)
+    }
+
+    fn access(out: &mut Vec<ComponentAccess>) {
+        out.push(ComponentAccess::of::<T>(true, false));
     }
 }
 
@@ -715,7 +775,7 @@ impl QueryFilter for () {
         true
     }
 
-    fn row_mask(_: &[TypeId], _: &[Ticks], _: Tick) -> Option<Vec<bool>> {
+    fn row_mask(_: &Fetcher<'_>, _: Tick) -> Option<Vec<bool>> {
         None
     }
 }
@@ -739,10 +799,14 @@ macro_rules! impl_filter_tuple {
                 $($name::matches_archetype(types))&&+
             }
 
-            fn row_mask(types: &[TypeId], ticks: &[Ticks], last_run: Tick) -> Option<Vec<bool>> {
+            fn row_mask(fetcher: &Fetcher<'_>, last_run: Tick) -> Option<Vec<bool>> {
                 let mask = None;
-                $(let mask = and_masks(mask, $name::row_mask(types, ticks, last_run));)+
+                $(let mask = and_masks(mask, $name::row_mask(fetcher, last_run));)+
                 mask
+            }
+
+            fn access(out: &mut Vec<ComponentAccess>) {
+                $($name::access(out);)+
             }
         }
     };

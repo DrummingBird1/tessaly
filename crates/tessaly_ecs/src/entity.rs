@@ -1,6 +1,7 @@
 //! Entity identifiers and their allocation.
 
 use std::fmt;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Identifies an entity in a [`World`](crate::World).
 ///
@@ -63,6 +64,9 @@ pub(crate) struct Entities {
     slots: Vec<Slot>,
     free: Vec<u32>,
     alive: usize,
+    /// Indices handed out by [`reserve`](Self::reserve) past the end of
+    /// `slots`, which [`flush_reserved`](Self::flush_reserved) creates.
+    reserved: AtomicU32,
 }
 
 impl Entities {
@@ -115,5 +119,40 @@ impl Entities {
 
     pub fn len(&self) -> usize {
         self.alive
+    }
+
+    /// Reserves an entity ID through a shared reference, for commands
+    /// recorded while systems run. The entity does not exist until it is
+    /// [placed](Self::place) after [`flush_reserved`](Self::flush_reserved).
+    pub fn reserve(&self) -> Entity {
+        let n = self.reserved.fetch_add(1, Ordering::Relaxed);
+        let index =
+            u32::try_from(self.slots.len() + n as usize).expect("more than u32::MAX entities");
+        Entity {
+            index,
+            generation: 0,
+        }
+    }
+
+    /// Creates the slots of reserved entities, still without a location.
+    pub fn flush_reserved(&mut self) {
+        let n = std::mem::take(self.reserved.get_mut());
+        self.slots.extend((0..n).map(|_| Slot {
+            generation: 0,
+            location: None,
+        }));
+    }
+
+    /// Gives a reserved entity its location. Returns `false` if the entity
+    /// is not a reserved one waiting for it.
+    pub fn place(&mut self, entity: Entity, location: Location) -> bool {
+        match self.slots.get_mut(entity.index as usize) {
+            Some(slot) if slot.generation == entity.generation && slot.location.is_none() => {
+                slot.location = Some(location);
+                self.alive += 1;
+                true
+            }
+            _ => false,
+        }
     }
 }
