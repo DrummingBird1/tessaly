@@ -71,7 +71,7 @@ fn reference_world() -> World {
             angular: Vec3::ZERO,
         },
         tessaly_script::Script::new("scripts/robot.wasm"),
-        AudioListener::default(),
+        AudioListener,
     ));
     let model = world.spawn((
         Name::new("Robot model"),
