@@ -95,7 +95,7 @@ The same examples run on Android as one app (tap to switch scenes); see
 |---|---|
 | `crates/tessaly` | The facade crate that re-exports the engine |
 | `crates/tessaly_*` | Engine subsystems (core, math, jobs, ecs, rhi, render, assets, ...) |
-| `crates/tessaly_render/shaders` | Slang shaders and their compiled SPIR-V |
+| `crates/tessaly_render/shaders` | Slang shaders and their compiled SPIR-V and DXIL |
 | `apps/editor` | The editor |
 | `apps/runtime` | The game launcher |
 | `docs/adr` | Architecture decision records |

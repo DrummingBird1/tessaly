@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::reflection::Reflection;
+use crate::reflection::{EntryPoint, Reflection, Stage};
 use crate::{Error, Result, io_error};
 
 /// Options for compiling a shader.
@@ -85,6 +85,12 @@ impl Compiler {
     }
 
     /// Compiles `source` into one SPIR-V module with all its entry points.
+    /// The source sees `TESSALY_TARGET_SPIRV` defined, and
+    /// `TESSALY_TARGET_DXIL` when compiled by
+    /// [`compile_dxil`](Self::compile_dxil).
+    ///
+    /// The reflection data lists the entry points, which
+    /// [`compile_dxil`](Self::compile_dxil) then compiles one by one.
     pub fn compile(&self, source: &Path, options: &CompileOptions) -> Result<CompiledShader> {
         let scratch = ScratchDir::new()?;
         let spv = scratch.0.join("out.spv");
@@ -95,6 +101,7 @@ impl Compiler {
         command
             .arg(source)
             .args(["-target", "spirv"])
+            .arg("-DTESSALY_TARGET_SPIRV=1")
             .arg("-fvk-use-entrypoint-name")
             .arg("-matrix-layout-column-major")
             .args(["-warnings-as-errors", "all"])
@@ -144,6 +151,59 @@ impl Compiler {
             reflection,
             dependencies,
         })
+    }
+}
+
+impl Compiler {
+    /// Compiles one entry point of `source` to DXIL for Direct3D 12
+    /// (Shader Model 6.6). `slangc` runs the DXC compiler for this, which
+    /// the Vulkan SDK includes.
+    pub fn compile_dxil(
+        &self,
+        source: &Path,
+        options: &CompileOptions,
+        entry_point: &EntryPoint,
+    ) -> Result<Vec<u8>> {
+        let stage = match &entry_point.stage {
+            Stage::Vertex => "vertex",
+            Stage::Fragment => "fragment",
+            Stage::Compute => "compute",
+            Stage::Other(name) => name.as_str(),
+        };
+        let scratch = ScratchDir::new()?;
+        let out = scratch.0.join("out.dxil");
+        let mut command = Command::new(&self.path);
+        command
+            .arg(source)
+            .args(["-target", "dxil", "-profile", "sm_6_6"])
+            .arg("-DTESSALY_TARGET_DXIL=1")
+            .args(["-entry", &entry_point.name, "-stage", stage])
+            .arg("-matrix-layout-column-major")
+            .args(["-warnings-as-errors", "all"])
+            .args(["-warnings-disable", "39001"])
+            .arg("-o")
+            .arg(&out);
+        for dir in &options.include_dirs {
+            command.arg("-I").arg(dir);
+        }
+        for (name, value) in &options.defines {
+            command.arg(format!("-D{name}={value}"));
+        }
+        if options.debug_info {
+            command.arg("-g");
+        } else {
+            command.arg("-O2");
+        }
+        let output = command.output().map_err(io_error(&self.path))?;
+        if !output.status.success() || !out.exists() {
+            let mut log = String::from_utf8_lossy(&output.stderr).into_owned();
+            log.push_str(&String::from_utf8_lossy(&output.stdout));
+            return Err(Error::Compile {
+                source_file: source.to_owned(),
+                log,
+            });
+        }
+        std::fs::read(&out).map_err(io_error(&out))
     }
 }
 
@@ -290,6 +350,17 @@ struct Push { float4 color; };
         assert_eq!(&compiled.code[..4], &0x0723_0203u32.to_le_bytes());
         assert_eq!(compiled.reflection.entry_points.len(), 1);
         assert_eq!(compiled.reflection.push_constant_size, Some(16));
+
+        let dxil = compiler
+            .compile_dxil(
+                &source,
+                &CompileOptions::default(),
+                &compiled.reflection.entry_points[0],
+            )
+            .unwrap();
+        // A DXIL container, signed: its digest is not all zeros.
+        assert_eq!(&dxil[..4], b"DXBC");
+        assert!(dxil[4..20].iter().any(|&byte| byte != 0));
 
         std::fs::write(&source, "this is not slang").unwrap();
         assert!(matches!(

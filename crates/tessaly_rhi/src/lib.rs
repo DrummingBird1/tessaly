@@ -35,8 +35,8 @@ pub use command::{
 pub use desc::{
     AddressMode, BlendMode, BufferDesc, BufferUsage, ColorTarget, CompareOp, ComputePipelineDesc,
     CullMode, DepthState, Filter, FrontFace, GraphicsPipelineDesc, MemoryLocation,
-    PrimitiveTopology, SamplerDesc, ShaderCode, TextureDesc, TextureUsage, VertexAttribute,
-    VertexBufferLayout, VertexFormat, VertexStepMode,
+    PrimitiveTopology, SamplerDesc, ShaderCode, ShaderModule, TextureDesc, TextureUsage,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 pub use device::{Device, DeviceInfo, Error, Frame, GpuTiming, Result};
 pub use format::Format;

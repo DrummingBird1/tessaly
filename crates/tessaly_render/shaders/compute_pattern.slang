@@ -1,6 +1,8 @@
 // Tests compute: `cs_main` writes one color per cell of a 16 by 16 grid into
 // a storage buffer, and a fullscreen pass draws the grid from that buffer.
 
+#include "vertex_id.slang"
+
 #include "bindless.slang"
 
 static const uint GRID = 16;
@@ -31,7 +33,7 @@ struct VsOut
 };
 
 [shader("vertex")]
-VsOut vs_main(uint id : SV_VulkanVertexID)
+VsOut vs_main(uint id : VERTEX_ID)
 {
     float2 uv = float2((id << 1) & 2, id & 2);
     VsOut output;
