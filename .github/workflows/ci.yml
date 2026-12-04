@@ -186,7 +186,7 @@ jobs:
           test -x "$bin/aarch64-linux-android30-clang"
           export CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang"
           export AR_aarch64_linux_android="$bin/llvm-ar"
-          cargo build --locked --target aarch64-linux-android             -p tessaly_script -p tessaly --features tessaly/script --lib
+          cargo build --locked --target aarch64-linux-android \n            -p tessaly_script -p tessaly --features tessaly/script --lib
       - name: Check the Android examples app
         run: >
           cargo clippy --locked --target aarch64-linux-android
