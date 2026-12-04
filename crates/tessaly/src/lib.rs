@@ -4,6 +4,25 @@
 //! instead of the individual `tessaly_*` crates, and start with
 //! `use tessaly::prelude::*;`. Every crate's error converts into
 //! [`Error`], so `?` works across them.
+//!
+//! A game opens a GPU device on whichever backend the platform has, through
+//! [`gpu::AnyDevice`], and builds its world with [`ecs`]:
+//!
+//! ```no_run
+//! use tessaly::ecs::World;
+//! use tessaly::gpu::{AnyDevice, Backend, DeviceOptions};
+//! use tessaly::math::{Transform, Vec3};
+//! use tessaly::rhi::Device;
+//!
+//! // Without a window: for tools, tests and servers. Games pass their window
+//! // to `AnyDevice::new` instead.
+//! let device = AnyDevice::new_headless(Backend::from_env(), &DeviceOptions::new("my game"))?;
+//! println!("rendering on {}", device.info().name);
+//!
+//! let mut world = World::new();
+//! world.spawn((Transform::from_translation(Vec3::new(0.0, 1.0, 0.0)),));
+//! # Ok::<(), tessaly::Error>(())
+//! ```
 
 mod error;
 pub mod gpu;
