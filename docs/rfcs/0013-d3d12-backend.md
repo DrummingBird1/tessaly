@@ -1,8 +1,8 @@
 # RFC 0013: The Direct3D 12 backend
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-04)
 - **Author(s):** Tessaly contributors
-- **Pull request:** the pull request that adds this RFC
+- **Pull request:** [#39](https://github.com/DrummingBird1/tessaly/pull/39)
 
 ## Summary
 
@@ -145,3 +145,11 @@ directly; the RHI is not yet under semver (see RFC 0015). Code that uses
 - Whether D3D12 becomes the default on Windows, decided from the image
   tests and the benchmarks at the end of the work.
 - Async compute and copy queues, which neither backend uses yet.
+
+## Decision
+
+Accepted by the project lead on 2026-12-04. The lead waived the 7-day
+comment period for the M6 RFCs so that the milestone's work can start at
+once; the RFC process otherwise applies unchanged. Questions left open
+above are settled in the pull requests that implement this RFC and
+recorded in the development log.
