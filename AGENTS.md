@@ -51,6 +51,7 @@ cargo run -p tessaly_render --example pbr -- --frames 300
 cargo run -p tessaly_render --example atrium -- --frames 300
 cargo run -p tessaly_render --example physics -- --frames 300
 cargo run -p tessaly_render --features hot-reload --example viewer -- scene.gltf --watch   # reloads scene and shaders
+cargo run --release -p tessaly_render --example viewer -- assets/sponza.tscene --eye -10,2,-0.5 --look-at 10,4,0 --screenshot sponza.png   # Sponza; see CONTRIBUTING.md
 cargo run --release -p tessaly_render --features tracy --example atrium   # Tracy; see docs/PROFILING.md
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md

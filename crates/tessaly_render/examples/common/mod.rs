@@ -428,32 +428,50 @@ fn describe_timings(timings: &[GpuTiming]) -> String {
     format!("{:.2} ms ({})", frame.milliseconds, passes.join(", "))
 }
 
-/// The command line split into `--frames N` and everything else.
-fn parse_args() -> std::result::Result<(Option<u64>, Vec<String>), String> {
+/// The parsed command line.
+struct Args {
+    /// `--frames N`: stop after N frames.
+    frames: Option<u64>,
+    /// `--screenshot out.png`: draw offscreen and save the last frame.
+    screenshot: Option<std::path::PathBuf>,
+    /// Everything else, for examples with [`Example::ARGUMENTS`].
+    extra: Vec<String>,
+}
+
+/// The command line split into `--frames N`, `--screenshot out.png` and
+/// everything else.
+fn parse_args() -> std::result::Result<Args, String> {
     let mut args = std::env::args().skip(1);
-    let mut limit = None;
-    let mut extra = Vec::new();
+    let mut parsed = Args {
+        frames: None,
+        screenshot: None,
+        extra: Vec::new(),
+    };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--frames" => {
                 let value = args.next().ok_or("--frames needs a number")?;
-                limit = Some(
+                parsed.frames = Some(
                     value
                         .parse()
                         .map_err(|_| format!("invalid frame count: {value}"))?,
                 );
             }
-            _ => extra.push(arg),
+            "--screenshot" => {
+                let value = args.next().ok_or("--screenshot needs a file path")?;
+                parsed.screenshot = Some(value.into());
+            }
+            _ => parsed.extra.push(arg),
         }
     }
-    Ok((limit, extra))
+    Ok(parsed)
 }
 
 /// The command-line arguments other than `--frames N`, for examples with
 /// [`Example::ARGUMENTS`].
 #[allow(dead_code)] // Only some examples take arguments.
 pub fn extra_args() -> Vec<String> {
-    parse_args().map(|(_, extra)| extra).unwrap_or_default()
+    parse_args().map(|args| args.extra).unwrap_or_default()
 }
 
 /// Runs an example until its window is closed, or for `--frames N` frames.
@@ -464,17 +482,35 @@ pub fn extra_args() -> Vec<String> {
 pub fn run<E: Example>() -> ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     tessaly_core::profiling::start();
-    let frame_limit = match parse_args() {
-        Ok((_, extra)) if !E::ARGUMENTS && !extra.is_empty() => {
-            eprintln!("unknown argument: {}", extra[0]);
+    let args = match parse_args() {
+        Ok(args) if !E::ARGUMENTS && !args.extra.is_empty() => {
+            eprintln!("unknown argument: {}", args.extra[0]);
             return ExitCode::FAILURE;
         }
-        Ok((limit, _)) => limit,
+        Ok(args) => args,
         Err(err) => {
             eprintln!("{err}");
             return ExitCode::FAILURE;
         }
     };
+    if let Some(path) = &args.screenshot {
+        let frames = args.frames.unwrap_or(SCREENSHOT_FRAMES).max(1);
+        let result = screenshot::<E>(path, frames);
+        let errors = validation_error_count();
+        log::info!("screenshot frames: {frames}, validation errors: {errors}");
+        return match result {
+            Ok(()) if errors == 0 => {
+                log::info!("saved {}", path.display());
+                ExitCode::SUCCESS
+            }
+            Ok(()) => ExitCode::FAILURE,
+            Err(err) => {
+                log::error!("screenshot failed: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let frame_limit = args.frames;
     let event_loop = match EventLoop::new() {
         Ok(event_loop) => event_loop,
         Err(err) => {
@@ -511,6 +547,90 @@ pub fn run<E: Example>() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Frames drawn before a screenshot when `--frames` is not given: enough for
+/// temporal effects and exposure to settle.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+const SCREENSHOT_FRAMES: u64 = 60;
+/// Size of `--screenshot` images.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+const SCREENSHOT_SIZE: (u32, u32) = (1600, 900);
+
+/// Draws `frames` frames of an example offscreen, with no window and no
+/// input, and saves the last one as a PNG at `path`.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn screenshot<E: Example>(path: &std::path::Path, frames: u64) -> std::result::Result<(), String> {
+    use tessaly_rhi::{TextureDesc, TextureUsage};
+
+    let (width, height) = SCREENSHOT_SIZE;
+    // Rgba, not a swapchain's Bgra: the bytes go straight into the PNG.
+    let format = Format::Rgba8Srgb;
+    let desc = ContextDesc {
+        app_name: E::TITLE.to_owned(),
+        ..ContextDesc::default()
+    };
+    let device = VulkanDevice::new_headless(&desc).map_err(|e| e.to_string())?;
+    log::info!("rendering on {}", device.context().device_name());
+    let mut running = Running::<E> {
+        example: None,
+        format: Some(format),
+        transients: TransientTextures::new(),
+        device,
+    };
+    let target = running
+        .device
+        .create_texture(
+            &TextureDesc::new_2d(
+                width,
+                height,
+                format,
+                TextureUsage::COLOR_ATTACHMENT | TextureUsage::TRANSFER_SRC,
+            ),
+            "screenshot",
+        )
+        .map_err(|e| e.to_string())?;
+    let dt = 1.0 / 60.0;
+    let draw = |running: &mut Running<E>| -> Result<()> {
+        running.example = Some(E::new(&mut running.device, format)?);
+        let input = CameraInput::default();
+        for frame in 0..frames {
+            let time = frame as f32 * dt;
+            running
+                .device
+                .begin_frame()?
+                .expect("headless frames always run");
+            let example = running.example.as_mut().expect("created above");
+            example.update(time, dt, &input);
+            let mut graph = RenderGraph::new();
+            let output = graph.import_texture(
+                "screenshot",
+                target,
+                Access::Undefined,
+                Some(Access::TransferSrc),
+            );
+            example.render(&mut running.device, &mut graph, output, width, height, time);
+            graph.execute(&mut running.device, &mut running.transients)?;
+            running.device.end_frame()?;
+        }
+        running.device.wait_idle()
+    };
+    let drawn = draw(&mut running);
+    let pixels = drawn.and_then(|()| running.device.read_texture(target, Access::TransferSrc));
+    running.device.destroy_texture(target);
+    running.shut_down();
+    let pixels = pixels.map_err(|e| e.to_string())?;
+
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&pixels).map_err(|e| e.to_string())
 }
 
 /// Runs an example as an Android app, until the activity is destroyed.

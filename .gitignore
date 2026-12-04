@@ -1,4 +1,7 @@
 /target
+# Downloaded test scenes (see CONTRIBUTING.md). Their licenses do not allow
+# redistributing them here.
+/assets
 **/*.rs.bk
 *.pdb
 # Local, personal notes. Never committed.
