@@ -14,6 +14,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 - `tessaly::Error`, which every crate's error converts into, and
   `tessaly::prelude` (RFC 0015).
+- Scene and cooked files of each release are kept as test fixtures: later
+  releases must load them, or refuse an old cooked file by its version.
 
 ### Platforms
 

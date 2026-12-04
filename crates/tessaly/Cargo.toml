@@ -36,5 +36,9 @@ tessaly_rhi_vulkan.workspace = true
 tessaly_ui.workspace = true
 tessaly_script = { workspace = true, optional = true }
 
+[dev-dependencies]
+# The format fixtures save scripts' components too.
+tessaly_script.workspace = true
+
 [lints]
 workspace = true
