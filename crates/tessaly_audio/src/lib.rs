@@ -401,23 +401,14 @@ pub fn update_audio_at(world: &mut World, dt: f32, listener: Vec3, right: Vec3) 
         }
     }
 
-    let sources: Vec<(Entity, AudioSource, Vec3)> = world
-        .query::<(Entity, &AudioSource, Option<&GlobalTransform>)>()
-        .into_iter()
-        .map(|(entity, source, global)| {
-            let position = global.map_or(Vec3::ZERO, |g| g.0.w_axis.truncate());
-            (entity, source.clone(), position)
-        })
-        .collect();
-
     // Sources that went away or changed their sound stop.
     let stale: Vec<(Entity, VoiceId)> = audio
         .playing
         .iter()
-        .filter(|(entity, playing)| {
-            !sources
-                .iter()
-                .any(|(e, source, _)| e == *entity && source.sound == playing.sound)
+        .filter(|&(&entity, playing)| {
+            world
+                .get::<AudioSource>(entity)
+                .is_none_or(|source| source.sound != playing.sound)
         })
         .map(|(&entity, playing)| (entity, playing.voice))
         .collect();
@@ -426,8 +417,11 @@ pub fn update_audio_at(world: &mut World, dt: f32, listener: Vec3, right: Vec3) 
         audio.playing.remove(&entity);
     }
 
-    for (entity, source, position) in sources {
-        let gains = spatial_gains(&source, position, listener, right);
+    for (entity, source, global) in
+        world.query::<(Entity, &AudioSource, Option<&GlobalTransform>)>()
+    {
+        let position = global.map_or(Vec3::ZERO, |g| g.0.w_axis.truncate());
+        let gains = spatial_gains(source, position, listener, right);
         let pitch = source.pitch.max(0.0);
         if let Some(playing) = audio.playing.get(&entity) {
             let voice = playing.voice;
@@ -450,7 +444,7 @@ pub fn update_audio_at(world: &mut World, dt: f32, listener: Vec3, right: Vec3) 
             entity,
             Playing {
                 voice,
-                sound: source.sound,
+                sound: source.sound.clone(),
             },
         );
     }

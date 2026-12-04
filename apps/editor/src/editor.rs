@@ -349,7 +349,7 @@ impl Editor {
                 ("tessaly::Parent", Value::U64(parent)) => ids
                     .iter()
                     .position(|old| old == parent)
-                    .map_or(value.clone(), |i| Value::U64(new_ids[i])),
+                    .map_or_else(|| value.clone(), |i| Value::U64(new_ids[i])),
                 _ => value.clone(),
             }
         };
@@ -912,9 +912,10 @@ impl Editor {
                         .button(path.as_str())
                         .on_hover_text("Click to add to the world");
                     if response.clicked() {
-                        let name = Path::new(path)
-                            .file_stem()
-                            .map_or("Model".to_owned(), |s| s.to_string_lossy().into_owned());
+                        let name = Path::new(path).file_stem().map_or_else(
+                            || "Model".to_owned(),
+                            |s| s.to_string_lossy().into_owned(),
+                        );
                         self.create(&name, Some(path), None);
                     }
                 }

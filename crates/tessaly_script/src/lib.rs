@@ -183,6 +183,9 @@ impl ScriptHost {
     pub fn update(&mut self, world: &mut World, input: &ScriptInput, dt: f32) {
         self.time += f64::from(dt);
         self.sync(world);
+        // Copied once per frame and shared by every call.
+        let input = Arc::new(input.keys.clone());
+        let input = &input;
 
         let mut collisions = Vec::new();
         if let Some(events) = world.resource::<Events<CollisionEvent>>() {
@@ -291,7 +294,7 @@ impl ScriptHost {
     fn call(
         &mut self,
         world: &mut World,
-        input: &ScriptInput,
+        input: &Arc<HashSet<String>>,
         id: u64,
         f: impl FnOnce(&Bindings, &mut Store<HostState>) -> wasmtime::Result<()>,
     ) {
@@ -303,7 +306,7 @@ impl ScriptHost {
         }
         let state = instance.store.data_mut();
         state.world = std::mem::take(world);
-        state.input = input.keys.clone();
+        state.input = Arc::clone(input);
         state.time = self.time;
         let result = instance
             .store

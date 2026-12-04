@@ -4,6 +4,18 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Fewer copies per frame in audio and scripts (polish)
+
+- `update_audio` copied every `AudioSource`, its file name included, into
+  a list each frame, and then looked each playing voice up in that list,
+  which grew with the square of the number of sources. It now reads the
+  sources in place and copies a name only when a sound starts.
+- `ScriptHost` copied the set of held keys into every script instance
+  before every call. It now copies it once per frame and the instances
+  share it.
+- Two places in the editor and one in `propagate_transforms` built values
+  or lists they did not need.
+
 ## 2026-12-04: Audio checked at the sound card, and validation restored locally (polish)
 
 - Audio had only been tested by mixing in memory; nobody had listened to

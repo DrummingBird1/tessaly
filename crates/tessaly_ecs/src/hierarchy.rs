@@ -184,11 +184,8 @@ pub fn propagate_transforms(world: &mut World) {
             .expect("entity was just queried");
     }
 
-    let roots: Vec<Entity> = world
+    let mut stack: Vec<(Entity, Mat4, bool)> = world
         .query_filtered::<Entity, (With<Transform>, Without<Parent>)>()
-        .into_iter()
-        .collect();
-    let mut stack: Vec<(Entity, Mat4, bool)> = roots
         .into_iter()
         .map(|root| (root, Mat4::IDENTITY, false))
         .collect();
