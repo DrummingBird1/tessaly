@@ -10,6 +10,8 @@
 //! - [`encode`]: texture compression on the GPU, for cooking.
 //! - [`model`]: entities that show model files, for worlds built in the
 //!   editor.
+//! - [`camera`]: a first-person camera controller.
+//! - [`ui`]: drawing the in-game UI of `tessaly_ui`.
 //! - `egui` (feature `egui`): drawing egui user interfaces.
 //!
 //! Shaders shared by the renderer and its examples live in the crate's

@@ -1,6 +1,6 @@
 [package]
 name = "tessaly_core"
-description = "Foundation types shared by every Tessaly crate: logging, handles, allocators and profiling hooks."
+description = "Foundation types shared by every Tessaly crate: profiling hooks and file watching."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

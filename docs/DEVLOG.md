@@ -4,6 +4,19 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Documentation brought up to date (polish)
+
+- Some documents still described the engine as it was at earlier
+  milestones. The README called the ECS minimal and said that most other
+  crates were placeholders; only `tessaly_platform` and `apps/runtime`
+  are. CONTRIBUTING.md said image tests would come once their harness
+  existed, in M1. The changelog's Unreleased section said M5 had just
+  started, and the roadmap said M2 still lacked a standard test scene,
+  which Sponza now is.
+- `tessaly_core` promised logging, handles and allocators; it holds the
+  profiling hooks and file watching. `tessaly_render`'s crate
+  documentation now lists its `camera` and `ui` modules.
+
 ## 2026-12-04: Fewer copies per frame in audio and scripts (polish)
 
 - `update_audio` copied every `AudioSource`, its file name included, into

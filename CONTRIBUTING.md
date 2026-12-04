@@ -47,8 +47,8 @@ In addition:
   (`undocumented_unsafe_blocks`).
 - **Rendering is validation-clean.** Examples and tests that use the GPU must run
   without errors from the Vulkan validation layers (see below).
-- **New behavior has tests.** Rendering features get image-comparison tests once
-  that harness exists (milestone M1).
+- **New behavior has tests.** Rendering features get image-comparison tests
+  (`crates/tessaly_render/tests/image_compare.rs`).
 - **Performance-sensitive code has benchmarks**, and a pull request must not
   regress them without a reason. The benchmarks use criterion and live in each
   crate's `benches` directory. On every pull request, CI runs them on the base
