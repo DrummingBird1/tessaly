@@ -9,7 +9,12 @@
 //! ```text
 //! cargo run -p tessaly_render --example viewer -- scene.gltf
 //! cargo run -p tessaly_render --features hot-reload --example viewer -- scene.gltf --watch
+//! cargo run -p tessaly_render --example viewer -- Sponza.gltf --eye -10,2,-0.5 --look-at 10,4,0
 //! ```
+//!
+//! `--eye x,y,z` and `--look-at x,y,z` place the camera; without them it
+//! looks at the whole scene from outside. With `--screenshot out.png` the
+//! viewer draws offscreen and saves an image (see the shared runner).
 
 mod common;
 
@@ -49,15 +54,25 @@ fn load(device: &mut VulkanDevice, path: &Path) -> Result<SceneData> {
     Ok(data)
 }
 
-/// A camera that sees the whole scene, moving at a speed that suits its size.
-fn camera_for(scene: &GpuScene) -> FpsCamera {
+/// Parses `x,y,z`.
+fn parse_vec3(value: &str) -> Option<Vec3> {
+    let mut parts = value.split(',').map(|part| part.trim().parse::<f32>().ok());
+    let v = Vec3::new(parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(v)
+}
+
+/// A camera that sees the whole scene, moving at a speed that suits its size,
+/// unless `eye` and `look_at` place it.
+fn camera_for(scene: &GpuScene, eye: Option<Vec3>, look_at: Option<Vec3>) -> FpsCamera {
     let bounds = scene.bounds();
     let (center, size) = if bounds.is_empty() {
         (Vec3::ZERO, 1.0)
     } else {
         (bounds.center(), bounds.half_extents().length().max(0.01))
     };
-    let mut camera = FpsCamera::looking_at(center + Vec3::new(0.0, 0.4, 1.6) * size, center);
+    let target = look_at.unwrap_or(center);
+    let eye = eye.unwrap_or(target + Vec3::new(0.0, 0.4, 1.6) * size);
+    let mut camera = FpsCamera::looking_at(eye, target);
     camera.speed = size * 0.5;
     camera
 }
@@ -69,16 +84,31 @@ impl Example for Viewer {
     fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
         let mut path = None;
         let mut watch = false;
-        for arg in common::extra_args() {
+        let mut eye = None;
+        let mut look_at = None;
+        let mut args = common::extra_args().into_iter();
+        while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--watch" => watch = true,
+                "--eye" | "--look-at" => {
+                    let value = args
+                        .next()
+                        .and_then(|value| parse_vec3(&value))
+                        .ok_or_else(|| Error::InvalidUsage(format!("{arg} needs x,y,z")))?;
+                    if arg == "--eye" {
+                        eye = Some(value);
+                    } else {
+                        look_at = Some(value);
+                    }
+                }
                 _ if path.is_none() && !arg.starts_with("--") => path = Some(PathBuf::from(arg)),
                 _ => return Err(Error::InvalidUsage(format!("unknown argument: {arg}"))),
             }
         }
         let path = path.ok_or_else(|| {
             Error::InvalidUsage(
-                "usage: viewer <scene.gltf | scene.glb | scene.tscene> [--watch]".into(),
+                "usage: viewer <scene.gltf | scene.glb | scene.tscene> [--watch]                  [--eye x,y,z] [--look-at x,y,z]"
+                    .into(),
             )
         })?;
         let data = load(device, &path)?;
@@ -93,7 +123,7 @@ impl Example for Viewer {
         if watch && !cfg!(feature = "hot-reload") {
             log::warn!("--watch needs the hot-reload feature: cargo run --features hot-reload ...");
         }
-        let camera = camera_for(&scene);
+        let camera = camera_for(&scene, eye, look_at);
         Ok(Self {
             #[cfg(feature = "hot-reload")]
             watch: watch.then(|| hot_reload::Watch::new(&path)).flatten(),

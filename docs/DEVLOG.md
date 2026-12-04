@@ -4,6 +4,24 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Sponza, the standard test scene (polish)
+
+- The M2 plan called for Sponza or Bistro, and it waited for approval to
+  download one. Sponza from the Khronos sample assets is now the standard
+  scene. Its license (the Cryengine agreement) does not allow
+  redistributing it, so it is downloaded into `assets/`, which git
+  ignores, rather than checked in, and CI does not use it.
+- It worked as it was: 262,000 triangles, 25 materials and 69 textures,
+  with alpha-masked plants, imported from glTF in about a second in a
+  release build. `tessaly_cook` compresses its textures to BC on the GPU
+  in under five seconds, and the cooked file loads in under one. Drawing
+  it takes 0.5 ms of GPU time on an RTX 4070 SUPER, shadows included,
+  with no validation errors.
+- To look at it without a window, every render example now takes
+  `--screenshot out.png`, as the editor already did. The viewer's default
+  camera looks at a scene from outside, which for Sponza shows a brick
+  box, so `--eye` and `--look-at` place it in the nave.
+
 ## 2026-12-04: In-game UI, and M5 is done (M5, PR #28)
 
 - RFC 0012 builds text layout from two small crates instead of one large

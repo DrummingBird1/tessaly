@@ -55,9 +55,9 @@ tone mapping. Cooked textures are KTX2, compressed on the GPU by `tessaly_cook`
 test scene built in code, on Windows, Linux and Android. Each render pass is
 timed on the GPU, and Tracy profiling is available behind a feature
 ([PROFILING.md](PROFILING.md)). Benchmarks run on every pull request and
-annotate regressions, and Miri checks the job system. Still open: Sponza or
-Bistro as the standard scene, which waits for approval to download it, and
-publishing v0.1 ([RELEASING.md](RELEASING.md)). The
+annotate regressions, and Miri checks the job system. Sponza is the standard scene; it is downloaded, not
+checked in, because its license does not allow redistributing it
+([CONTRIBUTING.md](../CONTRIBUTING.md)). Still open: publishing v0.1 ([RELEASING.md](RELEASING.md)). The
 [development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.

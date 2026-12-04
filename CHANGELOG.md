@@ -91,6 +91,11 @@ gameplay.
 
 ### Rendering
 
+- Sponza is the standard test scene. It is downloaded into the ignored
+  `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
+  seconds and draws in 0.5 ms on a desktop GPU.
+- Every render example takes `--screenshot out.png`, which draws offscreen
+  and saves an image. The viewer takes `--eye x,y,z` and `--look-at x,y,z`.
 - `EguiRenderer` (feature `egui`) draws egui user interfaces with the
   render graph, including render-graph textures shown as egui images.
 - `CommandList::set_scissor` clips draws to a rectangle.

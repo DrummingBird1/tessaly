@@ -85,6 +85,29 @@ errors about usage flags your code never set, run without implicit layers:
 VK_LOADER_LAYERS_DISABLE="~implicit~" cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 ```
 
+## The standard test scene
+
+Sponza, from the Khronos glTF sample assets, is the scene for checking the
+renderer at scale. Its license does not allow redistributing it here, so
+download it into `assets/`, which git ignores:
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse   https://github.com/KhronosGroup/glTF-Sample-Assets.git assets/khronos-samples
+git -C assets/khronos-samples sparse-checkout set Models/Sponza
+```
+
+Walk through it, cook it, or save an image of it without opening a window:
+
+```sh
+SPONZA=assets/khronos-samples/Models/Sponza/glTF/Sponza.gltf
+cargo run --release -p tessaly_render --example viewer -- $SPONZA --eye -10,2,-0.5 --look-at 10,4,0
+cargo run --release -p tessaly_cook -- $SPONZA assets/sponza.tscene
+cargo run --release -p tessaly_render --example viewer -- assets/sponza.tscene --eye -10,2,-0.5 --look-at 10,4,0 --screenshot sponza.png
+```
+
+Every render example takes `--screenshot out.png`: it draws 60 frames
+offscreen (or `--frames N`) at 1600×900 and saves the last one.
+
 ## Image tests and shaders
 
 The tests in `crates/tessaly_render/tests/image_compare.rs` render scenes
