@@ -15,12 +15,14 @@ fn arm() -> (Vec<NodeData>, Vec<AnimationData>) {
             parent: None,
             transform: Transform::IDENTITY,
             mesh: None,
+            skin: None,
         },
         NodeData {
             name: "hand".to_owned(),
             parent: Some(0),
             transform: Transform::from_translation(Vec3::X),
             mesh: Some(0),
+            skin: None,
         },
     ];
     let turn = |name: &str, angle: f32| AnimationData {

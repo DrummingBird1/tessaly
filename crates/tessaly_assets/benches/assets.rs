@@ -32,6 +32,7 @@ fn scene() -> SceneData {
             parent: None,
             transform: Transform::default(),
             mesh: Some(i % 2),
+            skin: None,
         })
         .collect();
     SceneData {
@@ -40,6 +41,7 @@ fn scene() -> SceneData {
         textures: Vec::new(),
         nodes,
         animations: Vec::new(),
+        skins: Vec::new(),
     }
 }
 

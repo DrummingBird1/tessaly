@@ -2,16 +2,16 @@
 //!
 //! A little-endian binary file: the magic `TSCN`, a format version, then the
 //! textures (each a name and a KTX2 file, see [`crate::ktx2`]), materials,
-//! meshes, nodes and animations. Strings are UTF-8 with a `u32`
+//! meshes, skins, nodes and animations. Strings are UTF-8 with a `u32`
 //! length; optional indices use `u32::MAX` for "none". Reading validates
 //! every index and size, so corrupt files produce an error, not a panic or an
 //! out-of-bounds draw.
 
-use tessaly_math::{Aabb, Quat, Transform, Vec3};
+use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3};
 
 use crate::data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
-    NodeData, SceneData, Submesh, Vertex,
+    NodeData, SceneData, SkinData, SkinWeights, Submesh, Vertex,
 };
 use crate::error::{AssetError, Result};
 use crate::ktx2::{read_ktx2, write_ktx2};
@@ -19,7 +19,7 @@ use crate::ktx2::{read_ktx2, write_ktx2};
 const MAGIC: [u8; 4] = *b"TSCN";
 
 /// Version of the cooked format. Increase it on every incompatible change.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 const NONE: u32 = u32::MAX;
 
@@ -86,6 +86,22 @@ pub fn write_scene(scene: &SceneData) -> Vec<u8> {
         }
         w.f32s(&mesh.bounds.min.to_array());
         w.f32s(&mesh.bounds.max.to_array());
+        w.len(mesh.skin.len());
+        for s in &mesh.skin {
+            w.u32(u32::from(s.joints[0]) | (u32::from(s.joints[1]) << 16));
+            w.u32(u32::from(s.joints[2]) | (u32::from(s.joints[3]) << 16));
+            w.f32s(&s.weights);
+        }
+    }
+
+    w.len(scene.skins.len());
+    for skin in &scene.skins {
+        w.str(&skin.name);
+        w.len(skin.joints.len());
+        for (&joint, matrix) in skin.joints.iter().zip(&skin.inverse_bind) {
+            w.u32(joint);
+            w.f32s(&matrix.to_cols_array());
+        }
     }
 
     w.len(scene.nodes.len());
@@ -96,6 +112,7 @@ pub fn write_scene(scene: &SceneData) -> Vec<u8> {
         w.f32s(&n.transform.rotation.to_array());
         w.f32s(&n.transform.scale.to_array());
         w.opt(n.mesh);
+        w.opt(n.skin);
     }
 
     w.len(scene.animations.len());
@@ -230,17 +247,45 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
             min: Vec3::from_array(r.f32s()?),
             max: Vec3::from_array(r.f32s()?),
         };
+        let skin = (0..r.count(24)?)
+            .map(|_| {
+                let (a, b) = (r.u32()?, r.u32()?);
+                Ok(SkinWeights {
+                    joints: [a as u16, (a >> 16) as u16, b as u16, (b >> 16) as u16],
+                    weights: r.f32s()?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if !skin.is_empty() && skin.len() != vertices.len() {
+            return Err(invalid("a mesh's skin weights and vertices disagree"));
+        }
         scene.meshes.push(MeshData {
             name,
             vertices,
             indices,
             submeshes,
             bounds,
+            skin,
+        });
+    }
+
+    for _ in 0..r.count(8)? {
+        let name = r.str()?;
+        let mut joints = Vec::new();
+        let mut inverse_bind = Vec::new();
+        for _ in 0..r.count(68)? {
+            joints.push(r.u32()?);
+            inverse_bind.push(Mat4::from_cols_array(&r.f32s()?));
+        }
+        scene.skins.push(SkinData {
+            name,
+            joints,
+            inverse_bind,
         });
     }
 
     let mesh_count = scene.meshes.len();
-    for index in 0..r.count(48)? {
+    for index in 0..r.count(52)? {
         let name = r.str()?;
         let parent = r.opt_index(index, "parent node")?;
         let transform = Transform {
@@ -249,12 +294,22 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
             scale: Vec3::from_array(r.f32s()?),
         };
         let mesh = r.opt_index(mesh_count, "mesh")?;
+        let skin = r.opt_index(scene.skins.len(), "skin")?;
         scene.nodes.push(NodeData {
             name,
             parent,
             transform,
             mesh,
+            skin,
         });
+    }
+    if let Some(joint) = scene
+        .skins
+        .iter()
+        .flat_map(|s| &s.joints)
+        .find(|&&j| j as usize >= scene.nodes.len())
+    {
+        return Err(invalid(format!("joint node {joint} out of range")));
     }
 
     let node_count = scene.nodes.len();

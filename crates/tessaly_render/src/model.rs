@@ -14,14 +14,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tessaly_anim::{AnimationPlayer, node_matrices, pose};
-use tessaly_assets::{AnimationData, MaterialData, NodeData, SceneData, shapes};
+use tessaly_anim::{AnimationPlayer, node_matrices, pose, skin_matrices};
+use tessaly_assets::{AnimationData, MaterialData, NodeData, SceneData, SkinData, shapes};
 use tessaly_ecs::{Entity, GlobalTransform, SceneRegistry, World};
 use tessaly_math::{Aabb, Mat4, Transform, Vec3};
 use tessaly_rhi::{Device, Error, Result};
 
 use crate::encode::{CookTarget, encode_scene};
-use crate::scene::{GpuScene, Instance};
+use crate::scene::{GpuScene, Instance, SkinnedInstance};
 
 /// Shows the model at `path`, relative to the directory [`Models`] was
 /// created for, with forward slashes (`"props/crate.gltf"`), or one of the
@@ -76,6 +76,7 @@ pub fn builtin_scene(path: &str) -> Option<SceneData> {
         parent: None,
         transform: Transform::IDENTITY,
         mesh: Some(0),
+        skin: None,
     });
     Some(scene)
 }
@@ -99,6 +100,10 @@ pub fn load_scene_file<D: Device>(device: &mut D, path: &Path) -> Result<SceneDa
 struct Rig {
     nodes: Vec<NodeData>,
     animations: Vec<AnimationData>,
+    /// For each node, the skin its mesh is drawn with, if it is skinned.
+    node_skins: Vec<Option<SkinData>>,
+    /// The skinned instances of the file itself, in the rest pose.
+    base_skinned: Vec<SkinnedInstance>,
 }
 
 /// A model entity: where it is and how it is posed.
@@ -180,24 +185,41 @@ impl Models {
                 continue;
             };
             scene.instances.clear();
+            scene.skinned.clear();
             for &(entity, matrix, player) in users.get(path).map_or(&[][..], Vec::as_slice) {
                 match player.filter(|_| !rig.animations.is_empty()) {
                     Some(player) => {
                         let posed =
                             node_matrices(&rig.nodes, &pose(&rig.nodes, &rig.animations, player));
+                        for ((node, skin), transform) in
+                            rig.nodes.iter().zip(&rig.node_skins).zip(&posed)
+                        {
+                            let Some(mesh) = node.mesh else { continue };
+                            match skin {
+                                Some(skin) => scene.skinned.push(SkinnedInstance {
+                                    mesh,
+                                    transform: matrix,
+                                    joints: skin_matrices(skin, &posed),
+                                }),
+                                None => scene.instances.push(Instance {
+                                    mesh,
+                                    transform: matrix * *transform,
+                                }),
+                            }
+                        }
+                    }
+                    None => {
+                        scene.instances.extend(base.iter().map(|instance| Instance {
+                            mesh: instance.mesh,
+                            transform: matrix * instance.transform,
+                        }));
                         scene
-                            .instances
-                            .extend(rig.nodes.iter().zip(posed).filter_map(|(node, transform)| {
-                                Some(Instance {
-                                    mesh: node.mesh?,
-                                    transform: matrix * transform,
-                                })
+                            .skinned
+                            .extend(rig.base_skinned.iter().map(|s| SkinnedInstance {
+                                transform: matrix * s.transform,
+                                ..s.clone()
                             }));
                     }
-                    None => scene.instances.extend(base.iter().map(|instance| Instance {
-                        mesh: instance.mesh,
-                        transform: matrix * instance.transform,
-                    })),
                 }
                 // Animated models keep the bounds of their rest pose.
                 self.placed.push((entity, bounds.transformed(&matrix)));
@@ -216,6 +238,19 @@ impl Models {
         match data.and_then(|data| Ok((GpuScene::upload(device, &data)?, data))) {
             Ok((scene, data)) => {
                 let base = scene.instances.clone();
+                let base_skinned = scene.skinned.clone();
+                let node_skins = data
+                    .nodes
+                    .iter()
+                    .map(|node| {
+                        let skinned = node
+                            .mesh
+                            .is_some_and(|m| !data.meshes[m as usize].skin.is_empty());
+                        node.skin
+                            .filter(|_| skinned)
+                            .and_then(|s| data.skins.get(s as usize).cloned())
+                    })
+                    .collect();
                 let bounds = scene.bounds();
                 log::info!("loaded model {path}");
                 Entry::Loaded {
@@ -225,6 +260,8 @@ impl Models {
                     rig: Box::new(Rig {
                         nodes: data.nodes,
                         animations: data.animations,
+                        node_skins,
+                        base_skinned,
                     }),
                 }
             }
@@ -241,7 +278,11 @@ impl Models {
             .entries
             .iter()
             .filter_map(|(path, entry)| match entry {
-                Entry::Loaded { scene, .. } if !scene.instances.is_empty() => Some((path, scene)),
+                Entry::Loaded { scene, .. }
+                    if !scene.instances.is_empty() || !scene.skinned.is_empty() =>
+                {
+                    Some((path, scene))
+                }
                 _ => None,
             })
             .collect();

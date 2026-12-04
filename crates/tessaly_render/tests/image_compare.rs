@@ -1009,3 +1009,203 @@ fn animated_models_are_posed() {
     models.destroy(&mut device);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A tube skinned to two joints, its upper half bent sideways by the
+/// second joint, on a ground plane.
+fn skinned_tube_scene() -> tessaly_assets::SceneData {
+    use tessaly_assets::{
+        MaterialData, MeshData, NodeData, SceneData, SkinData, SkinWeights, Submesh, Vertex, shapes,
+    };
+    use tessaly_math::{Aabb, Mat4, Quat, Transform};
+
+    let (segments, rings, radius) = (24_u32, 17_u32, 0.25_f32);
+    let mut vertices = Vec::new();
+    let mut skin = Vec::new();
+    for ring in 0..rings {
+        let y = 2.0 * ring as f32 / (rings - 1) as f32;
+        // The upper joint's weight rises smoothly around the elbow.
+        let s = ((y - 0.7) / 0.6).clamp(0.0, 1.0);
+        let upper = s * s * (3.0 - 2.0 * s);
+        for segment in 0..=segments {
+            let angle = std::f32::consts::TAU * segment as f32 / segments as f32;
+            let (sin, cos) = angle.sin_cos();
+            vertices.push(Vertex {
+                position: [radius * cos, y, radius * sin],
+                normal: [cos, 0.0, sin],
+                uv: [segment as f32 / segments as f32, y / 2.0],
+                ..Vertex::default()
+            });
+            skin.push(SkinWeights {
+                joints: [0, 1, 0, 0],
+                weights: [1.0 - upper, upper, 0.0, 0.0],
+            });
+        }
+    }
+    let mut indices = Vec::new();
+    let row = segments + 1;
+    for ring in 0..rings - 1 {
+        for segment in 0..segments {
+            let a = ring * row + segment;
+            let (b, c, d) = (a + 1, a + row, a + row + 1);
+            indices.extend([a, c, b, b, c, d]);
+        }
+    }
+    tessaly_assets::generate_tangents(&mut vertices, &indices);
+    let tube = MeshData {
+        name: "tube".to_owned(),
+        bounds: Aabb::from_points(vertices.iter().map(|v| Vec3::from(v.position))),
+        submeshes: vec![Submesh {
+            first_index: 0,
+            index_count: indices.len() as u32,
+            material: 0,
+        }],
+        vertices,
+        indices,
+        skin,
+    };
+    let mut scene = SceneData::default();
+    for color in [[0.9, 0.35, 0.2, 1.0], [0.7, 0.7, 0.7, 1.0]] {
+        scene.materials.push(MaterialData {
+            base_color: color,
+            metallic: 0.0,
+            roughness: 0.5,
+            ..MaterialData::default()
+        });
+    }
+    scene.meshes.push(tube);
+    scene.meshes.push(shapes::plane(6.0, 1.0, 1));
+    let node = |name: &str, parent, transform, mesh, skin| NodeData {
+        name: name.to_owned(),
+        parent,
+        transform,
+        mesh,
+        skin,
+    };
+    scene
+        .nodes
+        .push(node("root", None, Transform::IDENTITY, None, None));
+    scene.nodes.push(node(
+        "elbow",
+        Some(0),
+        Transform {
+            translation: Vec3::Y,
+            rotation: Quat::from_rotation_z(-60f32.to_radians()),
+            scale: Vec3::ONE,
+        },
+        None,
+        None,
+    ));
+    // The skinned node's own transform does not move the mesh.
+    scene.nodes.push(node(
+        "tube",
+        None,
+        Transform::from_translation(Vec3::new(100.0, 0.0, 0.0)),
+        Some(0),
+        Some(0),
+    ));
+    scene
+        .nodes
+        .push(node("ground", None, Transform::IDENTITY, Some(1), None));
+    scene.skins.push(SkinData {
+        name: "arm".to_owned(),
+        joints: vec![0, 1],
+        inverse_bind: vec![Mat4::IDENTITY, Mat4::from_translation(-Vec3::Y)],
+    });
+    scene
+}
+
+#[test]
+fn skinning() {
+    use tessaly_render::{Camera, GpuScene, Lighting, SceneRenderer};
+
+    run_image_test("skinning", |device| {
+        let mut renderer = SceneRenderer::new(device, FORMAT).unwrap();
+        let scene = GpuScene::upload(device, &skinned_tube_scene()).unwrap();
+        assert_eq!((scene.instances.len(), scene.skinned.len()), (1, 1));
+        // The bent tube's bounds reach to the right of the elbow.
+        assert!(scene.bounds().max.x > 0.8, "{:?}", scene.bounds());
+        let camera = Camera::look_at(
+            Vec3::new(0.5, 2.0, 4.5),
+            Vec3::new(0.4, 1.0, 0.0),
+            45f32.to_radians(),
+        );
+        let mut stats = None;
+        let pixels = render(device, |device, graph, target| {
+            stats = Some(
+                renderer
+                    .add_to_graph(
+                        device,
+                        graph,
+                        &scene,
+                        &camera,
+                        &Lighting::default(),
+                        target,
+                        WIDTH,
+                        HEIGHT,
+                    )
+                    .unwrap(),
+            );
+        });
+        let stats = stats.unwrap();
+        assert_eq!((stats.instances, stats.visible_instances), (2, 2));
+        scene.destroy(device);
+        renderer.destroy(device);
+        pixels
+    });
+}
+
+#[test]
+fn models_pose_skinned_meshes() {
+    use tessaly_anim::AnimationPlayer;
+    use tessaly_assets::{AnimatedProperty, AnimationData, ChannelData, Interpolation};
+    use tessaly_ecs::World;
+    use tessaly_math::{Quat, Transform};
+    use tessaly_render::{Model, Models};
+
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let mut data = skinned_tube_scene();
+    // Straightens the elbow over one second.
+    data.animations.push(AnimationData {
+        name: "straighten".to_owned(),
+        duration: 1.0,
+        channels: vec![ChannelData {
+            node: 1,
+            property: AnimatedProperty::Rotation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 1.0],
+            values: vec![
+                Quat::from_rotation_z(-60f32.to_radians()).to_array(),
+                Quat::IDENTITY.to_array(),
+            ],
+        }],
+    });
+    let dir = std::env::temp_dir().join(format!("tessaly-skin-model-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("arm.tscene"), tessaly_assets::write_scene(&data)).unwrap();
+
+    let mut world = World::new();
+    world.spawn((Transform::IDENTITY, Model::new("arm.tscene")));
+    world.spawn((
+        Transform::from_translation(Vec3::X * 3.0),
+        Model::new("arm.tscene"),
+        AnimationPlayer {
+            time: 1.0,
+            looping: false,
+            ..AnimationPlayer::new("straighten")
+        },
+    ));
+    let mut models = Models::new(&dir);
+    models.update(&mut device, &world);
+    assert!(models.errors().is_empty(), "{:?}", models.errors());
+    let scene = models.scenes()[0];
+    assert_eq!((scene.instances.len(), scene.skinned.len()), (2, 2));
+    // The still arm keeps its bent elbow; the animated one is straight, so
+    // its elbow joint's skinning matrix is the identity.
+    let elbow = |i: usize| scene.skinned[i].joints[1];
+    assert!(!elbow(0).abs_diff_eq(tessaly_math::Mat4::IDENTITY, 1e-4));
+    assert!(elbow(1).abs_diff_eq(tessaly_math::Mat4::IDENTITY, 1e-4));
+    assert_eq!(scene.skinned[1].transform.w_axis.truncate(), Vec3::X * 3.0);
+    models.destroy(&mut device);
+    let _ = std::fs::remove_dir_all(&dir);
+}

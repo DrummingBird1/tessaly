@@ -45,6 +45,45 @@ pub struct MeshData {
     pub submeshes: Vec<Submesh>,
     /// Bounds of all vertices in object space.
     pub bounds: Aabb,
+    /// For skinned meshes, the joints and weights of each vertex; empty
+    /// otherwise.
+    pub skin: Vec<SkinWeights>,
+}
+
+/// The joints that move a vertex, and how much each one does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkinWeights {
+    /// Indices into the joints of the [`SkinData`] the mesh is drawn with.
+    pub joints: [u16; 4],
+    /// Weights of the joints, summing to 1.
+    pub weights: [f32; 4],
+}
+
+impl Default for SkinWeights {
+    /// The first joint alone.
+    fn default() -> Self {
+        Self {
+            joints: [0; 4],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        }
+    }
+}
+
+impl SkinWeights {
+    /// Size of one entry of [`MeshData::skin_bytes`] in bytes.
+    pub const SIZE: usize = 24;
+}
+
+/// A skeleton: the nodes that act as joints of skinned meshes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkinData {
+    /// Name from the source file, possibly empty.
+    pub name: String,
+    /// The joints, as indices into [`SceneData::nodes`].
+    pub joints: Vec<u32>,
+    /// For each joint, the matrix that takes the mesh from model space into
+    /// the joint's space in the bind pose.
+    pub inverse_bind: Vec<Mat4>,
 }
 
 impl MeshData {
@@ -60,6 +99,21 @@ impl MeshData {
                 .chain(&v.uv)
             {
                 bytes.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        bytes
+    }
+
+    /// The skin weights as little-endian bytes: four `u16` joints, then
+    /// four `f32` weights per vertex.
+    pub fn skin_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(self.skin.len() * SkinWeights::SIZE);
+        for s in &self.skin {
+            for j in s.joints {
+                bytes.extend_from_slice(&j.to_le_bytes());
+            }
+            for w in s.weights {
+                bytes.extend_from_slice(&w.to_le_bytes());
             }
         }
         bytes
@@ -268,6 +322,9 @@ pub struct NodeData {
     pub transform: Transform,
     /// Index into [`SceneData::meshes`].
     pub mesh: Option<u32>,
+    /// Index into [`SceneData::skins`] for a skinned mesh. A skinned mesh
+    /// follows its joints, and the node's own transform does not move it.
+    pub skin: Option<u32>,
 }
 
 /// The property of a node an animation channel drives.
@@ -333,6 +390,8 @@ pub struct SceneData {
     pub nodes: Vec<NodeData>,
     /// Animations of the nodes.
     pub animations: Vec<AnimationData>,
+    /// Skeletons of skinned meshes.
+    pub skins: Vec<SkinData>,
 }
 
 impl SceneData {

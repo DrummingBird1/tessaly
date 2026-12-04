@@ -318,6 +318,7 @@ pub fn atrium_scene() -> SceneData {
             parent: None,
             transform,
             mesh: Some(mesh),
+            skin: None,
         });
     };
     let add_mesh = |scene: &mut SceneData, mesh: MeshData| {

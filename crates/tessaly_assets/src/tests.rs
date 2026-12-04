@@ -299,3 +299,103 @@ fn rejects_bad_gltf() {
         Err(AssetError::Gltf(_))
     ));
 }
+
+/// A strip of two quads bent by two joints: the lower vertices follow the
+/// first joint, the upper ones the second, and the middle ones both.
+fn skinned_gltf() -> String {
+    let mut buffer = Vec::new();
+    let floats = |buffer: &mut Vec<u8>, values: &[f32]| {
+        buffer.extend(values.iter().flat_map(|f| f.to_le_bytes()));
+    };
+    // Positions: three rows of two vertices, y = 0, 1, 2.
+    for y in 0..3 {
+        floats(&mut buffer, &[0.0, y as f32, 0.0, 1.0, y as f32, 0.0]);
+    }
+    // Joints (unsigned bytes, four per vertex).
+    for joints in [[0u8, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, 0]] {
+        buffer.extend(joints);
+        buffer.extend(joints);
+    }
+    // Weights, not normalized in the middle row on purpose.
+    for weights in [
+        [1.0f32, 0.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+    ] {
+        floats(&mut buffer, &weights);
+        floats(&mut buffer, &weights);
+    }
+    // Indices.
+    for i in [0u16, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4] {
+        buffer.extend(i.to_le_bytes());
+    }
+    // Inverse bind matrices: the joints sit at y = 0 and y = 1.
+    for y in [0.0f32, -1.0] {
+        floats(
+            &mut buffer,
+            &[
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, y, 0.0, 1.0,
+            ],
+        );
+    }
+    assert_eq!(buffer.len(), 72 + 24 + 96 + 24 + 128);
+    format!(
+        r#"{{
+  "asset": {{ "version": "2.0" }},
+  "buffers": [{{ "byteLength": 344, "uri": "data:application/octet-stream;base64,{buffer}" }}],
+  "bufferViews": [
+    {{ "buffer": 0, "byteOffset": 0, "byteLength": 72 }},
+    {{ "buffer": 0, "byteOffset": 72, "byteLength": 24 }},
+    {{ "buffer": 0, "byteOffset": 96, "byteLength": 96 }},
+    {{ "buffer": 0, "byteOffset": 192, "byteLength": 24 }},
+    {{ "buffer": 0, "byteOffset": 216, "byteLength": 128 }}
+  ],
+  "accessors": [
+    {{ "bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3", "min": [0, 0, 0], "max": [1, 2, 0] }},
+    {{ "bufferView": 1, "componentType": 5121, "count": 6, "type": "VEC4" }},
+    {{ "bufferView": 2, "componentType": 5126, "count": 6, "type": "VEC4" }},
+    {{ "bufferView": 3, "componentType": 5123, "count": 12, "type": "SCALAR" }},
+    {{ "bufferView": 4, "componentType": 5126, "count": 2, "type": "MAT4" }}
+  ],
+  "meshes": [{{
+    "name": "strip",
+    "primitives": [{{ "attributes": {{ "POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2 }}, "indices": 3 }}]
+  }}],
+  "skins": [{{ "name": "arm", "inverseBindMatrices": 4, "joints": [1, 2] }}],
+  "nodes": [
+    {{ "name": "strip", "mesh": 0, "skin": 0 }},
+    {{ "name": "lower", "children": [2] }},
+    {{ "name": "upper", "translation": [0, 1, 0] }}
+  ],
+  "scenes": [{{ "nodes": [1, 0] }}],
+  "scene": 0
+}}"#,
+        buffer = base64(&buffer),
+    )
+}
+
+#[test]
+fn imports_skins() {
+    let scene = import_gltf_slice(skinned_gltf().as_bytes()).unwrap();
+    // The joints come first in the scene, so the mesh node is the last.
+    let names: Vec<&str> = scene.nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["lower", "upper", "strip"]);
+    assert_eq!(scene.nodes[2].skin, Some(0));
+    assert_eq!(scene.nodes[0].skin, None);
+    let skin = &scene.skins[0];
+    assert_eq!(skin.name, "arm");
+    assert_eq!(skin.joints, [0, 1]);
+    assert_eq!(skin.inverse_bind[1].w_axis.y, -1.0);
+    let mesh = &scene.meshes[0];
+    assert_eq!(mesh.skin.len(), mesh.vertices.len());
+    // Weights are normalized.
+    assert_eq!(mesh.skin[2].joints, [0, 1, 0, 0]);
+    assert_eq!(mesh.skin[2].weights, [0.5, 0.5, 0.0, 0.0]);
+    assert_eq!(mesh.skin_bytes().len(), 6 * crate::SkinWeights::SIZE);
+    // Skins survive cooking, and corrupt joints are caught.
+    let bytes = write_scene(&scene);
+    assert_eq!(read_scene(&bytes).unwrap(), scene);
+    let mut broken = scene.clone();
+    broken.skins[0].joints[1] = 99;
+    assert!(read_scene(&write_scene(&broken)).is_err());
+}

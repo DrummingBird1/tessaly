@@ -1541,6 +1541,7 @@ mod tests {
                 parent,
                 transform,
                 mesh,
+                skin: None,
             };
         scene.nodes.push(node(
             "tower",

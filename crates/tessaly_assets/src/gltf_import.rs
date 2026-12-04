@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use gltf::image::Format;
-use tessaly_math::{Aabb, Quat, Transform, Vec3};
+use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3};
 
 use crate::data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
-    NodeData, SceneData, Submesh, TextureData, TextureFormat, Vertex,
+    NodeData, SceneData, SkinData, SkinWeights, Submesh, TextureData, TextureFormat, Vertex,
 };
 use crate::error::{AssetError, Result};
 use crate::process::{generate_mips, generate_normals, generate_tangents};
@@ -41,6 +41,9 @@ struct Importer<'a> {
     meshes: HashMap<usize, u32>,
     /// glTF node to node index.
     nodes: HashMap<usize, u32>,
+    /// glTF skins in the order of their skin index, filled in after the
+    /// nodes because their joints are nodes.
+    skins: Vec<usize>,
 }
 
 impl<'a> Importer<'a> {
@@ -58,6 +61,7 @@ impl<'a> Importer<'a> {
             materials: HashMap::new(),
             meshes: HashMap::new(),
             nodes: HashMap::new(),
+            skins: Vec::new(),
         }
     }
 
@@ -73,10 +77,54 @@ impl<'a> Importer<'a> {
         for node in roots {
             self.node(&node, None)?;
         }
+        for (index, &skin) in self.skins.clone().iter().enumerate() {
+            let skin = document.skins().nth(skin).expect("a skin of this document");
+            let data = self.skin(&skin)?;
+            debug_assert_eq!(self.scene.skins.len(), index);
+            self.scene.skins.push(data);
+        }
         for animation in document.animations() {
             self.animation(&animation);
         }
         Ok(self.scene)
+    }
+
+    /// The joints and inverse bind matrices of a skin.
+    fn skin(&self, skin: &gltf::Skin<'_>) -> Result<SkinData> {
+        let name = skin.name().unwrap_or_default().to_owned();
+        let joints = skin
+            .joints()
+            .map(|joint| {
+                self.nodes.get(&joint.index()).copied().ok_or_else(|| {
+                    AssetError::Unsupported(format!(
+                        "skin {name:?}: joint {} is not in the scene",
+                        joint.index()
+                    ))
+                })
+            })
+            .collect::<Result<Vec<u32>>>()?;
+        let reader = skin.reader(|buffer| Some(&self.buffers[buffer.index()].0[..]));
+        let inverse_bind: Vec<Mat4> = match reader.read_inverse_bind_matrices() {
+            Some(matrices) => matrices.map(|m| Mat4::from_cols_array_2d(&m)).collect(),
+            None => vec![Mat4::IDENTITY; joints.len()],
+        };
+        if inverse_bind.len() != joints.len() {
+            return Err(AssetError::Unsupported(format!(
+                "skin {name:?}: {} joints but {} inverse bind matrices",
+                joints.len(),
+                inverse_bind.len()
+            )));
+        }
+        if joints.len() > usize::from(u16::MAX) {
+            return Err(AssetError::Unsupported(format!(
+                "skin {name:?}: more than 65535 joints"
+            )));
+        }
+        Ok(SkinData {
+            name,
+            joints,
+            inverse_bind,
+        })
     }
 
     /// Imports the channels of an animation that drive imported nodes'
@@ -155,6 +203,13 @@ impl<'a> Importer<'a> {
         };
         let index = u32::try_from(self.scene.nodes.len()).expect("fewer than 2^32 nodes");
         self.nodes.insert(node.index(), index);
+        let skin = node.skin().filter(|_| mesh.is_some()).map(|skin| {
+            let position = self.skins.iter().position(|&s| s == skin.index());
+            position.unwrap_or_else(|| {
+                self.skins.push(skin.index());
+                self.skins.len() - 1
+            }) as u32
+        });
         self.scene.nodes.push(NodeData {
             name: node.name().unwrap_or_default().to_owned(),
             parent,
@@ -164,6 +219,7 @@ impl<'a> Importer<'a> {
                 scale: Vec3::from(scale),
             },
             mesh,
+            skin,
         });
         for child in node.children() {
             self.node(&child, Some(index))?;
@@ -181,6 +237,7 @@ impl<'a> Importer<'a> {
             indices: Vec::new(),
             submeshes: Vec::new(),
             bounds: Aabb::EMPTY,
+            skin: Vec::new(),
         };
         for primitive in mesh.primitives() {
             if primitive.mode() != gltf::mesh::Mode::Triangles {
@@ -192,8 +249,18 @@ impl<'a> Importer<'a> {
                 continue;
             }
             let material = self.material(&primitive.material())?;
-            let (vertices, indices) = self.primitive(&primitive, &data.name)?;
+            let (vertices, indices, skin) = self.primitive(&primitive, &data.name)?;
             let base = u32::try_from(data.vertices.len()).expect("fewer than 2^32 vertices");
+            // Once any primitive is skinned, every vertex needs weights.
+            if !skin.is_empty() && data.skin.len() < data.vertices.len() {
+                data.skin
+                    .resize(data.vertices.len(), SkinWeights::default());
+            }
+            if !skin.is_empty() || !data.skin.is_empty() {
+                let mut skin = skin;
+                skin.resize(vertices.len(), SkinWeights::default());
+                data.skin.extend(skin);
+            }
             data.submeshes.push(Submesh {
                 first_index: data.indices.len() as u32,
                 index_count: indices.len() as u32,
@@ -213,7 +280,7 @@ impl<'a> Importer<'a> {
         &self,
         primitive: &gltf::Primitive<'_>,
         mesh_name: &str,
-    ) -> Result<(Vec<Vertex>, Vec<u32>)> {
+    ) -> Result<(Vec<Vertex>, Vec<u32>, Vec<SkinWeights>)> {
         let reader = primitive.reader(|buffer| Some(&self.buffers[buffer.index()].0[..]));
         let positions = reader.read_positions().ok_or_else(|| {
             AssetError::Unsupported(format!("mesh {mesh_name:?}: a primitive has no positions"))
@@ -260,7 +327,32 @@ impl<'a> Importer<'a> {
             }
             None => generate_tangents(&mut vertices, &indices),
         }
-        Ok((vertices, indices))
+        let skin = match (reader.read_joints(0), reader.read_weights(0)) {
+            (Some(joints), Some(weights)) => joints
+                .into_u16()
+                .zip(weights.into_f32())
+                .map(|(joints, weights)| {
+                    let sum: f32 = weights.iter().sum();
+                    if sum > 0.0 {
+                        SkinWeights {
+                            joints,
+                            weights: weights.map(|w| w / sum),
+                        }
+                    } else {
+                        SkinWeights::default()
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !skin.is_empty() && skin.len() != vertices.len() {
+            return Err(AssetError::Unsupported(format!(
+                "mesh {mesh_name:?}: {} vertices but {} skin weights",
+                vertices.len(),
+                skin.len()
+            )));
+        }
+        Ok((vertices, indices, skin))
     }
 
     fn material(&mut self, material: &gltf::Material<'_>) -> Result<u32> {

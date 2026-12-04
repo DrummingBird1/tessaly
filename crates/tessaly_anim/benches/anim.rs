@@ -18,6 +18,7 @@ fn rig(name: &str) -> (Vec<NodeData>, AnimationData) {
             parent: i.checked_sub(1),
             transform: Transform::IDENTITY,
             mesh: None,
+            skin: None,
         })
         .collect();
     let times: Vec<f32> = (0..KEYS).map(|k| k as f32 / 30.0).collect();
