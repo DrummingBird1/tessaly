@@ -32,11 +32,15 @@
 //! appears in this crate's interface (ADR 0011).
 
 mod components;
+mod error;
 mod jobs;
 mod world;
 
 pub use components::{BodyKind, Collider, CollisionEvent, RayHit, RigidBody, Velocity};
-pub use world::{Physics, PhysicsError, PhysicsSettings, step_physics};
+#[allow(deprecated)]
+pub use error::PhysicsError;
+pub use error::{Error, Result};
+pub use world::{Physics, PhysicsSettings, step_physics};
 
 use tessaly_ecs::SceneRegistry;
 

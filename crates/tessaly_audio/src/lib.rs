@@ -24,6 +24,7 @@
 //! finished voices come back through another so their sounds are dropped
 //! on the game thread.
 
+mod error;
 mod mixer;
 mod output;
 mod sound;
@@ -35,8 +36,11 @@ use serde::{Deserialize, Serialize};
 use tessaly_ecs::{Entity, GlobalTransform, SceneRegistry, World};
 use tessaly_math::Vec3;
 
+#[allow(deprecated)]
+pub use error::DecodeError;
+pub use error::{Error, Result};
 pub use mixer::{Mixer, VoiceId, VoiceParams};
-pub use sound::{DecodeError, Sound, SoundData};
+pub use sound::{Sound, SoundData};
 
 use output::{Backend, Command, Device, Frontend};
 
@@ -140,7 +144,7 @@ pub struct Audio {
     sample_rate: u32,
     next_voice: u64,
     root: PathBuf,
-    sounds: HashMap<String, Result<Sound, String>>,
+    sounds: HashMap<String, Result<Sound>>,
     playing: HashMap<Entity, Playing>,
 }
 
@@ -231,15 +235,19 @@ impl Audio {
     }
 
     /// The sound at `path` (relative to the root), decoded on first use.
-    pub fn load(&mut self, path: &str) -> Result<Sound, String> {
+    pub fn load(&mut self, path: &str) -> Result<Sound> {
         let root = &self.root;
         self.sounds
             .entry(path.to_owned())
             .or_insert_with(|| {
                 let file = root.join(path);
-                let result = std::fs::read(&file)
-                    .map_err(|e| format!("cannot read {}: {e}", file.display()))
-                    .and_then(|bytes| Sound::decode(&bytes).map_err(|e| format!("{path}: {e}")));
+                let result = match std::fs::read(&file) {
+                    Ok(bytes) => Sound::decode(&bytes).map_err(|e| e.in_file(PathBuf::from(path))),
+                    Err(err) => Err(Error::Read {
+                        path: file,
+                        source: std::sync::Arc::new(err),
+                    }),
+                };
                 if let Err(err) = &result {
                     log::error!("{err}");
                 }
@@ -255,13 +263,13 @@ impl Audio {
     }
 
     /// The sounds that failed to load, with the reasons.
-    pub fn errors(&self) -> Vec<(&str, &str)> {
+    pub fn errors(&self) -> Vec<(&str, &Error)> {
         let mut errors: Vec<_> = self
             .sounds
             .iter()
-            .filter_map(|(path, result)| Some((path.as_str(), result.as_ref().err()?.as_str())))
+            .filter_map(|(path, result)| Some((path.as_str(), result.as_ref().err()?)))
             .collect();
-        errors.sort_unstable();
+        errors.sort_unstable_by_key(|(path, _)| *path);
         errors
     }
 
