@@ -56,6 +56,7 @@ cargo run --release -p tessaly_render --example viewer -- assets/sponza.tscene -
 cargo run --release -p tessaly_render --features tracy --example atrium   # Tracy; see docs/PROFILING.md
 cargo clippy -p tessaly_render --all-targets --target aarch64-linux-android -- -D warnings
 cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android  # emulator; see CONTRIBUTING.md
+tools/ios/bundle.sh --simulator --run   # macOS only; see CONTRIBUTING.md
 cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron --frames 300
 cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron --frames 300 --backend d3d12   # Windows
 cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron --screenshot editor.png   # offscreen

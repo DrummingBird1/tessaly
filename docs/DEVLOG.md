@@ -4,6 +4,32 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: iOS (M6, RFC 0014)
+
+- The scenes of the Android app moved to `examples/common/mobile.rs`, and
+  a new example, `ios_app`, runs them on iOS through the same winit runner
+  as the desktop examples, which already handles touch input and the
+  surface going away in the background. RFC 0014 planned to rename
+  `android_app` to one `mobile_app`, but Android needs the example as a
+  `cdylib` and iOS as an executable, so the two stay separate examples
+  that share their code.
+- `tools/ios/bundle.sh` builds `ios_app`, writes the `Info.plist`, signs
+  the bundle (ad hoc for the simulator, with the developer's identity and
+  provisioning profile for devices) and can run it in the simulator.
+- `tessaly_script` runs scripts in Pulley on iOS, with signal handlers and
+  address-space reservations turned off. The script tests pass with these
+  settings on Windows.
+- **Blocked: the app does not build for iOS yet.** `oxijolt-sys` 1.6, the
+  Jolt binding, accepts only targets whose generated bindings it has
+  checked, and iOS is not among them; the examples, the `tessaly` facade
+  and scripting all depend on physics. The Metal backend itself lints for
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI keeps trying to
+  build and run the app without failing, so the step shows when the
+  binding gains iOS. Setting the `AVAudioSession` category for the silent
+  switch is also still open.
+- The macOS runners' GPU (Apple Paravirtual) lacks Metal 3, so the image
+  tests skip on Metal there: Metal rendering has not run anywhere yet.
+
 ## 2026-12-04: A Metal backend (M6, RFC 0014)
 
 - New crate `tessaly_rhi_metal` implements the RHI on Metal 3 for macOS

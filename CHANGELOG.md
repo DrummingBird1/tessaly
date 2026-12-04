@@ -30,6 +30,9 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - A Metal backend, `tessaly_rhi_metal` (RFC 0014), for macOS and iOS.
   `AnyDevice` picks it by default on Apple platforms; `--backend metal` and
   `TESSALY_BACKEND=metal` select it.
+- iOS: the `ios_app` example and `tools/ios/bundle.sh`, which builds it into
+  an app bundle for the simulator or, with your own signing identity, for
+  devices. Scripts run in wasmtime's Pulley interpreter on iOS.
 
   The examples and the editor take `--backend`, and `TESSALY_BACKEND`
   selects the backend for the examples, the editor and the image tests.

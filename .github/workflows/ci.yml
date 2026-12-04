@@ -264,6 +264,24 @@ jobs:
         env:
           TESSALY_BACKEND: metal
         run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture --test-threads 1
+      # Blocked: oxijolt-sys 1.6, the physics binding, has no iOS targets
+      # yet, and the examples (like the engine's facade and scripting)
+      # depend on physics. The step shows when that changes.
+      - name: Build the iOS examples app for the simulator
+        id: ios-build
+        continue-on-error: true
+        run: tools/ios/bundle.sh --simulator
+      # Whether the runner's simulator has a Metal 3 GPU is not documented;
+      # the log says whether the app rendered. winit keeps iOS apps running,
+      # so the step stops it after a while.
+      - name: Run the iOS examples app in the simulator
+        if: steps.ios-build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/ios-app.log"
+          perl -e 'alarm shift; exec @ARGV' 180 tools/ios/bundle.sh --simulator --run -- --frames 300 > "$log" 2>&1 || true
+          cat "$log"
+          grep -q "rendering on" "$log"
 
   android:
     name: Android build (aarch64)
