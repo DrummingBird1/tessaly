@@ -24,28 +24,34 @@ use tessaly_rhi::{
 };
 #[cfg(windows)]
 use tessaly_rhi_d3d12::{D3d12CommandList, D3d12Device};
+#[cfg(target_vendor = "apple")]
+use tessaly_rhi_metal::{MetalCommandList, MetalDevice};
 use tessaly_rhi_vulkan::{VulkanCommandList, VulkanDevice};
 
 /// A graphics API to render with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Backend {
-    /// The platform's default: Vulkan, for now everywhere it runs.
+    /// The platform's default: Metal on macOS and iOS, Vulkan elsewhere.
     #[default]
     Auto,
     /// Vulkan 1.3, on Windows, Linux and Android.
     Vulkan,
     /// Direct3D 12, on Windows.
     D3d12,
+    /// Metal 3, on macOS and iOS.
+    Metal,
 }
 
 impl Backend {
-    /// Parses a backend name: `auto`, `vulkan` or `d3d12` (also `dx12`).
+    /// Parses a backend name: `auto`, `vulkan`, `d3d12` (also `dx12`) or
+    /// `metal`.
     pub fn parse(name: &str) -> Option<Self> {
         match name.to_ascii_lowercase().as_str() {
             "auto" | "" => Some(Self::Auto),
             "vulkan" | "vk" => Some(Self::Vulkan),
             "d3d12" | "dx12" | "direct3d12" => Some(Self::D3d12),
+            "metal" | "mtl" => Some(Self::Metal),
             _ => None,
         }
     }
@@ -69,6 +75,7 @@ impl Backend {
     #[must_use]
     pub fn resolve(self) -> Self {
         match self {
+            Self::Auto if cfg!(target_vendor = "apple") => Self::Metal,
             Self::Auto => Self::Vulkan,
             other => other,
         }
@@ -112,6 +119,11 @@ impl DeviceOptions {
         }
     }
 
+    #[cfg(target_vendor = "apple")]
+    fn metal(&self) -> tessaly_rhi_metal::DeviceDesc {
+        tessaly_rhi_metal::DeviceDesc::default()
+    }
+
     #[cfg(windows)]
     fn d3d12(&self) -> tessaly_rhi_d3d12::DeviceDesc {
         tessaly_rhi_d3d12::DeviceDesc {
@@ -149,6 +161,9 @@ pub enum AnyDevice {
     /// A Direct3D 12 device.
     #[cfg(windows)]
     D3d12(D3d12Device),
+    /// A Metal device.
+    #[cfg(target_vendor = "apple")]
+    Metal(MetalDevice),
 }
 
 impl AnyDevice {
@@ -172,6 +187,10 @@ impl AnyDevice {
             Backend::D3d12 => {
                 D3d12Device::new(window, width, height, &options.d3d12()).map(Self::D3d12)
             }
+            #[cfg(target_vendor = "apple")]
+            Backend::Metal => {
+                MetalDevice::new(window, width, height, &options.metal()).map(Self::Metal)
+            }
             other => Err(unavailable(other)),
         }
     }
@@ -183,6 +202,8 @@ impl AnyDevice {
             Backend::Vulkan => VulkanDevice::new_headless(&options.vulkan()).map(Self::Vulkan),
             #[cfg(windows)]
             Backend::D3d12 => D3d12Device::new_headless(&options.d3d12()).map(Self::D3d12),
+            #[cfg(target_vendor = "apple")]
+            Backend::Metal => MetalDevice::new_headless(&options.metal()).map(Self::Metal),
             other => Err(unavailable(other)),
         }
     }
@@ -193,6 +214,8 @@ impl AnyDevice {
             Self::Vulkan(_) => Backend::Vulkan,
             #[cfg(windows)]
             Self::D3d12(_) => Backend::D3d12,
+            #[cfg(target_vendor = "apple")]
+            Self::Metal(_) => Backend::Metal,
         }
     }
 }
@@ -203,6 +226,8 @@ macro_rules! dispatch {
             AnyDevice::Vulkan($inner) => $body,
             #[cfg(windows)]
             AnyDevice::D3d12($inner) => $body,
+            #[cfg(target_vendor = "apple")]
+            AnyDevice::Metal($inner) => $body,
         }
     };
 }
@@ -213,6 +238,8 @@ macro_rules! dispatch_list {
             AnyCommandList::Vulkan($inner) => $body,
             #[cfg(windows)]
             AnyCommandList::D3d12($inner) => $body,
+            #[cfg(target_vendor = "apple")]
+            AnyCommandList::Metal($inner) => $body,
         }
     };
 }
@@ -228,6 +255,9 @@ pub enum AnyCommandList<'a> {
     /// A Direct3D 12 command list.
     #[cfg(windows)]
     D3d12(D3d12CommandList<'a>),
+    /// A Metal command list.
+    #[cfg(target_vendor = "apple")]
+    Metal(MetalCommandList<'a>),
 }
 
 impl Device for AnyDevice {
@@ -337,6 +367,8 @@ impl Device for AnyDevice {
             Self::Vulkan(d) => AnyCommandList::Vulkan(d.command_list()),
             #[cfg(windows)]
             Self::D3d12(d) => AnyCommandList::D3d12(d.command_list()),
+            #[cfg(target_vendor = "apple")]
+            Self::Metal(d) => AnyCommandList::Metal(d.command_list()),
         }
     }
 
@@ -438,7 +470,13 @@ mod tests {
     fn backend_names() {
         assert_eq!(Backend::parse("D3D12"), Some(Backend::D3d12));
         assert_eq!(Backend::parse("vulkan"), Some(Backend::Vulkan));
+        assert_eq!(Backend::parse("Metal"), Some(Backend::Metal));
         assert_eq!(Backend::parse("metal-ish"), None);
-        assert_eq!(Backend::Auto.resolve(), Backend::Vulkan);
+        let expected = if cfg!(target_vendor = "apple") {
+            Backend::Metal
+        } else {
+            Backend::Vulkan
+        };
+        assert_eq!(Backend::Auto.resolve(), expected);
     }
 }

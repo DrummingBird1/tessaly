@@ -86,8 +86,9 @@ impl Compiler {
 
     /// Compiles `source` into one SPIR-V module with all its entry points.
     /// The source sees `TESSALY_TARGET_SPIRV` defined, and
-    /// `TESSALY_TARGET_DXIL` when compiled by
-    /// [`compile_dxil`](Self::compile_dxil).
+    /// `TESSALY_TARGET_DXIL` or `TESSALY_TARGET_METAL` when compiled by
+    /// [`compile_dxil`](Self::compile_dxil) or
+    /// [`compile_msl`](Self::compile_msl).
     ///
     /// The reflection data lists the entry points, which
     /// [`compile_dxil`](Self::compile_dxil) then compiles one by one.
@@ -204,6 +205,48 @@ impl Compiler {
             });
         }
         std::fs::read(&out).map_err(io_error(&out))
+    }
+
+    /// Compiles every entry point of `source` to Metal Shading Language
+    /// source for the Metal backend, which compiles it when it creates a
+    /// pipeline. The bindless arrays become one argument buffer at buffer
+    /// index 0 and push constants follow at index 1. The source carries no
+    /// `#line` directives, so it names no paths.
+    pub fn compile_msl(&self, source: &Path, options: &CompileOptions) -> Result<String> {
+        let scratch = ScratchDir::new()?;
+        let out = scratch.0.join("out.metal");
+        let mut command = Command::new(&self.path);
+        command
+            .arg(source)
+            .args(["-target", "metal"])
+            .arg("-DTESSALY_TARGET_METAL=1")
+            .arg("-matrix-layout-column-major")
+            .args(["-line-directive-mode", "none"])
+            .args(["-warnings-as-errors", "all"])
+            .arg("-o")
+            .arg(&out);
+        for dir in &options.include_dirs {
+            command.arg("-I").arg(dir);
+        }
+        for (name, value) in &options.defines {
+            command.arg(format!("-D{name}={value}"));
+        }
+        if !options.debug_info {
+            command.arg("-O2");
+        }
+        let output = command.output().map_err(io_error(&self.path))?;
+        if !output.status.success() || !out.exists() {
+            let mut log = String::from_utf8_lossy(&output.stderr).into_owned();
+            log.push_str(&String::from_utf8_lossy(&output.stdout));
+            return Err(Error::Compile {
+                source_file: source.to_owned(),
+                log,
+            });
+        }
+        // slangc writes the platform's line endings; keep the checked-in
+        // source the same on every system.
+        let code = std::fs::read_to_string(&out).map_err(io_error(&out))?;
+        Ok(code.replace("\r\n", "\n"))
     }
 }
 
@@ -361,6 +404,13 @@ struct Push { float4 color; };
         // A DXIL container, signed: its digest is not all zeros.
         assert_eq!(&dxil[..4], b"DXBC");
         assert!(dxil[4..20].iter().any(|&byte| byte != 0));
+
+        let msl = compiler
+            .compile_msl(&source, &CompileOptions::default())
+            .unwrap();
+        assert!(msl.contains("[[fragment]]"), "{msl}");
+        assert!(msl.contains("fs_main"), "{msl}");
+        assert!(!msl.contains("#line"), "{msl}");
 
         std::fs::write(&source, "this is not slang").unwrap();
         assert!(matches!(

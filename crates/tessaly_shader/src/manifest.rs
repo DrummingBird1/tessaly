@@ -3,7 +3,8 @@
 //! Engine and example shaders live as `*.slang` files in a directory. The
 //! `tessaly-shaderc build <dir>` tool compiles every file with entry points
 //! into `<dir>/spirv/<name>.spv` for Vulkan and, unless asked not to, into
-//! `<dir>/dxil/<name>.<entry point>.dxil` for Direct3D 12, and records the
+//! `<dir>/dxil/<name>.<entry point>.dxil` for Direct3D 12 and
+//! `<dir>/msl/<name>.metal` for Metal, and records the
 //! hash of every `*.slang` file in `<dir>/spirv/manifest.txt`. [`check`] compares those hashes with the
 //! sources, so a test can catch a shader that was edited but not recompiled,
 //! even on machines without `slangc`.
@@ -18,6 +19,9 @@ use crate::{Result, io_error};
 pub const OUTPUT_DIR: &str = "spirv";
 /// Name of the DXIL output directory inside a shader directory.
 pub const DXIL_DIR: &str = "dxil";
+/// Name of the Metal Shading Language output directory inside a shader
+/// directory.
+pub const MSL_DIR: &str = "msl";
 /// Name of the manifest file inside the output directory.
 pub const MANIFEST: &str = "manifest.txt";
 
@@ -65,11 +69,16 @@ fn manifest_text(dir: &Path) -> Result<String> {
 pub struct Targets {
     /// DXIL for Direct3D 12, one file per entry point.
     pub dxil: bool,
+    /// Metal Shading Language source, one file per source file.
+    pub msl: bool,
 }
 
 impl Default for Targets {
     fn default() -> Self {
-        Self { dxil: true }
+        Self {
+            dxil: true,
+            msl: true,
+        }
     }
 }
 
@@ -83,6 +92,10 @@ pub fn build(compiler: &Compiler, dir: &Path, targets: Targets) -> Result<Vec<Pa
     let dxil_out = dir.join(DXIL_DIR);
     if targets.dxil {
         std::fs::create_dir_all(&dxil_out).map_err(io_error(&dxil_out))?;
+    }
+    let msl_out = dir.join(MSL_DIR);
+    if targets.msl {
+        std::fs::create_dir_all(&msl_out).map_err(io_error(&msl_out))?;
     }
     let options = CompileOptions {
         include_dirs: vec![dir.to_owned()],
@@ -109,6 +122,13 @@ pub fn build(compiler: &Compiler, dir: &Path, targets: Targets) -> Result<Vec<Pa
                 std::fs::write(&path, &code).map_err(io_error(&path))?;
                 written.push(path);
             }
+        }
+        if targets.msl {
+            let code = compiler.compile_msl(&source, &options)?;
+            let code = with_thread_group_sizes(&compiled.reflection, &code);
+            let path = msl_out.join(format!("{stem}.metal"));
+            std::fs::write(&path, code).map_err(io_error(&path))?;
+            written.push(path);
         }
     }
     let manifest = out.join(MANIFEST);
@@ -151,6 +171,23 @@ pub fn check(dir: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(stale)
+}
+
+/// The comment that records a compute entry point's threads per workgroup
+/// in Metal source, which Metal takes from the API instead of the shader.
+pub const MSL_THREADS_PREFIX: &str = "// tessaly:threads ";
+
+/// Prepends one [`MSL_THREADS_PREFIX`] line per compute entry point, such as
+/// `// tessaly:threads cs_main 8 8 1`.
+fn with_thread_group_sizes(reflection: &crate::Reflection, code: &str) -> String {
+    let mut out = String::new();
+    for entry in &reflection.entry_points {
+        if let Some([x, y, z]) = entry.thread_group_size {
+            out.push_str(&format!("{MSL_THREADS_PREFIX}{} {x} {y} {z}\n", entry.name));
+        }
+    }
+    out.push_str(code);
+    out
 }
 
 #[cfg(test)]
