@@ -42,5 +42,16 @@ What you see:
 - CPU zones for the render graph and each pass it records.
 - Plots of the GPU time of the frame and of each pass, in milliseconds.
 
+Without the viewer's window, `tracy-capture` from the same release records
+a trace to a file, and `tracy-csvexport` turns it into statistics:
+
+```sh
+cargo run --release -p tessaly_render --features tracy --example atrium &
+tracy-capture -a 127.0.0.1 -o atrium.tracy -s 5
+tracy-csvexport atrium.tracy          # time per zone
+tracy-csvexport -F atrium.tracy       # frame times
+tracy-csvexport -u -p atrium.tracy    # every zone and plot value
+```
+
 Add your own zones with `tessaly_core::profile_scope!("name")`. The zone ends
 at the end of the enclosing block.

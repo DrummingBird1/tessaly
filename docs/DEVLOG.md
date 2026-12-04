@@ -4,6 +4,18 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Tracy, connected for the first time (polish)
+
+- The Tracy integration from M2 had never met a real viewer. With Tracy
+  0.15's `tracy-capture`, a release build of the atrium with the `tracy`
+  feature connected over localhost and recorded what PROFILING.md
+  promises: 2,602 frames, a CPU zone for the render graph and for each
+  pass, and plots of the GPU time of the frame and of each pass. Recording
+  the graph took about 0.1 ms of CPU per frame, most of it the shadow
+  cascades.
+- PROFILING.md now shows how to capture and export a trace without
+  opening the viewer.
+
 ## 2026-12-04: Scripting on Android, and two corrections (polish)
 
 - CI's Android job now also builds `tessaly_script` and the `tessaly`
