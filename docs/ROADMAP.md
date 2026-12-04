@@ -102,6 +102,10 @@ multiple selection.
 
 ## M5: Gameplay (current)
 
+Status: in progress. Scripting is done ([RFC 0008](rfcs/0008-scripting.md)):
+WebAssembly components with a WIT API, run by wasmtime, in games and in the
+editor's Play mode. Next: audio, then animation and in-game UI.
+
 - `tessaly_script`: WebAssembly scripting with wasmtime and a WIT-defined API.
 - `tessaly_audio`: mixer and spatial audio.
 - `tessaly_anim`: skinning, blend trees and animation state machines.

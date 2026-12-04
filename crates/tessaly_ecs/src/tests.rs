@@ -922,6 +922,44 @@ mod scenes {
     }
 
     #[test]
+    fn components_are_read_and_written_as_ron() {
+        let registry = registry();
+        let (mut world, hero, sword) = world();
+        let text = registry
+            .get_ron(&world, hero, "game::Health")
+            .unwrap()
+            .unwrap();
+        assert_eq!(text, "(current:7,max:10)");
+        registry
+            .set_ron(&mut world, hero, "game::Health", "(current: 3, max: 10)")
+            .unwrap();
+        assert_eq!(world.get::<Health>(hero).map(|h| h.current), Some(3));
+        // Entity references are stable IDs, as in saved scenes.
+        world.insert(hero, StableId(42)).unwrap();
+        let parent = registry
+            .get_ron(&world, sword, "tessaly::Parent")
+            .unwrap()
+            .unwrap();
+        assert_eq!(parent, "42");
+        assert!(
+            registry
+                .get_ron(&world, sword, "game::Health")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            registry
+                .set_ron(&mut world, hero, "game::Health", "(current: 1) trailing")
+                .is_err()
+        );
+        assert!(
+            registry
+                .set_ron(&mut world, hero, "game::Unknown", "()")
+                .is_err()
+        );
+    }
+
+    #[test]
     fn components_are_read_and_written_as_values() {
         use crate::reflect::{Fields, Value};
 

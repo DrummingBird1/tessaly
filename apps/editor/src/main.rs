@@ -163,7 +163,11 @@ impl App {
         if let Some(watcher) = &mut self.watcher {
             for path in watcher.changed() {
                 if let Some(relative) = editor::relative_path(self.editor.project(), &path) {
-                    gpu.models.reload(&mut gpu.device, &relative);
+                    if relative.ends_with(".wasm") {
+                        self.editor.reload_script(&relative);
+                    } else {
+                        gpu.models.reload(&mut gpu.device, &relative);
+                    }
                 }
             }
         }

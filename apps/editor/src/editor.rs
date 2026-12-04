@@ -11,9 +11,10 @@ use egui::{Color32, Key, KeyboardShortcut, Modifiers, PointerButton, RichText, S
 use tessaly_ecs::reflect::{self, Value};
 use tessaly_ecs::{Children, Entity, Name, Parent, SceneRegistry, StableId, World};
 use tessaly_math::{Aabb, Transform, Vec3};
-use tessaly_physics::{Physics, PhysicsSettings, step_physics};
+use tessaly_physics::{CollisionEvent, Physics, PhysicsSettings, step_physics};
 use tessaly_render::Models;
 use tessaly_render::model::{BUILTIN_MODELS, Model};
+use tessaly_script::{Script, ScriptHost, ScriptInput};
 
 use crate::history::{self, Change, History};
 use crate::inspector::{self, Enums};
@@ -36,6 +37,18 @@ const DUPLICATE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Ke
 struct Play {
     snapshot: String,
     paused: bool,
+    scripts: Option<ScriptHost>,
+    /// The keys held over the viewport, for scripts.
+    input: ScriptInput,
+}
+
+/// The registry of every component the editor knows.
+fn scene_registry() -> SceneRegistry {
+    let mut registry = SceneRegistry::new();
+    tessaly_physics::register_scene_components(&mut registry);
+    tessaly_render::model::register_scene_components(&mut registry);
+    tessaly_script::register_scene_components(&mut registry);
+    registry
 }
 
 /// What the frame's user interface needs from the renderer.
@@ -62,6 +75,7 @@ pub enum Request {
 struct AssetList {
     models: Vec<String>,
     scenes: Vec<String>,
+    scripts: Vec<String>,
     filter: String,
     refreshed: Option<Instant>,
 }
@@ -103,13 +117,45 @@ impl AssetList {
                     .any(|ext| lower.ends_with(ext))
                 {
                     self.models.push(relative);
+                } else if lower.ends_with(".wasm") {
+                    self.scripts.push(relative);
                 }
             }
         }
         self.models.sort();
+        self.scripts.sort();
         self.scenes.sort();
         self.refreshed = Some(Instant::now());
     }
+}
+
+/// The held keys, by the names scripts use.
+fn script_keys(input: &egui::InputState) -> std::collections::HashSet<String> {
+    let mut keys: std::collections::HashSet<String> = input
+        .keys_down
+        .iter()
+        .filter_map(|key| {
+            let name = match key {
+                Key::Space => "space",
+                Key::ArrowUp => "up",
+                Key::ArrowDown => "down",
+                Key::ArrowLeft => "left",
+                Key::ArrowRight => "right",
+                other => {
+                    let name = other.name();
+                    return (name.len() == 1).then(|| name.to_ascii_lowercase());
+                }
+            };
+            Some(name.to_owned())
+        })
+        .collect();
+    if input.modifiers.shift {
+        keys.insert("shift".to_owned());
+    }
+    if input.modifiers.ctrl {
+        keys.insert("ctrl".to_owned());
+    }
+    keys
 }
 
 /// `path` relative to `root`, with forward slashes.
@@ -151,9 +197,7 @@ pub struct Editor {
 impl Editor {
     /// An editor for the project in `project`, with an empty world.
     pub fn new(project: PathBuf) -> Self {
-        let mut registry = SceneRegistry::new();
-        tessaly_physics::register_scene_components(&mut registry);
-        tessaly_render::model::register_scene_components(&mut registry);
+        let registry = scene_registry();
         let mut editor = Self {
             project,
             world: World::new(),
@@ -434,9 +478,19 @@ impl Editor {
             }
             Err(err) => return self.error(format!("cannot start physics: {err}")),
         }
+        self.world.add_event::<CollisionEvent>();
+        let scripts = match ScriptHost::new(&self.project, scene_registry()) {
+            Ok(host) => Some(host),
+            Err(err) => {
+                self.error(format!("scripts do not run: {err}"));
+                None
+            }
+        };
         self.play = Some(Play {
             snapshot,
             paused: false,
+            scripts,
+            input: ScriptInput::default(),
         });
         self.message("playing");
     }
@@ -457,12 +511,38 @@ impl Editor {
     /// Advances the world by `dt` seconds: the simulation while playing,
     /// and transform propagation always.
     pub fn update(&mut self, dt: f32) {
-        if let Some(play) = &self.play
+        if let Some(play) = &mut self.play
             && !play.paused
         {
             step_physics(&mut self.world, dt);
+            if let Some(scripts) = &mut play.scripts {
+                scripts.update(&mut self.world, &play.input, dt);
+            }
+            self.world.update_events();
         }
         tessaly_ecs::propagate_transforms(&mut self.world);
+    }
+
+    /// Recompiles a script whose file changed, while playing.
+    pub fn reload_script(&mut self, path: &str) {
+        if let Some(scripts) = self.play.as_mut().and_then(|p| p.scripts.as_mut()) {
+            scripts.reload(path);
+            self.message(format!("reloaded {path}"));
+        }
+    }
+
+    /// The scripts that failed to compile while playing.
+    pub fn script_errors(&self) -> Vec<(String, String)> {
+        self.play
+            .as_ref()
+            .and_then(|p| p.scripts.as_ref())
+            .map(|s| {
+                s.errors()
+                    .into_iter()
+                    .map(|(a, b)| (a.to_owned(), b.to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     // The user interface.
@@ -715,6 +795,19 @@ impl Editor {
                                 .join("\n"),
                         );
                 }
+                let errors = self.script_errors();
+                if !errors.is_empty() {
+                    let text = format!("{} script(s) failed to load", errors.len());
+                    let reasons: Vec<String> = errors
+                        .iter()
+                        .map(|(path, reason)| format!("{path}: {reason}"))
+                        .collect();
+                    ui.label(RichText::new(text).color(Color32::from_rgb(240, 90, 80)))
+                        .on_hover_text(reasons.join(
+                            "
+",
+                        ));
+                }
             });
         });
     }
@@ -757,6 +850,13 @@ impl Editor {
             .filter(|p| matches(p))
             .cloned()
             .collect();
+        let scripts: Vec<String> = self
+            .assets
+            .scripts
+            .iter()
+            .filter(|p| matches(p))
+            .cloned()
+            .collect();
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for path in &scenes {
@@ -776,8 +876,25 @@ impl Editor {
                         self.create(&name, Some(path), None);
                     }
                 }
-                if scenes.is_empty() && models.is_empty() {
-                    ui.weak("No .gltf, .glb, .tscene or .scene.ron files here.");
+                for path in &scripts {
+                    let selected = self.selection;
+                    let response = ui
+                        .add_enabled(selected.is_some(), egui::Button::new(path.as_str()))
+                        .on_hover_text("Click to add to the selected entity")
+                        .on_disabled_hover_text("Select an entity to add this script to it");
+                    if response.clicked()
+                        && let Some(id) = selected
+                    {
+                        let script = Script::new(path.clone());
+                        self.change("Add script", &[id], None, |world, _| {
+                            if let Some(entity) = history::find(world, id) {
+                                let _ = world.insert(entity, script);
+                            }
+                        });
+                    }
+                }
+                if scenes.is_empty() && models.is_empty() && scripts.is_empty() {
+                    ui.weak("No .gltf, .glb, .tscene, .scene.ron or .wasm files here.");
                 }
             });
         });
@@ -991,6 +1108,13 @@ impl Editor {
             Color32::WHITE,
         );
         let size = [rect.width(), rect.height()];
+        if let Some(play) = &mut self.play {
+            play.input.keys = if response.hovered() {
+                ui.input(script_keys)
+            } else {
+                Default::default()
+            };
+        }
         if self.camera.handle_input(ui, &response, info.dt) {
             ui.ctx().request_repaint();
         }
@@ -1391,6 +1515,9 @@ mod tests {
                 .insert(ball, RigidBody::dynamic().with_restitution(0.5))
                 .unwrap();
             world.insert(ball, Collider::sphere(0.5)).unwrap();
+            world
+                .insert(ball, Script::new("scripts/bouncer.wasm"))
+                .unwrap();
             let pillar = set(
                 world,
                 pillar,
@@ -1406,11 +1533,14 @@ mod tests {
                     },
                 )
                 .unwrap();
-            set(
+            let lamp = set(
                 world,
                 lamp,
                 placed(Vec3::new(0.0, 0.65, 0.0), Vec3::new(1.2, 0.3, 1.2)),
             );
+            world
+                .insert(lamp, Script::new("scripts/spinner.wasm"))
+                .unwrap();
         });
         let ids: Vec<u64> = boxes.iter().map(|b| b.0).collect();
         editor.change("crates", &ids, None, |world, _| {
@@ -1433,33 +1563,69 @@ mod tests {
         let mut editor = Editor::new(demo_dir());
         editor.open("scenes/demo.scene.ron");
         assert_eq!(editor.world.len(), 7, "the demo scene has seven entities");
-        let ball = editor
-            .world
-            .query::<(Entity, &Name)>()
-            .into_iter()
-            .find(|(_, name)| name.as_str() == "Ball")
-            .map(|(entity, _)| editor.world.get::<StableId>(entity).unwrap().0)
-            .unwrap();
-        let start = editor
-            .world
-            .get::<Transform>(history::find(&editor.world, ball).unwrap())
-            .unwrap()
-            .translation;
+        let id = |editor: &Editor, name: &str| {
+            editor
+                .world
+                .query::<(&Name, &StableId)>()
+                .into_iter()
+                .find(|(n, _)| n.as_str() == name)
+                .map(|(_, id)| id.0)
+                .unwrap()
+        };
+        let (ball, lamp) = (id(&editor, "Ball"), id(&editor, "Lamp"));
+        let transform = |editor: &Editor, id: u64| {
+            *editor
+                .world
+                .get::<Transform>(history::find(&editor.world, id).unwrap())
+                .unwrap()
+        };
+        let start = transform(&editor, ball).translation;
         editor.play();
-        for _ in 0..120 {
+        let mut heights = Vec::new();
+        for _ in 0..180 {
             editor.update(1.0 / 60.0);
+            heights.push(transform(&editor, ball).translation.y);
         }
-        let end = editor
-            .world
-            .get::<Transform>(history::find(&editor.world, ball).unwrap())
-            .unwrap()
-            .translation;
         assert!(
-            end.y < start.y - 1.0 && end.y > 0.0,
-            "the ball falls onto the ground: {end}"
+            editor.script_errors().is_empty(),
+            "{:?}",
+            editor.script_errors()
+        );
+        // The ball falls, and its script kicks it up when it lands.
+        let (lowest, at) = heights
+            .iter()
+            .enumerate()
+            .map(|(i, &y)| (y, i))
+            .fold((f32::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
+        assert!(lowest < start.y - 2.0 && lowest > 0.0, "{heights:?}");
+        assert!(
+            heights[at..].iter().any(|&y| y > lowest + 0.3),
+            "the ball bounces: {heights:?}"
+        );
+        // The lamp's script spins it.
+        assert_ne!(
+            transform(&editor, lamp).rotation,
+            tessaly_math::Quat::IDENTITY
         );
         editor.stop();
         assert!(!editor.is_dirty());
+        assert_eq!(
+            transform(&editor, lamp).rotation,
+            tessaly_math::Quat::IDENTITY
+        );
+    }
+
+    #[test]
+    fn the_demo_scripts_are_the_compiled_ones() {
+        let compiled = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/tessaly_script/scripts/compiled");
+        for script in ["bouncer.wasm", "spinner.wasm"] {
+            assert!(
+                std::fs::read(demo_dir().join("scripts").join(script)).unwrap()
+                    == std::fs::read(compiled.join(script)).unwrap(),
+                "copy {script} from crates/tessaly_script/scripts/compiled to                  apps/editor/demo/scripts"
+            );
+        }
     }
 
     #[test]

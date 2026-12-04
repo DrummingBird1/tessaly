@@ -13,3 +13,6 @@ pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
 /// The Vulkan 1.3 backend of [`rhi`].
 pub use tessaly_rhi_vulkan as vulkan;
+/// WebAssembly scripting, with the `script` feature.
+#[cfg(feature = "script")]
+pub use tessaly_script as script;
