@@ -18,7 +18,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use components::Beacon;
-use tessaly::assets::{MaterialData, MeshData, NodeData, SceneData, shapes, write_scene};
+use tessaly::anim::AnimationPlayer;
+use tessaly::assets::{
+    AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData, NodeData,
+    SceneData, SkinData, SkinWeights, shapes, write_scene,
+};
 use tessaly::audio::{AudioSource, Sound};
 use tessaly::ecs::{Name, World};
 use tessaly::math::{Quat, Transform, Vec3};
@@ -137,46 +141,301 @@ fn beacon(lit: bool) -> SceneData {
     )
 }
 
-/// The robot, with its feet at the origin, facing -Z.
+/// The robot's skeleton: node indices of its joints.
+mod joint {
+    pub const HIPS: u32 = 1;
+    pub const SPINE: u32 = 2;
+    pub const HEAD: u32 = 3;
+    pub const LEFT_LEG: u32 = 4;
+    pub const RIGHT_LEG: u32 = 5;
+}
+
+/// `mesh` moved by `offset`, with each vertex bound to the joints that
+/// `weights` gives for its position: indices into the skin's joints.
+fn skinned(mut mesh: MeshData, offset: Vec3, weights: impl Fn(Vec3) -> SkinWeights) -> MeshData {
+    for vertex in &mut mesh.vertices {
+        let p = Vec3::from(vertex.position) + offset;
+        vertex.position = p.into();
+        mesh.skin.push(weights(p));
+    }
+    mesh.bounds =
+        tessaly::math::Aabb::from_points(mesh.vertices.iter().map(|v| Vec3::from(v.position)));
+    mesh
+}
+
+fn bound_to(joint: u16) -> SkinWeights {
+    SkinWeights {
+        joints: [joint, 0, 0, 0],
+        weights: [1.0, 0.0, 0.0, 0.0],
+    }
+}
+
+/// A rotation channel around `axis`, sampled from `angle` (radians, by
+/// time in seconds) at `keys` + 1 evenly spaced times over `duration`.
+fn rotation(
+    node: u32,
+    axis: Vec3,
+    duration: f32,
+    keys: u32,
+    angle: impl Fn(f32) -> f32,
+) -> ChannelData {
+    let times: Vec<f32> = (0..=keys)
+        .map(|k| duration * k as f32 / keys as f32)
+        .collect();
+    let values = times
+        .iter()
+        .map(|&t| Quat::from_axis_angle(axis, angle(t)).to_array())
+        .collect();
+    ChannelData {
+        node,
+        property: AnimatedProperty::Rotation,
+        interpolation: Interpolation::Linear,
+        times,
+        values,
+    }
+}
+
+/// A translation channel, sampled like [`rotation`].
+fn translation(node: u32, duration: f32, keys: u32, at: impl Fn(f32) -> Vec3) -> ChannelData {
+    let times: Vec<f32> = (0..=keys)
+        .map(|k| duration * k as f32 / keys as f32)
+        .collect();
+    let values = times
+        .iter()
+        .map(|&t| at(t).extend(0.0).to_array())
+        .collect();
+    ChannelData {
+        node,
+        property: AnimatedProperty::Translation,
+        interpolation: Interpolation::Linear,
+        times,
+        values,
+    }
+}
+
+/// The robot, with its feet at the origin, facing -Z: a skinned torso and
+/// legs on a skeleton of five joints, with the head, eye, antenna and feet
+/// as rigid parts on the joints, and two animations, "idle" and "walk".
 fn robot() -> SceneData {
-    let metal = material([0.78, 0.80, 0.84], 0.35, 0.7);
-    let dark = material([0.12, 0.12, 0.14], 0.6, 0.2);
-    model(
-        "robot",
-        vec![
-            part(
-                ball(),
-                dark.clone(),
-                Vec3::new(0.0, 0.25, 0.0),
-                Vec3::splat(0.25),
-            ),
-            part(
-                cylinder(0.3, 0.6),
-                metal.clone(),
-                Vec3::new(0.0, 0.3, 0.0),
-                Vec3::ONE,
-            ),
-            part(ball(), metal, Vec3::new(0.0, 1.12, 0.0), Vec3::splat(0.27)),
-            part(
-                cube(),
-                glowing([0.2, 0.9, 1.0], [0.6, 3.0, 3.5]),
-                Vec3::new(0.0, 1.16, -0.24),
-                Vec3::new(0.3, 0.08, 0.06),
-            ),
-            part(
-                cylinder(0.02, 0.22),
-                dark,
-                Vec3::new(0.0, 1.36, 0.0),
-                Vec3::ONE,
-            ),
-            part(
-                ball(),
-                glowing([1.0, 0.5, 0.2], [4.0, 1.6, 0.4]),
-                Vec3::new(0.0, 1.6, 0.0),
-                Vec3::splat(0.05),
-            ),
-        ],
-    )
+    use std::f32::consts::TAU;
+    const HIPS_Y: f32 = 0.55;
+    const LEG_X: f32 = 0.15;
+
+    let materials = vec![
+        MaterialData {
+            name: "metal".to_owned(),
+            ..material([0.78, 0.80, 0.84], 0.35, 0.7)
+        },
+        MaterialData {
+            name: "dark".to_owned(),
+            ..material([0.12, 0.12, 0.14], 0.6, 0.2)
+        },
+        MaterialData {
+            name: "eye".to_owned(),
+            ..glowing([0.2, 0.9, 1.0], [0.6, 3.0, 3.5])
+        },
+        MaterialData {
+            name: "tip".to_owned(),
+            ..glowing([1.0, 0.5, 0.2], [4.0, 1.6, 0.4])
+        },
+    ];
+    let (metal, dark, eye, tip) = (0, 1, 2, 3);
+
+    // The skin's joints, in this order: hips, spine, head, legs.
+    let joints = [
+        joint::HIPS,
+        joint::SPINE,
+        joint::HEAD,
+        joint::LEFT_LEG,
+        joint::RIGHT_LEG,
+    ];
+    let rest = |translation: Vec3| Transform::from_translation(translation);
+    let node =
+        |name: &str, parent: Option<u32>, transform: Transform, mesh: Option<u32>| NodeData {
+            name: name.to_owned(),
+            parent,
+            transform,
+            mesh,
+            skin: None,
+        };
+    let scaled = |translation: Vec3, scale: Vec3| Transform {
+        translation,
+        rotation: Quat::IDENTITY,
+        scale,
+    };
+
+    let mut meshes = Vec::new();
+    let mut add_mesh = |mut mesh: MeshData, material: u32| {
+        for submesh in &mut mesh.submeshes {
+            submesh.material = material;
+        }
+        meshes.push(mesh);
+        u32::try_from(meshes.len() - 1).expect("few meshes")
+    };
+    // The torso bends between the hips and the spine.
+    let torso = add_mesh(
+        skinned(cylinder(0.3, 0.6), Vec3::new(0.0, 0.3, 0.0), |p| {
+            let t = ((p.y - 0.3) / 0.6).clamp(0.0, 1.0);
+            SkinWeights {
+                joints: [0, 1, 0, 0],
+                weights: [1.0 - t, t, 0.0, 0.0],
+            }
+        }),
+        metal,
+    );
+    let legs = {
+        let mut left = skinned(cylinder(0.09, 0.45), Vec3::new(-LEG_X, 0.1, 0.0), |_| {
+            bound_to(3)
+        });
+        let right = skinned(cylinder(0.09, 0.45), Vec3::new(LEG_X, 0.1, 0.0), |_| {
+            bound_to(4)
+        });
+        let base = u32::try_from(left.vertices.len()).expect("small meshes");
+        left.vertices.extend(right.vertices);
+        left.indices.extend(right.indices.iter().map(|i| i + base));
+        left.skin.extend(right.skin);
+        left.submeshes[0].index_count = u32::try_from(left.indices.len()).expect("small meshes");
+        left.bounds =
+            tessaly::math::Aabb::from_points(left.vertices.iter().map(|v| Vec3::from(v.position)));
+        left
+    };
+    let legs = add_mesh(legs, dark);
+    let head = add_mesh(ball(), metal);
+    let eye_mesh = add_mesh(cube(), eye);
+    let antenna = add_mesh(cylinder(0.02, 0.22), dark);
+    let tip_mesh = add_mesh(ball(), tip);
+    let foot = add_mesh(cube(), dark);
+
+    let mut nodes = vec![
+        node("root", None, Transform::IDENTITY, None),
+        node("hips", Some(0), rest(Vec3::new(0.0, HIPS_Y, 0.0)), None),
+        node(
+            "spine",
+            Some(joint::HIPS),
+            rest(Vec3::new(0.0, 0.35, 0.0)),
+            None,
+        ),
+        node(
+            "head",
+            Some(joint::SPINE),
+            rest(Vec3::new(0.0, 0.22, 0.0)),
+            None,
+        ),
+        node(
+            "left leg",
+            Some(joint::HIPS),
+            rest(Vec3::new(-LEG_X, 0.0, 0.0)),
+            None,
+        ),
+        node(
+            "right leg",
+            Some(joint::HIPS),
+            rest(Vec3::new(LEG_X, 0.0, 0.0)),
+            None,
+        ),
+        NodeData {
+            skin: Some(0),
+            ..node("torso", Some(0), Transform::IDENTITY, Some(torso))
+        },
+        NodeData {
+            skin: Some(0),
+            ..node("legs", Some(0), Transform::IDENTITY, Some(legs))
+        },
+        node(
+            "head shell",
+            Some(joint::HEAD),
+            scaled(Vec3::ZERO, Vec3::splat(0.27)),
+            Some(head),
+        ),
+        node(
+            "eye",
+            Some(joint::HEAD),
+            scaled(Vec3::new(0.0, 0.04, -0.24), Vec3::new(0.3, 0.08, 0.06)),
+            Some(eye_mesh),
+        ),
+        node(
+            "antenna",
+            Some(joint::HEAD),
+            rest(Vec3::new(0.0, 0.24, 0.0)),
+            Some(antenna),
+        ),
+        node(
+            "antenna tip",
+            Some(joint::HEAD),
+            scaled(Vec3::new(0.0, 0.48, 0.0), Vec3::splat(0.05)),
+            Some(tip_mesh),
+        ),
+    ];
+    for (name, leg) in [
+        ("left foot", joint::LEFT_LEG),
+        ("right foot", joint::RIGHT_LEG),
+    ] {
+        nodes.push(node(
+            name,
+            Some(leg),
+            scaled(Vec3::new(0.0, -0.5, -0.05), Vec3::new(0.16, 0.1, 0.26)),
+            Some(foot),
+        ));
+    }
+
+    let mut scene = SceneData {
+        meshes,
+        materials,
+        nodes,
+        ..SceneData::default()
+    };
+    let world = scene.world_matrices();
+    scene.skins.push(SkinData {
+        name: "robot".to_owned(),
+        joints: joints.to_vec(),
+        inverse_bind: joints
+            .iter()
+            .map(|&j| world[j as usize].inverse())
+            .collect(),
+    });
+
+    let idle = 2.0;
+    let walk = 0.7;
+    scene.animations = vec![
+        AnimationData {
+            name: "idle".to_owned(),
+            duration: idle,
+            channels: vec![
+                translation(joint::HIPS, idle, 16, |t| {
+                    Vec3::new(0.0, HIPS_Y + 0.012 * (TAU * 2.0 * t / idle).sin(), 0.0)
+                }),
+                rotation(joint::SPINE, Vec3::X, idle, 16, |t| {
+                    0.03 * (TAU * t / idle).sin()
+                }),
+                rotation(joint::HEAD, Vec3::Y, idle, 16, |t| {
+                    0.15 * (TAU * t / idle).sin()
+                }),
+            ],
+        },
+        AnimationData {
+            name: "walk".to_owned(),
+            duration: walk,
+            channels: vec![
+                rotation(joint::LEFT_LEG, Vec3::X, walk, 16, |t| {
+                    0.5 * (TAU * t / walk).sin()
+                }),
+                rotation(joint::RIGHT_LEG, Vec3::X, walk, 16, |t| {
+                    -0.5 * (TAU * t / walk).sin()
+                }),
+                translation(joint::HIPS, walk, 16, |t| {
+                    Vec3::new(0.0, HIPS_Y + 0.025 * (TAU * 2.0 * t / walk).cos(), 0.0)
+                }),
+                // Leaning forward, towards -Z, and swaying a little.
+                rotation(joint::SPINE, Vec3::X, walk, 16, |t| {
+                    -0.1 + 0.03 * (TAU * 2.0 * t / walk).sin()
+                }),
+                rotation(joint::HEAD, Vec3::Z, walk, 16, |t| {
+                    0.04 * (TAU * t / walk).sin()
+                }),
+            ],
+        },
+    ];
+    scene
 }
 
 fn models() -> Vec<(&'static str, SceneData)> {
@@ -411,6 +670,7 @@ fn island() -> World {
         Name::new("Robot model"),
         transform(Vec3::new(0.0, -0.75, 0.0), Vec3::ONE),
         Model::new("models/robot.tscene"),
+        AnimationPlayer::new("idle"),
     ));
     world.set_parent(body, robot).expect("both entities exist");
 

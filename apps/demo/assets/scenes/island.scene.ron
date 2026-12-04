@@ -709,6 +709,14 @@
         (
             id: 32,
             components: {
+                "tessaly::AnimationPlayer": (
+                    animation: "idle",
+                    time: 0.0,
+                    speed: 1.0,
+                    looping: true,
+                    playing: true,
+                    fade: None,
+                ),
                 "tessaly::Model": (
                     path: "models/robot.tscene",
                 ),

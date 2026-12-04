@@ -27,6 +27,7 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - Menus, a HUD and settings in English, Hebrew and Arabic.
 - `--replay` and `--record`: recorded input played back as a test; CI
   plays the whole game.
+- The robot is a skinned rig that idles and walks.
 
 ### Platforms
 
@@ -118,6 +119,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Rendering
 
+- Fixed: two skinned meshes drawn one after the other used the first
+  one's index buffer, which drew the wrong triangles or read past it.
 - Sponza is the standard test scene. It is downloaded into the ignored
   `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
   seconds and draws in 0.5 ms on a desktop GPU.
