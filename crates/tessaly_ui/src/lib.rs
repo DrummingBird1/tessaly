@@ -14,6 +14,22 @@
 //!
 //! The mesh is drawn by `tessaly_render::UiRenderer`. See
 //! `docs/rfcs/0012-ui.md`.
+//!
+//! ```
+//! use tessaly_ui::{Anchor, Ui, UiInput};
+//!
+//! let mut ui = Ui::default();
+//! // Once per frame: the window size and this frame's input.
+//! ui.begin([1280.0, 720.0], UiInput::default());
+//! let mut start = false;
+//! ui.area("menu", Anchor::Center, 240.0, None, |ui| {
+//!     ui.label("Beacons");
+//!     start = ui.button("start", "Play");
+//! });
+//! let output = ui.end();
+//! assert!(!output.indices.is_empty());
+//! assert!(!start);
+//! ```
 
 mod atlas;
 mod error;

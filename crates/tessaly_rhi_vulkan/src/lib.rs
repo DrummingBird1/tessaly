@@ -12,6 +12,22 @@
 //! Conventions shared with shaders: clip space is y-up with depth in `[0, 1]`,
 //! front faces are counter-clockwise by default, and descriptor set 0 holds
 //! the bindless arrays (see the crate's `bindless` module documentation).
+//!
+//! Games usually open the device through `tessaly::gpu::AnyDevice`, which
+//! picks this backend or another one. Opening it directly:
+//!
+//! ```no_run
+//! use tessaly_rhi::Device;
+//! use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice};
+//!
+//! let desc = ContextDesc {
+//!     app_name: "my tool".to_owned(),
+//!     ..ContextDesc::default()
+//! };
+//! let device = VulkanDevice::new_headless(&desc)?;
+//! println!("rendering on {}", device.info().name);
+//! # Ok::<(), tessaly_rhi::Error>(())
+//! ```
 
 mod bindless;
 mod command;

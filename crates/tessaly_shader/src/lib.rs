@@ -17,6 +17,16 @@
 //!   whose sources change while an application runs.
 //!
 //! The MSL target follows with the Metal backend (RFC 0014).
+//!
+//! ```no_run
+//! use std::path::Path;
+//! use tessaly_shader::{CompileOptions, Compiler};
+//!
+//! let compiler = Compiler::find()?;
+//! let shader = compiler.compile(Path::new("shaders/triangle.slang"), &CompileOptions::default())?;
+//! println!("{} bytes of SPIR-V", shader.code.len());
+//! # Ok::<(), tessaly_shader::Error>(())
+//! ```
 
 mod cache;
 mod compiler;
