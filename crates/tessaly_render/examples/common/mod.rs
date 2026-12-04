@@ -1,6 +1,9 @@
 //! A small windowed runner shared by the examples.
 
 pub mod atrium;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[allow(dead_code)] // Only the `android_app` and `ios_app` examples use it.
+pub mod mobile;
 pub mod scenes;
 
 use std::collections::{HashMap, HashSet};
@@ -321,7 +324,7 @@ impl<E: Example> ApplicationHandler for App<E> {
                 });
             }
             Err(err) => {
-                log::error!("failed to initialize Vulkan: {err}");
+                log::error!("failed to create the GPU device: {err}");
                 self.failed = true;
                 event_loop.exit();
                 return;
@@ -435,7 +438,7 @@ struct Args {
     frames: Option<u64>,
     /// `--screenshot out.png`: draw offscreen and save the last frame.
     screenshot: Option<std::path::PathBuf>,
-    /// `--backend vulkan|d3d12`: the graphics API.
+    /// `--backend vulkan|d3d12|metal`: the graphics API.
     backend: Option<Backend>,
     /// Everything else, for examples with [`Example::ARGUMENTS`].
     extra: Vec<String>,

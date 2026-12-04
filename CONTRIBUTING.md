@@ -120,6 +120,25 @@ the first frames, together with `ID3D12CommandQueue::Wait` and
 Run the same command with `TESSALY_D3D12_WARP=1`: if the errors go away there,
 they come from the hook, not from the engine.
 
+## Running on Metal
+
+On macOS and iOS the engine renders with Metal 3, which `--backend auto`
+picks there; `TESSALY_BACKEND=vulkan` still selects Vulkan for anyone who
+installs MoltenVK. The device needs argument buffers tier 2: Apple silicon,
+and Intel Macs whose GPU supports Metal 3. Shaders are compiled from the
+checked-in Metal source when a pipeline is created, so building needs no
+Xcode tools. `MTL_DEBUG_LAYER=1` turns on Metal's API validation.
+
+The project lead develops on Windows, so Metal is checked in CI: the job
+"Metal shaders and device (macOS)" compiles the shaders with Apple's
+compiler, lints the backend for iOS and runs the image tests on the macOS
+runner's GPU when it has Metal 3. With an Apple-silicon Mac:
+
+```sh
+cargo run -p tessaly_render --example pbr -- --frames 300
+TESSALY_BACKEND=metal cargo test -p tessaly_render --test image_compare
+```
+
 ## The standard test scene
 
 Sponza, from the Khronos glTF sample assets, is the scene for checking the
@@ -156,8 +175,8 @@ TESSALY_UPDATE_REFERENCES=1 cargo test -p tessaly_render --test image_compare
 ```
 
 Shaders are written in Slang and checked in together with their compiled
-SPIR-V (for Vulkan) and DXIL (for Direct3D 12), so building Tessaly does not
-need the Slang compiler. After editing a `.slang` file, recompile with
+SPIR-V (for Vulkan), DXIL (for Direct3D 12) and Metal Shading Language source
+(for Metal), so building Tessaly does not need the Slang compiler. After editing a `.slang` file, recompile with
 `slangc` from the Vulkan SDK (or set `TESSALY_SLANGC` to its path); a test
 fails if you forget:
 
@@ -167,7 +186,10 @@ cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
 
 `slangc` compiles DXIL with the DXC compiler (`dxcompiler.dll`), which the
 Vulkan SDK installs next to it. Without DXC, add `--no-dxil` and say in the
-pull request that the DXIL still needs rebuilding.
+pull request that the DXIL still needs rebuilding. `--no-msl` skips the Metal
+output the same way. CI compiles the Metal source with Apple's `metal`
+compiler for macOS and iOS, so a shader that Slang accepts but Metal rejects
+fails there.
 
 ## Android
 
@@ -216,6 +238,26 @@ adb shell "cd /data/local/tmp && chmod +x image_compare && TESSALY_REQUIRE_GPU=1
 Tests that compare against reference images look for them at the path they
 were built from, which the device does not have, so the command above filters
 for the tests that need no references.
+
+
+## iOS
+
+The `ios_app` example is the same app for iPhone and iPad, rendering with
+Metal. `tools/ios/bundle.sh` builds it and wraps it into an app bundle; it
+runs on a Mac with Xcode's command-line tools:
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+tools/ios/bundle.sh --simulator --run                # build, install and run in the simulator
+tools/ios/bundle.sh --sign "Apple Development: ..." --profile app.mobileprovision   # for a device
+```
+
+Devices need an A13 chip or newer, iOS 16 or newer, and the developer's
+own signing identity and provisioning profile; the script prints the app's
+path and leaves installing it to `xcrun devicectl` or Xcode. Scripts run in
+wasmtime's Pulley interpreter on iOS, because iOS does not let apps write
+machine code at run time. The project's CI builds the app and tries it in
+the simulator; nothing installs it on a phone.
 
 ## Commit and pull request style
 

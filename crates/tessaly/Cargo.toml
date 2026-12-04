@@ -31,6 +31,7 @@ tessaly_physics.workspace = true
 tessaly_render.workspace = true
 tessaly_rhi.workspace = true
 tessaly_rhi_d3d12.workspace = true
+tessaly_rhi_metal.workspace = true
 tessaly_rhi_vulkan.workspace = true
 tessaly_ui.workspace = true
 tessaly_script = { workspace = true, optional = true }

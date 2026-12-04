@@ -190,6 +190,14 @@ impl<T, V> HandlePool<T, V> {
         Some(value)
     }
 
+    /// The live values with their handles, in index order.
+    pub fn iter(&self) -> impl Iterator<Item = (Handle<T>, &V)> {
+        (0u32..).zip(&self.slots).filter_map(|(index, slot)| {
+            let value = slot.value.as_ref()?;
+            Some((Handle::from_raw(index, slot.generation), value))
+        })
+    }
+
     /// Number of live values.
     pub fn len(&self) -> usize {
         self.slots.len() - self.free.len()
@@ -258,6 +266,20 @@ mod tests {
         assert_eq!(pool.get(b), None);
         assert_eq!(pool.get(c), Some(&"c"));
         assert_eq!(pool.len(), 2);
+    }
+
+    #[test]
+    fn iter_visits_live_values() {
+        let mut pool: HandlePool<markers::Buffer, &str> = HandlePool::new();
+        let a = pool.insert("a");
+        let b = pool.insert("b");
+        pool.remove(a);
+        let c = pool.insert("c");
+        let live: Vec<_> = pool
+            .iter()
+            .map(|(handle, value)| (handle, *value))
+            .collect();
+        assert_eq!(live, [(c, "c"), (b, "b")]);
     }
 
     #[test]

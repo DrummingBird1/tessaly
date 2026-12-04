@@ -32,6 +32,19 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   writes DXIL next to the SPIR-V (RFC 0013).
 - A Direct3D 12 backend, `tessaly_rhi_d3d12` (RFC 0013), and
   `tessaly::gpu::AnyDevice`, which picks Vulkan or Direct3D 12 at run time.
+  The examples take `--backend`, and `TESSALY_BACKEND` selects the backend
+  for the examples and image tests.
+- Shaders are also written as Metal Shading Language source,
+  `shaders/msl/*.metal`, for the coming Metal backend (RFC 0014).
+  `tessaly-shaderc build --no-msl` skips them. Shaders now write
+  `NONUNIFORM(i)` instead of `NonUniformResourceIndex(i)`.
+- A Metal backend, `tessaly_rhi_metal` (RFC 0014), for macOS and iOS.
+  `AnyDevice` picks it by default on Apple platforms; `--backend metal` and
+  `TESSALY_BACKEND=metal` select it.
+- iOS: the `ios_app` example and `tools/ios/bundle.sh`, which builds it into
+  an app bundle for the simulator or, with your own signing identity, for
+  devices. Scripts run in wasmtime's Pulley interpreter on iOS.
+
   The examples and the editor take `--backend`, and `TESSALY_BACKEND`
   selects the backend for the examples, the editor and the image tests.
 

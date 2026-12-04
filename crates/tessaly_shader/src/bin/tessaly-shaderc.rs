@@ -1,7 +1,8 @@
-//! Compiles a directory of Slang shaders into checked-in SPIR-V and DXIL.
+//! Compiles a directory of Slang shaders into checked-in SPIR-V, DXIL and
+//! Metal Shading Language.
 //!
 //! ```text
-//! tessaly-shaderc build <dir> [--no-dxil]   compile <dir>/*.slang into <dir>/spirv/ and <dir>/dxil/
+//! tessaly-shaderc build <dir> [--no-dxil] [--no-msl]   compile <dir>/*.slang into <dir>/spirv/, dxil/ and msl/
 //! tessaly-shaderc check <dir>               fail if a source changed since the last build
 //! ```
 //!
@@ -14,19 +15,23 @@ use std::process::ExitCode;
 use tessaly_shader::{Compiler, manifest};
 
 fn usage() -> ExitCode {
-    eprintln!("usage: tessaly-shaderc <build|check> <shader-dir> [--no-dxil]");
+    eprintln!("usage: tessaly-shaderc <build|check> <shader-dir> [--no-dxil] [--no-msl]");
     ExitCode::FAILURE
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (command, dir, targets) = match args.as_slice() {
-        [command, dir] => (command, dir, manifest::Targets::default()),
-        [command, dir, flag] if flag == "--no-dxil" => {
-            (command, dir, manifest::Targets { dxil: false })
-        }
-        _ => return usage(),
+    let [command, dir, flags @ ..] = args.as_slice() else {
+        return usage();
     };
+    let mut targets = manifest::Targets::default();
+    for flag in flags {
+        match flag.as_str() {
+            "--no-dxil" => targets.dxil = false,
+            "--no-msl" => targets.msl = false,
+            _ => return usage(),
+        }
+    }
     let dir = PathBuf::from(dir);
     match command.as_str() {
         "build" => {
