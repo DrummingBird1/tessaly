@@ -14,6 +14,10 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 - Shaders are compiled for Direct3D 12 as well: `tessaly-shaderc build`
   writes DXIL next to the SPIR-V (RFC 0013).
+- A Direct3D 12 backend, `tessaly_rhi_d3d12` (RFC 0013), and
+  `tessaly::gpu::AnyDevice`, which picks Vulkan or Direct3D 12 at run time.
+  The examples take `--backend`, and `TESSALY_BACKEND` selects the backend
+  for the examples and image tests.
 
 ### World
 

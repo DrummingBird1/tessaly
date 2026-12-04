@@ -85,6 +85,30 @@ errors about usage flags your code never set, run without implicit layers:
 VK_LOADER_LAYERS_DISABLE="~implicit~" cargo run -p tessaly_rhi_vulkan --example clear_screen -- --frames 300
 ```
 
+## Running on Direct3D 12
+
+On Windows the examples, the image tests and the editor can also run on
+Direct3D 12. Choose the backend with `--backend d3d12` or with the
+`TESSALY_BACKEND` environment variable (`auto`, `vulkan` or `d3d12`):
+
+```sh
+cargo run -p tessaly_render --example pbr -- --frames 300 --backend d3d12
+TESSALY_BACKEND=d3d12 cargo test -p tessaly_render --test image_compare
+```
+
+Debug builds turn on the Direct3D 12 debug layer when it is installed (the
+Windows optional feature "Graphics Tools"), and the examples exit with an
+error code if it reported an error. `TESSALY_D3D12_WARP=1` runs on WARP, the
+software adapter, which needs no GPU. Shader hot reload works on Vulkan only.
+
+**Driver present hooks can cause false errors.** Some GPU drivers and capture
+tools hook `Present` and record their own work on the swapchain images. The
+debug layer then reports resource-state mismatches on the swapchain images in
+the first frames, together with `ID3D12CommandQueue::Wait` and
+`SetEventOnCompletion` warnings for fence value 0, which Tessaly never issues.
+Run the same command with `TESSALY_D3D12_WARP=1`: if the errors go away there,
+they come from the hook, not from the engine.
+
 ## The standard test scene
 
 Sponza, from the Khronos glTF sample assets, is the scene for checking the

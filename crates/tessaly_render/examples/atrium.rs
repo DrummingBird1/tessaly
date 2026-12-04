@@ -16,17 +16,17 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::atrium::AtriumScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_render::encode::CookTarget;
 use tessaly_render::{CameraInput, RenderGraph, TextureId};
 use tessaly_rhi::{Device, Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct Atrium(AtriumScene);
 
 impl Example for Atrium {
     const TITLE: &'static str = "atrium";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         AtriumScene::new(device, format, CookTarget::native(device.info())).map(Self)
     }
 
@@ -36,7 +36,7 @@ impl Example for Atrium {
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -51,7 +51,7 @@ impl Example for Atrium {
         }
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.0.destroy(device);
     }
 }

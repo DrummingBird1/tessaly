@@ -8,7 +8,9 @@
 struct VsIn
 {
     [[vk::location(0)]] float3 position : POSITION;
-    [[vk::location(3)]] float2 uv : TEXCOORD0;
+    // Location 3, as in `pbr.slang`. The semantic tells Direct3D 12 which
+    // location this is, since it is not the input's position in the struct.
+    [[vk::location(3)]] float2 uv : LOCATION3;
 };
 
 struct VsOut
