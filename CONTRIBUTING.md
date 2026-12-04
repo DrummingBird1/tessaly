@@ -145,8 +145,8 @@ TESSALY_UPDATE_REFERENCES=1 cargo test -p tessaly_render --test image_compare
 ```
 
 Shaders are written in Slang and checked in together with their compiled
-SPIR-V (for Vulkan) and DXIL (for Direct3D 12), so building Tessaly does not
-need the Slang compiler. After editing a `.slang` file, recompile with
+SPIR-V (for Vulkan), DXIL (for Direct3D 12) and Metal Shading Language source
+(for Metal), so building Tessaly does not need the Slang compiler. After editing a `.slang` file, recompile with
 `slangc` from the Vulkan SDK (or set `TESSALY_SLANGC` to its path); a test
 fails if you forget:
 
@@ -156,7 +156,10 @@ cargo run -p tessaly_shader -- build crates/tessaly_render/shaders
 
 `slangc` compiles DXIL with the DXC compiler (`dxcompiler.dll`), which the
 Vulkan SDK installs next to it. Without DXC, add `--no-dxil` and say in the
-pull request that the DXIL still needs rebuilding.
+pull request that the DXIL still needs rebuilding. `--no-msl` skips the Metal
+output the same way. CI compiles the Metal source with Apple's `metal`
+compiler for macOS and iOS, so a shader that Slang accepts but Metal rejects
+fails there.
 
 ## Android
 

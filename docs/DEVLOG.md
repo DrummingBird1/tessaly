@@ -4,6 +4,24 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Shaders in Metal Shading Language (M6, RFC 0014)
+
+- The first step towards the Metal backend. `tessaly-shaderc build` also
+  writes each shader file as Metal Shading Language source, into
+  `shaders/msl/<file>.metal`, and `ShaderModule` carries it next to the
+  SPIR-V and DXIL. The Metal backend will compile it at run time with
+  `newLibraryWithSource`, so the build needs no Apple tools.
+- Metal has no unbounded arrays of bindings, so when Slang compiles for
+  Metal `bindless.slang` puts the bindless arrays in one argument buffer
+  (a `ParameterBlock`) at buffer index 0; push constants follow at index 1.
+  `NonUniformResourceIndex` does not exist there, so shaders write
+  `NONUNIFORM(i)`, which is a plain index on Metal. The SPIR-V and DXIL did
+  not change.
+- `--no-msl` skips the Metal output, as `--no-dxil` skips DXIL. A new CI
+  job on macOS compiles every `.metal` file with Apple's `metal` compiler
+  for macOS and iOS, and prints the runner's GPU. Nothing in this slice
+  runs on Metal yet.
+
 ## 2026-12-04: A Direct3D 12 backend (M6, RFC 0013)
 
 - New crate `tessaly_rhi_d3d12` implements the RHI on Direct3D 12 with

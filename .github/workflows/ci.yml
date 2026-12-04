@@ -196,6 +196,27 @@ jobs:
           name: image-test-output-d3d12
           path: target/image-tests
 
+  metal-shaders:
+    name: Metal shaders and device (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show the Metal device
+        run: system_profiler SPDisplaysDataType
+      - name: Install the Metal toolchain if Xcode lacks it
+        run: xcrun -sdk macosx -f metal || xcodebuild -downloadComponent MetalToolchain
+      - name: Compile the checked-in Metal shaders for macOS and iOS
+        run: |
+          out="$RUNNER_TEMP/air"
+          mkdir -p "$out"
+          for source in crates/tessaly_render/shaders/msl/*.metal; do
+            name=$(basename "$source" .metal)
+            echo "::group::$name"
+            xcrun -sdk macosx metal -std=metal3.0 -c "$source" -o "$out/$name-macos.air"
+            xcrun -sdk iphoneos metal -std=metal3.0 -c "$source" -o "$out/$name-ios.air"
+            echo "::endgroup::"
+          done
+
   android:
     name: Android build (aarch64)
     runs-on: ubuntu-latest

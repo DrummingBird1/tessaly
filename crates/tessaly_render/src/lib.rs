@@ -48,7 +48,8 @@ pub mod __private {
 
 /// Builds a [`ShaderModule`](tessaly_rhi::ShaderModule) from the files that
 /// `tessaly-shaderc build <dir>` wrote for `<dir>/<name>.slang`, embedding
-/// the SPIR-V and the DXIL of the listed entry points. `dir` is relative to
+/// the SPIR-V, the DXIL of the listed entry points and the Metal Shading
+/// Language source. `dir` is relative to
 /// the calling crate's root.
 ///
 /// ```ignore
@@ -68,7 +69,9 @@ macro_rules! include_shader {
                     env!("CARGO_MANIFEST_DIR"), "/", $dir, "/dxil/", $name, ".", $entry, ".dxil"
                 )) as &[u8],
             )),+],
-            msl: "",
+            msl: include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"), "/", $dir, "/msl/", $name, ".metal"
+            )),
         }
     };
 }
