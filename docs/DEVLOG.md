@@ -4,6 +4,22 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Three small fixes from the pre-1.0 review (polish)
+
+- A review of the whole engine before M6 found three small bugs.
+- `HandlePool::drain` cleared its slots, so the generations that make
+  stale handles fail were lost: after a drain, an old handle resolved to
+  whatever was inserted next at its index. Only `VulkanDevice` calls it,
+  while being dropped, so nothing used a stale handle, but the pool is
+  public. It now keeps the slots with new generations, as `remove` does.
+- `sample_channel` panicked on a channel without keyframes. Imported and
+  cooked scenes never have one, but `ChannelData` is public, so a game
+  can build one. `apply` now skips such channels.
+- Every UI font was kept in memory twice, once for shaping with harfrust
+  and once inside ab_glyph's rasterizer. With `with_system_fallbacks` on
+  Windows that was Segoe UI and Arial twice over. Both now read the same
+  buffer.
+
 ## 2026-12-04: Audio checked at the sound card, and validation restored locally (polish)
 
 - Audio had only been tested by mixing in memory; nobody had listened to
