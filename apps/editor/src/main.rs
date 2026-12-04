@@ -2,13 +2,15 @@
 //!
 //! ```text
 //! tessaly_editor [project directory] [--open path.scene.ron] [--frames N]
-//!                [--screenshot out.png]
+//!                [--screenshot out.png] [--backend auto|vulkan|d3d12]
 //! ```
 //!
 //! The project directory defaults to the current one. Models and scenes are
 //! stored with paths relative to it. `--frames` closes the editor after that
 //! many frames, for smoke tests; like the examples, the editor then exits
-//! with code 1 if the Vulkan validation layers reported errors.
+//! with code 1 if the Vulkan validation layers or the Direct3D 12 debug
+//! layer reported errors. `--backend` chooses the graphics API; without it
+//! the `TESSALY_BACKEND` environment variable does.
 //! `--screenshot` opens no window: it draws a few frames offscreen at
 //! 1600×900 and saves the last one as a PNG.
 
@@ -23,6 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use editor::{Editor, FrameInfo, Request, VIEWPORT_TEXTURE};
+use tessaly::gpu::{AnyDevice, Backend, DeviceOptions, validation_error_count};
 use tessaly_core::watch::FileWatcher;
 use tessaly_render::{
     EguiRenderer, Lighting, Models, RenderGraph, RenderStats, SceneRenderer, TransientTextures,
@@ -30,7 +33,6 @@ use tessaly_render::{
 use tessaly_rhi::{
     Access, Device, Format, LoadOp, Result, StoreOp, Texture, TextureDesc, TextureUsage,
 };
-use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -45,7 +47,7 @@ struct Gpu {
     models: Models,
     transients: TransientTextures,
     // Declared last: the device must outlive the resources above.
-    device: VulkanDevice,
+    device: AnyDevice,
 }
 
 impl Gpu {
@@ -128,6 +130,7 @@ struct App {
     stats: String,
     frames: u64,
     frame_limit: Option<u64>,
+    backend: Backend,
     failed: bool,
 }
 
@@ -243,20 +246,23 @@ impl ApplicationHandler for App {
             }
         };
         let size = window.inner_size();
-        let desc = ContextDesc {
-            app_name: "Tessaly Editor".to_owned(),
-            ..ContextDesc::default()
-        };
-        let mut device = match VulkanDevice::new(window.clone(), size.width, size.height, &desc) {
+        let options = DeviceOptions::new("Tessaly Editor");
+        let mut device = match AnyDevice::new(
+            window.clone(),
+            size.width,
+            size.height,
+            self.backend,
+            &options,
+        ) {
             Ok(device) => device,
             Err(err) => {
-                log::error!("failed to initialize Vulkan: {err}");
+                log::error!("failed to initialize the GPU: {err}");
                 self.failed = true;
                 event_loop.exit();
                 return;
             }
         };
-        log::info!("rendering on {}", device.context().device_name());
+        log_device(&device);
         let scene = match SceneRenderer::new(&mut device, VIEWPORT_FORMAT) {
             Ok(scene) => scene,
             Err(err) => {
@@ -329,7 +335,11 @@ impl ApplicationHandler for App {
 }
 
 /// Draws the editor offscreen and saves the last frame as a PNG.
-fn screenshot(editor: &mut Editor, path: &std::path::Path) -> std::result::Result<(), String> {
+fn screenshot(
+    editor: &mut Editor,
+    path: &std::path::Path,
+    backend: Backend,
+) -> std::result::Result<(), String> {
     const WIDTH: u32 = 1600;
     const HEIGHT: u32 = 900;
     /// Enough frames for egui's layout to settle.
@@ -337,12 +347,9 @@ fn screenshot(editor: &mut Editor, path: &std::path::Path) -> std::result::Resul
     // Rgba, not the swapchain's Bgra: the bytes go straight into the PNG.
     const FORMAT: Format = Format::Rgba8Srgb;
 
-    let desc = ContextDesc {
-        app_name: "Tessaly Editor".to_owned(),
-        ..ContextDesc::default()
-    };
-    let mut device = VulkanDevice::new_headless(&desc).map_err(|e| e.to_string())?;
-    log::info!("rendering on {}", device.context().device_name());
+    let mut device = AnyDevice::new_headless(backend, &DeviceOptions::new("Tessaly Editor"))
+        .map_err(|e| e.to_string())?;
+    log_device(&device);
     let scene = SceneRenderer::new(&mut device, VIEWPORT_FORMAT).map_err(|e| e.to_string())?;
     let egui = EguiRenderer::new(&mut device, FORMAT).map_err(|e| e.to_string())?;
     let target = device
@@ -421,6 +428,12 @@ struct Args {
     open: Option<String>,
     frames: Option<u64>,
     screenshot: Option<PathBuf>,
+    backend: Backend,
+}
+
+fn log_device(device: &AnyDevice) {
+    let info = device.info();
+    log::info!("rendering on {} with {}", info.name, info.backend);
 }
 
 fn parse_args() -> std::result::Result<Args, String> {
@@ -429,6 +442,7 @@ fn parse_args() -> std::result::Result<Args, String> {
     let mut open = None;
     let mut frames = None;
     let mut screenshot = None;
+    let mut backend = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--open" => open = Some(args.next().ok_or("--open needs a scene path")?),
@@ -445,9 +459,14 @@ fn parse_args() -> std::result::Result<Args, String> {
                     args.next().ok_or("--screenshot needs a file path")?,
                 ));
             }
+            "--backend" => {
+                let name = args.next().ok_or("--backend needs a name")?;
+                backend =
+                    Some(Backend::parse(&name).ok_or_else(|| format!("unknown backend: {name}"))?);
+            }
             "--help" | "-h" => {
                 return Err(
-                    "usage: tessaly_editor [project] [--open scene] [--frames N] [--screenshot out.png]"
+                    "usage: tessaly_editor [project] [--open scene] [--frames N] [--screenshot out.png] [--backend name]"
                         .to_owned(),
                 );
             }
@@ -466,6 +485,7 @@ fn parse_args() -> std::result::Result<Args, String> {
         open,
         frames,
         screenshot,
+        backend: backend.unwrap_or_else(Backend::from_env),
     })
 }
 
@@ -483,7 +503,7 @@ fn main() -> ExitCode {
         editor.open(path);
     }
     if let Some(path) = &args.screenshot {
-        let result = screenshot(&mut editor, path);
+        let result = screenshot(&mut editor, path, args.backend);
         let errors = validation_error_count();
         return match result {
             Ok(()) if errors == 0 => {
@@ -522,6 +542,7 @@ fn main() -> ExitCode {
         stats: String::new(),
         frames: 0,
         frame_limit: args.frames,
+        backend: args.backend,
         failed: false,
     };
     if let Err(err) = event_loop.run_app(&mut app) {

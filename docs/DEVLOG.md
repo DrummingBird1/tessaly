@@ -11,6 +11,16 @@ request or a group of related ones. The milestones are described in
   warnings, so nothing needed fixing; a build without `-D warnings` now
   fails too.
 
+## 2026-12-04: The editor on Direct3D 12 (M6, RFC 0013)
+
+- The editor runs on `tessaly::gpu::AnyDevice` and takes `--backend`, or
+  reads `TESSALY_BACKEND`, like the examples. On the RTX 4070 SUPER it runs
+  300 frames on both backends without validation or debug-layer errors,
+  and its offscreen screenshots from the two backends differ by at most 1
+  in any channel.
+- The Windows CI job that runs the image tests and examples on WARP also
+  runs the editor.
+
 ## 2026-12-04: A Direct3D 12 backend (M6, RFC 0013)
 
 - New crate `tessaly_rhi_d3d12` implements the RHI on Direct3D 12 with
