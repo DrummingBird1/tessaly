@@ -25,6 +25,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - The beacons light up through a WebAssembly script, with a light, a
   chime and a rising bridge; wind blows.
 - Menus, a HUD and settings in English, Hebrew and Arabic.
+- `--replay` and `--record`: recorded input played back as a test; CI
+  plays the whole game.
 
 ### Platforms
 

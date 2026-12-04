@@ -3,7 +3,8 @@
 //! ```text
 //! tessaly_demo [--assets dir] [--frames N] [--backend auto|vulkan|d3d12]
 //!              [--language en|he|ar] [--screenshot out.png]
-//!              [--screen title|paused|settings]
+//!              [--screen title|paused|settings] [--replay walkthrough.ron]
+//!              [--record walkthrough.ron]
 //! ```
 //!
 //! Walk with W, A, S and D or the arrow keys, turn the camera with the mouse
@@ -14,14 +15,19 @@
 //! the game then exits with code 1 if the graphics API's validation
 //! reported errors. `--screenshot` opens no window: it walks the robot to
 //! the first beacon offscreen, lights it, waits for its bridge and saves
-//! the last frame as a PNG, with the HUD or the `--screen` given. The
-//! assets default to the
+//! the last frame as a PNG, with the HUD or the `--screen` given.
+//! `--replay` plays a walkthrough of recorded input without a window or a
+//! GPU, with a fixed time step, and exits with code 1 unless it lit the
+//! beacons it expects; see `replay.rs`. `--record` writes one while you
+//! play, from the start of the last game, with the game stepping 1/60 s
+//! each frame, and expects the beacons you lit. The assets default to the
 //! `assets` directory next to the game's `Cargo.toml`.
 
 mod components;
 mod game;
 mod lang;
 mod menu;
+mod replay;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -180,6 +186,8 @@ struct App {
     assets: PathBuf,
     game: Game,
     menu: Menu,
+    /// The walkthrough being recorded, and where it goes.
+    recording: Option<(PathBuf, replay::Walkthrough)>,
     /// Where the mouse pointer is, in pixels, for the interface.
     pointer: Option<[f32; 2]>,
     quit: bool,
@@ -206,8 +214,17 @@ impl App {
         self.last_frame = now;
         self.game.set_volume(self.menu.settings.volume);
         if self.menu.playing() {
-            let input = self.controls.take_input(dt, self.menu.settings.sensitivity);
-            self.game.update(&input, dt);
+            if let Some((_, walkthrough)) = &mut self.recording {
+                // A recording replays with a fixed step.
+                let input = self
+                    .controls
+                    .take_input(replay::DT, self.menu.settings.sensitivity);
+                walkthrough.push(&input);
+                self.game.update(&input, replay::DT);
+            } else {
+                let input = self.controls.take_input(dt, self.menu.settings.sensitivity);
+                self.game.update(&input, dt);
+            }
         } else {
             self.controls.mouse_motion = Vec2::ZERO;
             self.game.idle(dt, self.menu.screen == Screen::Title);
@@ -261,7 +278,13 @@ impl App {
     /// Starts over: the island as it was saved.
     fn new_game(&mut self) {
         match Game::new(&self.assets, true) {
-            Ok(game) => self.game = game,
+            Ok(game) => {
+                self.game = game;
+                // A recording covers one game from its start.
+                if let Some((_, walkthrough)) = &mut self.recording {
+                    walkthrough.steps.clear();
+                }
+            }
             Err(err) => log::error!("cannot start a new game: {err}"),
         }
     }
@@ -361,6 +384,18 @@ impl ApplicationHandler for App {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some((path, mut walkthrough)) = self.recording.take() {
+            walkthrough.expect_lit = self.game.lit_count();
+            match std::fs::write(&path, walkthrough.to_ron()) {
+                Ok(()) => log::info!(
+                    "recorded {} frames lighting {} beacons in {}",
+                    walkthrough.frames(),
+                    walkthrough.expect_lit,
+                    path.display()
+                ),
+                Err(err) => log::error!("{}: {err}", path.display()),
+            }
+        }
         // GPU objects must be destroyed before the window.
         if let Some(renderer) = self.renderer.take() {
             renderer.shut_down();
@@ -458,8 +493,39 @@ fn screenshot(
     writer.write_image_data(&pixels).map_err(|e| e.to_string())
 }
 
+/// Plays the walkthrough at `path` and checks that it lit its beacons.
+fn replay(game: &mut Game, path: &Path) -> ExitCode {
+    let walkthrough = match std::fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|text| replay::Walkthrough::parse(&text))
+    {
+        Ok(walkthrough) => walkthrough,
+        Err(err) => {
+            log::error!("{}: {err}", path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let started = Instant::now();
+    let lit = walkthrough.play(game, |_| {});
+    log::info!(
+        "replayed {} frames ({:.0} s of play) in {:.2} s: {lit} of {} expected beacons lit",
+        walkthrough.frames(),
+        walkthrough.frames() as f32 * replay::DT,
+        started.elapsed().as_secs_f32(),
+        walkthrough.expect_lit,
+    );
+    if lit >= walkthrough.expect_lit {
+        ExitCode::SUCCESS
+    } else {
+        log::error!("the robot ended at {}", game.robot_position());
+        ExitCode::FAILURE
+    }
+}
+
 struct Args {
     assets: PathBuf,
+    replay: Option<PathBuf>,
+    record: Option<PathBuf>,
     language: Language,
     screen: Screen,
     frames: Option<u64>,
@@ -475,8 +541,20 @@ fn parse_args() -> Result<Args, String> {
     let mut backend = None;
     let mut language = Language::default();
     let mut screen = Screen::Playing;
+    let mut replay = None;
+    let mut record = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--record" => {
+                record = Some(PathBuf::from(
+                    args.next().ok_or("--record needs a file path")?,
+                ));
+            }
+            "--replay" => {
+                replay = Some(PathBuf::from(
+                    args.next().ok_or("--replay needs a walkthrough file")?,
+                ));
+            }
             "--screen" => {
                 let name = args.next().ok_or("--screen needs a name")?;
                 screen = match name.as_str() {
@@ -518,7 +596,7 @@ fn parse_args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--language en|he|ar] [--screenshot out.png] [--screen title|paused|settings]"
+                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--language en|he|ar] [--screenshot out.png] [--screen title|paused|settings] [--replay walkthrough.ron] [--record walkthrough.ron]"
                         .to_owned(),
                 );
             }
@@ -527,6 +605,8 @@ fn parse_args() -> Result<Args, String> {
     }
     Ok(Args {
         assets,
+        replay,
+        record,
         language,
         screen,
         frames,
@@ -551,6 +631,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(path) = &args.replay {
+        return replay(&mut game, path);
+    }
     if let Some(path) = &args.screenshot {
         let result = screenshot(
             &mut game,
@@ -584,10 +667,17 @@ fn main() -> ExitCode {
     };
     let mut menu = Menu::new();
     menu.settings.language = args.language;
+    if args.record.is_some() {
+        // The title screen turns the camera, which the replay would not.
+        menu.screen = Screen::Playing;
+    }
     let mut app = App {
         assets: args.assets,
         game,
         menu,
+        recording: args
+            .record
+            .map(|path| (path, replay::Walkthrough::default())),
         pointer: None,
         quit: false,
         window: None,

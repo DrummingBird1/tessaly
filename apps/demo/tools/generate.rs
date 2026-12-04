@@ -396,7 +396,7 @@ fn island() -> World {
     beacon_at(&mut world, 5, Vec3::new(-24.0, 0.0, 25.0));
 
     crate_at(&mut world, "Crate 1", Vec3::new(-3.0, 0.0, 2.0));
-    crate_at(&mut world, "Crate 2", Vec3::new(0.0, 0.0, -24.0));
+    crate_at(&mut world, "Crate 2", Vec3::new(0.3, 0.0, -27.0));
     crate_at(&mut world, "Crate 3", Vec3::new(-23.0, 0.0, -1.0));
 
     // The robot: a capsule body that physics moves, and a model child that

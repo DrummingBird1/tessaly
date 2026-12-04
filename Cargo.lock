@@ -3430,6 +3430,7 @@ dependencies = [
  "env_logger",
  "log",
  "png",
+ "ron",
  "serde",
  "tessaly",
  "winit",

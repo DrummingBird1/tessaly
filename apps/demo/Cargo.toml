@@ -17,6 +17,7 @@ default-run = "tessaly_demo"
 env_logger = "0.11"
 log = "0.4"
 png = "0.18"
+ron = "0.12.3"
 serde = { version = "1", features = ["derive"] }
 tessaly = { path = "../../crates/tessaly", features = ["script"] }
 # Only for `build_scripts`, which turns the compiled scripts into components.
