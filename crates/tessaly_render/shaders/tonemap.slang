@@ -2,6 +2,8 @@
 // Khronos PBR Neutral operator. The output target is expected to be sRGB, so
 // the hardware applies the sRGB encoding.
 
+#include "vertex_id.slang"
+
 #include "bindless.slang"
 
 struct Push
@@ -18,10 +20,9 @@ struct VsOut
     float2 uv : TEXCOORD0;
 };
 
-// One triangle that covers the screen. `SV_VulkanVertexID` is the raw vertex
-// index, so no draw-parameters capability is needed.
+// One triangle that covers the screen.
 [shader("vertex")]
-VsOut vs_main(uint id : SV_VulkanVertexID)
+VsOut vs_main(uint id : VERTEX_ID)
 {
     float2 uv = float2((id << 1) & 2, id & 2);
     VsOut output;

@@ -655,9 +655,10 @@ impl tessaly_rhi::Device for VulkanDevice {
         );
         let create_modules = || -> Result<()> {
             for (stage, code) in shaders {
-                let words = ash::util::read_spv(&mut Cursor::new(code.bytes)).map_err(|err| {
-                    RhiError::InvalidUsage(format!("`{}`: invalid SPIR-V: {err}", desc.label))
-                })?;
+                let words =
+                    ash::util::read_spv(&mut Cursor::new(code.module.spirv)).map_err(|err| {
+                        RhiError::InvalidUsage(format!("`{}`: invalid SPIR-V: {err}", desc.label))
+                    })?;
                 let info = vk::ShaderModuleCreateInfo::default().code(&words);
                 // SAFETY: `words` is SPIR-V with a valid header; the driver
                 // validates the rest.
@@ -785,9 +786,10 @@ impl tessaly_rhi::Device for VulkanDevice {
 
     fn create_compute_pipeline(&mut self, desc: &ComputePipelineDesc<'_>) -> Result<Pipeline> {
         let device = self.context.device();
-        let words = ash::util::read_spv(&mut Cursor::new(desc.shader.bytes)).map_err(|err| {
-            RhiError::InvalidUsage(format!("`{}`: invalid SPIR-V: {err}", desc.label))
-        })?;
+        let words =
+            ash::util::read_spv(&mut Cursor::new(desc.shader.module.spirv)).map_err(|err| {
+                RhiError::InvalidUsage(format!("`{}`: invalid SPIR-V: {err}", desc.label))
+            })?;
         let name = CString::new(desc.shader.entry_point)
             .map_err(|_| RhiError::InvalidUsage("entry point name contains NUL".to_owned()))?;
         let info = vk::ShaderModuleCreateInfo::default().code(&words);

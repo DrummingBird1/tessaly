@@ -9,8 +9,6 @@
 //! [`crate::shadow`]), point and spot lights culled into clusters (see
 //! [`crate::lights`]), and hemisphere ambient light.
 
-use std::borrow::Cow;
-
 use tessaly_anim::skin_matrices;
 use tessaly_assets::{AlphaMode, SceneData, Submesh, TextureFormat};
 use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
@@ -19,8 +17,8 @@ use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp,
     ComputePipelineDesc, CullMode, DepthState, Device, Error, Format, FrontFace,
     GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, PrimitiveTopology, Result,
-    Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc, TextureUsage, VertexAttribute,
-    VertexBufferLayout, VertexFormat, VertexStepMode,
+    Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
@@ -29,11 +27,14 @@ use crate::lights::{
 };
 use crate::shadow::{CASCADES, ShadowSettings, compute_cascades};
 
-const PBR_SPV: &[u8] = include_bytes!("../shaders/spirv/pbr.spv");
-const TONEMAP_SPV: &[u8] = include_bytes!("../shaders/spirv/tonemap.spv");
-const SHADOW_SPV: &[u8] = include_bytes!("../shaders/spirv/shadow.spv");
-const LIGHT_CULLING_SPV: &[u8] = include_bytes!("../shaders/spirv/light_culling.spv");
-const SKINNING_SPV: &[u8] = include_bytes!("../shaders/spirv/skinning.spv");
+const PBR: ShaderModule<'static> = crate::include_shader!("shaders", "pbr", ["vs_main", "fs_main"]);
+const TONEMAP: ShaderModule<'static> =
+    crate::include_shader!("shaders", "tonemap", ["vs_main", "fs_main"]);
+const SHADOW: ShaderModule<'static> =
+    crate::include_shader!("shaders", "shadow", ["vs_main", "fs_masked"]);
+const LIGHT_CULLING: ShaderModule<'static> =
+    crate::include_shader!("shaders", "light_culling", ["cs_main"]);
+const SKINNING: ShaderModule<'static> = crate::include_shader!("shaders", "skinning", ["cs_main"]);
 
 /// Format of the HDR scene color target.
 pub const HDR_FORMAT: Format = Format::Rgba16Float;
@@ -1060,14 +1061,31 @@ impl SceneRenderer {
     }
 }
 
-/// The SPIR-V modules a [`SceneRenderer`] builds its pipelines from.
+/// One shader of a [`SceneRenderer`]: the module built into the engine, or
+/// SPIR-V that replaced it at run time.
+#[derive(Clone, Debug)]
+enum ShaderSlot {
+    Embedded(ShaderModule<'static>),
+    Reloaded(Vec<u8>),
+}
+
+impl ShaderSlot {
+    fn module(&self) -> ShaderModule<'_> {
+        match self {
+            Self::Embedded(module) => *module,
+            Self::Reloaded(spirv) => ShaderModule::spirv(spirv),
+        }
+    }
+}
+
+/// The shader modules a [`SceneRenderer`] builds its pipelines from.
 #[derive(Clone, Debug)]
 pub struct SceneShaders {
-    pbr: Cow<'static, [u8]>,
-    shadow: Cow<'static, [u8]>,
-    tonemap: Cow<'static, [u8]>,
-    light_culling: Cow<'static, [u8]>,
-    skinning: Cow<'static, [u8]>,
+    pbr: ShaderSlot,
+    shadow: ShaderSlot,
+    tonemap: ShaderSlot,
+    light_culling: ShaderSlot,
+    skinning: ShaderSlot,
 }
 
 impl SceneShaders {
@@ -1075,20 +1093,18 @@ impl SceneShaders {
     /// `crates/tessaly_render/shaders`.
     pub const NAMES: [&'static str; 5] = ["pbr", "shadow", "tonemap", "light_culling", "skinning"];
 
-    /// The shaders built into the engine.
+    /// The shaders built into the engine, for every backend.
     pub fn embedded() -> Self {
         Self {
-            pbr: Cow::Borrowed(PBR_SPV),
-            shadow: Cow::Borrowed(SHADOW_SPV),
-            tonemap: Cow::Borrowed(TONEMAP_SPV),
-            light_culling: Cow::Borrowed(LIGHT_CULLING_SPV),
-            skinning: Cow::Borrowed(SKINNING_SPV),
+            pbr: ShaderSlot::Embedded(PBR),
+            shadow: ShaderSlot::Embedded(SHADOW),
+            tonemap: ShaderSlot::Embedded(TONEMAP),
+            light_culling: ShaderSlot::Embedded(LIGHT_CULLING),
+            skinning: ShaderSlot::Embedded(SKINNING),
         }
     }
 
-    /// The SPIR-V of the shader called `name`, if it is one of
-    /// [`NAMES`](Self::NAMES).
-    pub fn spirv(&self, name: &str) -> Option<&[u8]> {
+    fn slot(&self, name: &str) -> Option<&ShaderSlot> {
         match name {
             "pbr" => Some(&self.pbr),
             "shadow" => Some(&self.shadow),
@@ -1099,8 +1115,21 @@ impl SceneShaders {
         }
     }
 
-    /// Replaces the shader called `name` (one of [`NAMES`](Self::NAMES)).
-    /// Returns `false`, changing nothing, for other names.
+    /// The module of the shader called `name`, if it is one of
+    /// [`NAMES`](Self::NAMES).
+    pub fn module(&self, name: &str) -> Option<ShaderModule<'_>> {
+        self.slot(name).map(ShaderSlot::module)
+    }
+
+    /// The SPIR-V of the shader called `name`, if it is one of
+    /// [`NAMES`](Self::NAMES).
+    pub fn spirv(&self, name: &str) -> Option<&[u8]> {
+        self.module(name).map(|module| module.spirv)
+    }
+
+    /// Replaces the shader called `name` (one of [`NAMES`](Self::NAMES))
+    /// with SPIR-V, for hot-reload; only the Vulkan backend can use the
+    /// replaced shader. Returns `false`, changing nothing, for other names.
     pub fn set(&mut self, name: &str, spirv: Vec<u8>) -> bool {
         let slot = match name {
             "pbr" => &mut self.pbr,
@@ -1110,7 +1139,7 @@ impl SceneShaders {
             "skinning" => &mut self.skinning,
             _ => return false,
         };
-        *slot = Cow::Owned(spirv);
+        *slot = ShaderSlot::Reloaded(spirv);
         true
     }
 }
@@ -1160,14 +1189,8 @@ impl Pipelines {
         }];
         let scene_pipeline = |cull_mode, label| GraphicsPipelineDesc {
             label,
-            vertex: ShaderCode {
-                bytes: &shaders.pbr,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: &shaders.pbr,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(shaders.pbr.module(), "vs_main"),
+            fragment: Some(ShaderCode::new(shaders.pbr.module(), "fs_main")),
             vertex_buffers: &vertex_buffers,
             topology: PrimitiveTopology::TriangleList,
             cull_mode,
@@ -1181,10 +1204,7 @@ impl Pipelines {
         };
         let shadow_pipeline = |fragment, label| GraphicsPipelineDesc {
             label,
-            vertex: ShaderCode {
-                bytes: &shaders.shadow,
-                entry_point: "vs_main",
-            },
+            vertex: ShaderCode::new(shaders.shadow.module(), "vs_main"),
             fragment,
             vertex_buffers: &shadow_vertex_buffers,
             topology: PrimitiveTopology::TriangleList,
@@ -1201,14 +1221,8 @@ impl Pipelines {
         };
         let tonemap = GraphicsPipelineDesc {
             label: "tonemap",
-            vertex: ShaderCode {
-                bytes: &shaders.tonemap,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: &shaders.tonemap,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(shaders.tonemap.module(), "vs_main"),
+            fragment: Some(ShaderCode::new(shaders.tonemap.module(), "fs_main")),
             vertex_buffers: &[],
             topology: PrimitiveTopology::TriangleList,
             cull_mode: CullMode::None,
@@ -1240,10 +1254,7 @@ impl Pipelines {
             let shadow_masked = graphics(
                 device,
                 &shadow_pipeline(
-                    Some(ShaderCode {
-                        bytes: &shaders.shadow,
-                        entry_point: "fs_masked",
-                    }),
+                    Some(ShaderCode::new(shaders.shadow.module(), "fs_masked")),
                     "shadow masked",
                 ),
             )?;
@@ -1252,20 +1263,14 @@ impl Pipelines {
                 device,
                 &ComputePipelineDesc {
                     label: "light culling",
-                    shader: ShaderCode {
-                        bytes: &shaders.light_culling,
-                        entry_point: "cs_main",
-                    },
+                    shader: ShaderCode::new(shaders.light_culling.module(), "cs_main"),
                 },
             )?;
             let skinning = compute(
                 device,
                 &ComputePipelineDesc {
                     label: "skinning",
-                    shader: ShaderCode {
-                        bytes: &shaders.skinning,
-                        entry_point: "cs_main",
-                    },
+                    shader: ShaderCode::new(shaders.skinning.module(), "cs_main"),
                 },
             )?;
             Ok(Self {

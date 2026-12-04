@@ -4,6 +4,25 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Shaders for every backend (M6, RFC 0013)
+
+- The first step towards the Direct3D 12 backend. `tessaly-shaderc build`
+  now also compiles each entry point to DXIL for Shader Model 6.6, into
+  `shaders/dxil/<file>.<entry point>.dxil`, through `slangc` and the DXC
+  compiler in the Vulkan SDK. The 26 DXIL files of the engine's shaders
+  take 224 KB, and DXC signs them, so Direct3D 12 accepts them without
+  extra validation tools.
+- `tessaly_rhi::ShaderCode` now names an entry point of a `ShaderModule`,
+  which holds the SPIR-V, the DXIL of each entry point and, later, the MSL
+  source. `tessaly_render::include_shader!` embeds a module's files. Hot
+  reload still recompiles SPIR-V only.
+- `bindless.slang` gives each bindless array an explicit register space,
+  so Direct3D 12 can bind them as unbounded descriptor tables. The three
+  full-screen shaders used `SV_VulkanVertexID`, which DXIL does not have;
+  they now use `VERTEX_ID`, which `tessaly_shader` resolves per target
+  with `TESSALY_TARGET_SPIRV` or `TESSALY_TARGET_DXIL`. The SPIR-V they
+  compile to is byte for byte the same as before.
+
 ## 2026-12-04: Documentation brought up to date (polish)
 
 - Some documents still described the engine as it was at earlier

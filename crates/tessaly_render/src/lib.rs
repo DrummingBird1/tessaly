@@ -40,3 +40,35 @@ pub use scene::{
 };
 pub use shadow::ShadowSettings;
 pub use ui::UiRenderer;
+
+#[doc(hidden)]
+pub mod __private {
+    pub use tessaly_rhi::ShaderModule;
+}
+
+/// Builds a [`ShaderModule`](tessaly_rhi::ShaderModule) from the files that
+/// `tessaly-shaderc build <dir>` wrote for `<dir>/<name>.slang`, embedding
+/// the SPIR-V and the DXIL of the listed entry points. `dir` is relative to
+/// the calling crate's root.
+///
+/// ```ignore
+/// const PBR: ShaderModule<'static> =
+///     tessaly_render::include_shader!("shaders", "pbr", ["vs_main", "fs_main"]);
+/// ```
+#[macro_export]
+macro_rules! include_shader {
+    ($dir:literal, $name:literal, [$($entry:literal),+ $(,)?]) => {
+        $crate::__private::ShaderModule {
+            spirv: include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"), "/", $dir, "/spirv/", $name, ".spv"
+            )),
+            dxil: &[$((
+                $entry,
+                include_bytes!(concat!(
+                    env!("CARGO_MANIFEST_DIR"), "/", $dir, "/dxil/", $name, ".", $entry, ".dxil"
+                )) as &[u8],
+            )),+],
+            msl: "",
+        }
+    };
+}

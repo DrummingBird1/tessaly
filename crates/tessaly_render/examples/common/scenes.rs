@@ -19,12 +19,14 @@ use tessaly_render::{
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
     Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc,
-    TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
+    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
-const TRIANGLE_SPV: &[u8] = include_bytes!("../../shaders/spirv/triangle.spv");
-const MESH_SPV: &[u8] = include_bytes!("../../shaders/spirv/textured_mesh.spv");
+const TRIANGLE: ShaderModule<'static> =
+    tessaly_render::include_shader!("shaders", "triangle", ["vs_main", "fs_main"]);
+const MESH: ShaderModule<'static> =
+    tessaly_render::include_shader!("shaders", "textured_mesh", ["vs_main", "fs_main"]);
 
 /// Background color of every scene, in linear RGBA.
 pub const CLEAR_COLOR: [f32; 4] = [0.02, 0.02, 0.03, 1.0];
@@ -85,14 +87,8 @@ impl TriangleScene {
         ];
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "triangle",
-            vertex: ShaderCode {
-                bytes: TRIANGLE_SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: TRIANGLE_SPV,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(TRIANGLE, "vs_main"),
+            fragment: Some(ShaderCode::new(TRIANGLE, "fs_main")),
             vertex_buffers: &[VertexBufferLayout {
                 stride: 20,
                 step_mode: VertexStepMode::Vertex,
@@ -268,14 +264,8 @@ impl MeshScene {
         ];
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "textured mesh",
-            vertex: ShaderCode {
-                bytes: MESH_SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: MESH_SPV,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(MESH, "vs_main"),
+            fragment: Some(ShaderCode::new(MESH, "fs_main")),
             vertex_buffers: &[VertexBufferLayout {
                 stride: std::mem::size_of::<MeshVertex>() as u32,
                 step_mode: VertexStepMode::Vertex,

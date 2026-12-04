@@ -3,14 +3,14 @@
 use tessaly_rhi::{
     Access, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, CullMode, Device, Format,
     FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc,
-    TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
+    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 use tessaly_ui::{ATLAS_SIZE, GlyphAtlas, UiOutput, UiVertex};
 
 use crate::graph::{RenderGraph, TextureId};
 
-const UI_SPV: &[u8] = include_bytes!("../shaders/spirv/ui.spv");
+const UI: ShaderModule<'static> = crate::include_shader!("shaders", "ui", ["vs_main", "fs_main"]);
 
 /// Vertex and index buffers for one frame slot, grown as needed.
 #[derive(Default)]
@@ -52,14 +52,8 @@ impl UiRenderer {
         });
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "ui",
-            vertex: ShaderCode {
-                bytes: UI_SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: UI_SPV,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(UI, "vs_main"),
+            fragment: Some(ShaderCode::new(UI, "fs_main")),
             vertex_buffers: &[VertexBufferLayout {
                 stride: UiVertex::SIZE as u32,
                 step_mode: VertexStepMode::Vertex,

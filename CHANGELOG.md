@@ -7,8 +7,13 @@ break the API.
 
 ## Unreleased
 
-Milestones M3, the world, M4, the editor alpha, and M5, gameplay, and the
-polish rounds before M6.
+Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
+polish rounds before M6, and M6, platforms and 1.0, in progress.
+
+### Platforms
+
+- Shaders are compiled for Direct3D 12 as well: `tessaly-shaderc build`
+  writes DXIL next to the SPIR-V (RFC 0013).
 
 ### World
 
@@ -138,6 +143,10 @@ polish rounds before M6.
 - RHI backends must implement `CommandList::set_scissor`.
 - `Font::from_bytes` takes `impl Into<Vec<u8>>` instead of
   `impl Into<Arc<[u8]>>`, so a `Vec<u8>` is kept without a copy.
+- `ShaderCode` holds a `ShaderModule` (SPIR-V, DXIL and MSL) and an entry
+  point instead of bytes: write `ShaderCode::new(ShaderModule::spirv(spv),
+  "main")`, or embed compiled shaders with `include_shader!`.
+  `manifest::build` takes the targets to write.
 
 ## 0.1.0 (unreleased)
 

@@ -9,11 +9,16 @@
 use tessaly_assets::{SceneData, TextureData, TextureFormat};
 use tessaly_rhi::{
     Access, BufferBarrier, BufferDesc, BufferUsage, ComputePipelineDesc, Device, DeviceInfo, Error,
-    Format, MemoryLocation, Pipeline, Result, ShaderCode, TextureDesc, TextureUsage,
+    Format, MemoryLocation, Pipeline, Result, ShaderCode, ShaderModule, TextureDesc, TextureUsage,
 };
 
-const BC_ENCODE_SPV: &[u8] = include_bytes!("../shaders/spirv/bc_encode.spv");
-const ASTC_ENCODE_SPV: &[u8] = include_bytes!("../shaders/spirv/astc_encode.spv");
+const BC_ENCODE: ShaderModule<'static> = crate::include_shader!(
+    "shaders",
+    "bc_encode",
+    ["cs_bc1", "cs_bc3", "cs_bc4", "cs_bc5"]
+);
+const ASTC_ENCODE: ShaderModule<'static> =
+    crate::include_shader!("shaders", "astc_encode", ["cs_astc"]);
 
 /// The platform a scene is cooked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -177,21 +182,21 @@ impl TextureEncoder {
     /// Creates the encoder's compute pipelines.
     pub fn new<D: Device>(device: &mut D) -> Result<Self> {
         let mut created = Vec::new();
-        let mut create = |bytes, entry_point| -> Result<Pipeline> {
+        let mut create = |module, entry_point| -> Result<Pipeline> {
             let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
                 label: entry_point,
-                shader: ShaderCode { bytes, entry_point },
+                shader: ShaderCode::new(module, entry_point),
             })?;
             created.push(pipeline);
             Ok(pipeline)
         };
         let result = (|| {
             Ok(Self {
-                bc1: create(BC_ENCODE_SPV, "cs_bc1")?,
-                bc3: create(BC_ENCODE_SPV, "cs_bc3")?,
-                bc4: create(BC_ENCODE_SPV, "cs_bc4")?,
-                bc5: create(BC_ENCODE_SPV, "cs_bc5")?,
-                astc: create(ASTC_ENCODE_SPV, "cs_astc")?,
+                bc1: create(BC_ENCODE, "cs_bc1")?,
+                bc3: create(BC_ENCODE, "cs_bc3")?,
+                bc4: create(BC_ENCODE, "cs_bc4")?,
+                bc5: create(BC_ENCODE, "cs_bc5")?,
+                astc: create(ASTC_ENCODE, "cs_astc")?,
             })
         })();
         if result.is_err() {

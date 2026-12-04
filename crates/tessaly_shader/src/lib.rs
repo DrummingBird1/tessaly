@@ -1,5 +1,5 @@
-//! Shader pipeline: Slang compilation to SPIR-V, reflection and caching
-//! (see ADR 0013).
+//! Shader pipeline: Slang compilation to SPIR-V and DXIL, reflection and
+//! caching (see ADR 0013 and ADR 0017).
 //!
 //! Tessaly's shaders are written in [Slang](https://shader-slang.org). This
 //! crate drives the `slangc` compiler, which is a native tool dependency:
@@ -7,15 +7,16 @@
 //!
 //! - [`Compiler`] finds `slangc` and compiles one source file into one
 //!   SPIR-V module that contains every entry point of the file, together
-//!   with [`Reflection`] data and the list of files the source included.
+//!   with [`Reflection`] data and the list of files the source included,
+//!   and each entry point into DXIL for Direct3D 12.
 //! - [`ShaderCache`] stores compiled modules on disk, keyed by the compiler
 //!   version, the options and the contents of the source and its includes.
-//! - [`manifest`] keeps checked-in SPIR-V in sync with its sources; the
+//! - [`manifest`] keeps checked-in SPIR-V and DXIL in sync with their sources; the
 //!   `tessaly-shaderc` tool writes it and tests check it without `slangc`.
 //! - With the `hot-reload` feature, `ShaderReloader` recompiles shaders
 //!   whose sources change while an application runs.
 //!
-//! DXIL and MSL targets follow with the D3D12 and Metal backends (M6).
+//! The MSL target follows with the Metal backend (RFC 0014).
 
 mod cache;
 mod compiler;

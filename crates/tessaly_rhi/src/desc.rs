@@ -143,14 +143,59 @@ impl SamplerDesc {
     };
 }
 
-/// Compiled shader code for one entry point, in the backend's format
-/// (SPIR-V for Vulkan).
+/// One shader source file compiled for every backend.
+///
+/// Each backend reads its own format: Vulkan the SPIR-V module, Direct3D 12
+/// the DXIL of the entry point, Metal the MSL source. A format the module
+/// was not compiled to is empty, and a backend that needs it reports an
+/// error when a pipeline is created. `tessaly_render::include_shader!`
+/// builds modules from the files `tessaly-shaderc` writes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShaderModule<'a> {
+    /// SPIR-V with every entry point of the source.
+    pub spirv: &'a [u8],
+    /// DXIL, one blob per entry point, as `(entry point, code)`.
+    pub dxil: &'a [(&'a str, &'a [u8])],
+    /// Metal Shading Language source with every entry point.
+    pub msl: &'a str,
+}
+
+impl<'a> ShaderModule<'a> {
+    /// A module with SPIR-V only, which only the Vulkan backend can use.
+    pub const fn spirv(spirv: &'a [u8]) -> Self {
+        Self {
+            spirv,
+            dxil: &[],
+            msl: "",
+        }
+    }
+
+    /// The DXIL of one entry point, if the module has it.
+    pub fn dxil(&self, entry_point: &str) -> Option<&'a [u8]> {
+        self.dxil
+            .iter()
+            .find(|(name, _)| *name == entry_point)
+            .map(|(_, code)| *code)
+    }
+}
+
+/// Compiled shader code for one entry point.
 #[derive(Clone, Copy, Debug)]
 pub struct ShaderCode<'a> {
-    /// The compiled code.
-    pub bytes: &'a [u8],
+    /// The compiled module.
+    pub module: ShaderModule<'a>,
     /// Name of the entry point.
     pub entry_point: &'a str,
+}
+
+impl<'a> ShaderCode<'a> {
+    /// The entry point `entry_point` of `module`.
+    pub const fn new(module: ShaderModule<'a>, entry_point: &'a str) -> Self {
+        Self {
+            module,
+            entry_point,
+        }
+    }
 }
 
 /// Description of a compute pipeline. Like graphics pipelines, it uses the

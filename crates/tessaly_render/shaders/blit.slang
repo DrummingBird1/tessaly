@@ -1,5 +1,7 @@
 // Draws a bindless texture over the whole target, unchanged.
 
+#include "vertex_id.slang"
+
 #include "bindless.slang"
 
 struct Push
@@ -16,7 +18,7 @@ struct VsOut
 };
 
 [shader("vertex")]
-VsOut vs_main(uint id : SV_VulkanVertexID)
+VsOut vs_main(uint id : VERTEX_ID)
 {
     float2 uv = float2((id << 1) & 2, id & 2);
     VsOut output;
