@@ -1,8 +1,8 @@
 use tessaly_math::Vec3;
 
 use crate::{
-    AlphaMode, AssetError, FORMAT_VERSION, SceneData, TextureFormat, import_gltf,
-    import_gltf_slice, read_scene, write_scene,
+    AlphaMode, Error, FORMAT_VERSION, SceneData, TextureFormat, import_gltf, import_gltf_slice,
+    read_scene, write_scene,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -269,15 +269,19 @@ fn rejects_corrupt_cooked_data() {
     // Every truncation is an error, never a panic.
     for len in 0..bytes.len() {
         assert!(
-            matches!(read_scene(&bytes[..len]), Err(AssetError::InvalidCooked(_))),
+            matches!(read_scene(&bytes[..len]), Err(Error::InvalidCooked(_))),
             "a prefix of {len} bytes was accepted"
         );
     }
 
     let mut wrong_version = bytes.clone();
     wrong_version[4..8].copy_from_slice(&(FORMAT_VERSION + 1).to_le_bytes());
-    let err = read_scene(&wrong_version).unwrap_err().to_string();
-    assert!(err.contains("format version"), "{err}");
+    let err = read_scene(&wrong_version).unwrap_err();
+    assert!(
+        matches!(err, Error::CookedVersion { found, expected: FORMAT_VERSION } if found == FORMAT_VERSION + 1),
+        "{err}"
+    );
+    assert!(err.to_string().contains("format version"), "{err}");
 
     let mut trailing = bytes.clone();
     trailing.push(0);
@@ -296,7 +300,7 @@ fn rejects_corrupt_cooked_data() {
 fn rejects_bad_gltf() {
     assert!(matches!(
         import_gltf_slice(b"not json"),
-        Err(AssetError::Gltf(_))
+        Err(Error::Gltf(_))
     ));
 }
 

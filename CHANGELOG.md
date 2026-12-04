@@ -147,6 +147,23 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   point instead of bytes: write `ShaderCode::new(ShaderModule::spirv(spv),
   "main")`, or embed compiled shaders with `include_shader!`.
   `manifest::build` takes the targets to write.
+- Each crate has one error type named `Error`, `#[non_exhaustive]`, with a
+  `Result<T>` alias (RFC 0015). The old names stay as deprecated aliases
+  until 1.0: `AssetError`, `DecodeError` (audio), `WatchError`,
+  `HierarchyError`, `ReflectError`, `SceneError`, `PhysicsError`,
+  `ScriptError` and `FontError`. Variants changed with them:
+  - `tessaly_ecs`: `NoSuchEntity` is now `Error::NoSuchEntity`,
+    `HierarchyError::Cycle` is `Error::HierarchyCycle`,
+    `SceneError::Parse` is `Error::SceneParse { message, line, column }`
+    and `SceneError::Write` is `Error::SceneWrite`.
+  - `tessaly_assets`: `Error::Gltf` holds a boxed error instead of
+    `gltf::Error`, and an old cooked file is `Error::CookedVersion`.
+  - `tessaly_audio::Audio::load` returns `Result<Sound>` instead of
+    `Result<Sound, String>`, and `Audio::errors` and `ScriptHost::errors`
+    return the errors instead of strings.
+  - `tessaly_shader::ShaderReloader::new` returns the shader crate's
+    `Result`; watch failures are `Error::Watch`.
+  - `tessaly_rhi_vulkan::Error` is `#[non_exhaustive]`.
 
 ## 0.1.0 (unreleased)
 

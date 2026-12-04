@@ -23,6 +23,7 @@
 mod bundle;
 mod change;
 mod entity;
+mod error;
 mod event;
 mod hierarchy;
 mod name;
@@ -37,20 +38,25 @@ mod world;
 pub use bundle::{Bundle, BundleSink, ComponentSet};
 pub use change::{Mut, Tick};
 pub use entity::Entity;
+pub use error::{Error, Result};
 pub use event::{EventCursor, Events};
-pub use hierarchy::{Children, GlobalTransform, HierarchyError, Parent, propagate_transforms};
+#[allow(deprecated)]
+pub use hierarchy::HierarchyError;
+pub use hierarchy::{Children, GlobalTransform, Parent, propagate_transforms};
 pub use name::Name;
 pub use query::{
     Added, Changed, ComponentAccess, EntitySlice, Fetcher, MutIter, MutSlice, OptionIter,
     OptionSlice, Query, QueryData, QueryFilter, QueryItem, QueryIter, QuerySlice,
     ReadOnlyQueryData, TupleIter, With, Without,
 };
-pub use scene::{MapEntities, SceneError, SceneRegistry, StableId};
+#[allow(deprecated)]
+pub use scene::SceneError;
+pub use scene::{MapEntities, SceneRegistry, StableId};
 pub use schedule::Schedule;
 #[doc(hidden)]
 pub use storage::Ticks;
 pub use system::{Access, Commands, System, SystemContext};
-pub use world::{NoSuchEntity, World};
+pub use world::World;
 
 /// Data attached to an entity. Implemented for every `Send + Sync + 'static`
 /// type.

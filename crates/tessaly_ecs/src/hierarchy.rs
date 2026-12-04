@@ -1,11 +1,11 @@
 //! Parent and child relations between entities, and transforms that follow
 //! them.
 
-use std::fmt;
+use crate::{Error, Result};
 
 use tessaly_math::{Mat4, Transform};
 
-use crate::{Entity, NoSuchEntity, With, Without, World};
+use crate::{Entity, With, Without, World};
 
 /// The entity's parent. Change it with [`World::set_parent`] and
 /// [`World::remove_parent`], which keep [`Children`] in step.
@@ -48,45 +48,23 @@ impl Default for GlobalTransform {
     }
 }
 
-/// Why a parent could not be set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HierarchyError {
-    /// The child or the parent does not exist.
-    NoSuchEntity(Entity),
-    /// The parent is the child itself or one of its descendants.
-    Cycle,
-}
-
-impl fmt::Display for HierarchyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoSuchEntity(e) => write!(f, "entity {e:?} does not exist"),
-            Self::Cycle => f.write_str("the parent is the child or one of its descendants"),
-        }
-    }
-}
-
-impl std::error::Error for HierarchyError {}
-
-impl From<NoSuchEntity> for HierarchyError {
-    fn from(e: NoSuchEntity) -> Self {
-        Self::NoSuchEntity(e.0)
-    }
-}
+/// The old name of [`Error`].
+#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
+pub type HierarchyError = Error;
 
 impl World {
     /// Makes `parent` the parent of `child`, moving it from its old parent
     /// if it had one.
-    pub fn set_parent(&mut self, child: Entity, parent: Entity) -> Result<(), HierarchyError> {
+    pub fn set_parent(&mut self, child: Entity, parent: Entity) -> Result<()> {
         for e in [child, parent] {
             if !self.contains(e) {
-                return Err(HierarchyError::NoSuchEntity(e));
+                return Err(Error::NoSuchEntity(e));
             }
         }
         let mut ancestor = Some(parent);
         while let Some(a) = ancestor {
             if a == child {
-                return Err(HierarchyError::Cycle);
+                return Err(Error::HierarchyCycle);
             }
             ancestor = self.get::<Parent>(a).map(Parent::get);
         }

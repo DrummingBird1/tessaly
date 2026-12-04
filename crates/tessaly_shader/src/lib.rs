@@ -64,6 +64,9 @@ pub enum Error {
     /// The reflection data could not be read.
     #[error("invalid reflection data: {0}")]
     Reflection(String),
+    /// Shader files could not be watched for changes.
+    #[error(transparent)]
+    Watch(#[from] tessaly_core::Error),
 }
 
 /// Result type of the shader pipeline.

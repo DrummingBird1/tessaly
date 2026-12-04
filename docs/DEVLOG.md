@@ -4,6 +4,25 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: One error type per crate (M6, RFC 0015)
+
+- The first step of RFC 0015's conventions. Every crate that had errors
+  now has exactly one `Error` enum, `#[non_exhaustive]`, with a `Result<T>`
+  alias and messages in one style (lower case, no full stop). Variants say
+  what went wrong, so games can react: `NoSuchEntity(entity)`,
+  `HierarchyCycle`, `SceneParse { line, column, .. }`,
+  `CookedVersion { found, expected }`, `Read { path, .. }`.
+- `tessaly_ecs` merges `NoSuchEntity`, `HierarchyError`, `ReflectError`
+  and `SceneError`. No public function returns a `String` error any more:
+  `Audio::load` was the last.
+- Types of private dependencies left the error types: `gltf::Error`,
+  `ron::Error` and `notify::Error` are now messages or boxed sources.
+  `tessaly_rhi_vulkan::Error` still exposes `ash` and `gpu-allocator`;
+  the backends' constructors are left for the decision about the
+  `unstable` feature.
+- The old names are deprecated aliases until 1.0. `tessaly::Error`, which
+  every crate's error converts into, follows with the facade's prelude.
+
 ## 2026-12-04: Shaders for every backend (M6, RFC 0013)
 
 - The first step towards the Direct3D 12 backend. `tessaly-shaderc build`

@@ -31,8 +31,8 @@
 //! assert_eq!(shape, Shape::Box { width: 0.0, height: 0.0 });
 //! ```
 
+use crate::Error;
 use std::cell::RefCell;
-use std::fmt;
 
 use serde::de::{
     self, DeserializeOwned, DeserializeSeed, EnumAccess, IntoDeserializer, MapAccess, SeqAccess,
@@ -130,43 +130,17 @@ impl Value {
     }
 }
 
-/// Why a value could not be converted.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReflectError(String);
-
-impl fmt::Display for ReflectError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl ReflectError {
-    pub(crate) fn new(message: String) -> Self {
-        Self(message)
-    }
-}
-
-impl std::error::Error for ReflectError {}
-
-impl ser::Error for ReflectError {
-    fn custom<T: fmt::Display>(msg: T) -> Self {
-        Self(msg.to_string())
-    }
-}
-
-impl de::Error for ReflectError {
-    fn custom<T: fmt::Display>(msg: T) -> Self {
-        Self(msg.to_string())
-    }
-}
+/// The old name of [`Error`].
+#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
+pub type ReflectError = Error;
 
 /// Converts a serializable value to a [`Value`].
-pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value, ReflectError> {
+pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value, Error> {
     value.serialize(ValueSerializer)
 }
 
 /// Reads a typed value from a [`Value`].
-pub fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, ReflectError> {
+pub fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
     T::deserialize(Owned::new(value, None, Vec::new()))
 }
 
@@ -174,7 +148,7 @@ pub fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, ReflectError>
 pub fn from_value_seed<'de, S: DeserializeSeed<'de>>(
     value: &Value,
     seed: S,
-) -> Result<S::Value, ReflectError> {
+) -> Result<S::Value, Error> {
     seed.deserialize(Owned::new(value, None, Vec::new()))
 }
 
@@ -182,7 +156,7 @@ pub fn from_value_seed<'de, S: DeserializeSeed<'de>>(
 pub(crate) fn deserializer<'v, 'f>(
     value: &'v Value,
     found: Option<&'f RefCell<Vec<EnumAt>>>,
-) -> impl for<'de> de::Deserializer<'de, Error = ReflectError> + use<'v, 'f> {
+) -> impl for<'de> de::Deserializer<'de, Error = Error> + use<'v, 'f> {
     Owned::new(value, found, Vec::new())
 }
 
@@ -204,7 +178,7 @@ pub type EnumAt = (Vec<PathStep>, &'static [&'static str]);
 /// The enums met while reading a value as `T`, each with its path from the
 /// root and the names of all its variants. A tool uses this to offer the
 /// other variants of an enum.
-pub fn enum_variants<T: DeserializeOwned>(value: &Value) -> Result<Vec<EnumAt>, ReflectError> {
+pub fn enum_variants<T: DeserializeOwned>(value: &Value) -> Result<Vec<EnumAt>, Error> {
     let found = RefCell::new(Vec::new());
     T::deserialize(Owned::new(value, Some(&found), Vec::new()))?;
     Ok(found.into_inner())
@@ -214,7 +188,7 @@ pub fn enum_variants<T: DeserializeOwned>(value: &Value) -> Result<Vec<EnumAt>, 
 pub fn enum_variants_seed<'de, S: DeserializeSeed<'de>>(
     value: &Value,
     seed: S,
-) -> Result<Vec<EnumAt>, ReflectError> {
+) -> Result<Vec<EnumAt>, Error> {
     let found = RefCell::new(Vec::new());
     seed.deserialize(Owned::new(value, Some(&found), Vec::new()))?;
     Ok(found.into_inner())
@@ -249,7 +223,7 @@ struct StructCollector {
 
 impl ser::Serializer for ValueSerializer {
     type Ok = Value;
-    type Error = ReflectError;
+    type Error = Error;
     type SerializeSeq = SeqCollector;
     type SerializeTuple = SeqCollector;
     type SerializeTupleStruct = SeqCollector;
@@ -258,68 +232,68 @@ impl ser::Serializer for ValueSerializer {
     type SerializeStruct = StructCollector;
     type SerializeStructVariant = StructCollector;
 
-    fn serialize_bool(self, v: bool) -> Result<Value, ReflectError> {
+    fn serialize_bool(self, v: bool) -> Result<Value, Error> {
         Ok(Value::Bool(v))
     }
-    fn serialize_i8(self, v: i8) -> Result<Value, ReflectError> {
+    fn serialize_i8(self, v: i8) -> Result<Value, Error> {
         Ok(Value::I64(v.into()))
     }
-    fn serialize_i16(self, v: i16) -> Result<Value, ReflectError> {
+    fn serialize_i16(self, v: i16) -> Result<Value, Error> {
         Ok(Value::I64(v.into()))
     }
-    fn serialize_i32(self, v: i32) -> Result<Value, ReflectError> {
+    fn serialize_i32(self, v: i32) -> Result<Value, Error> {
         Ok(Value::I64(v.into()))
     }
-    fn serialize_i64(self, v: i64) -> Result<Value, ReflectError> {
+    fn serialize_i64(self, v: i64) -> Result<Value, Error> {
         Ok(Value::I64(v))
     }
-    fn serialize_i128(self, v: i128) -> Result<Value, ReflectError> {
+    fn serialize_i128(self, v: i128) -> Result<Value, Error> {
         i64::try_from(v)
             .map(Value::I64)
-            .map_err(|_| ReflectError(format!("{v} does not fit in 64 bits")))
+            .map_err(|_| Error::reflect(format!("{v} does not fit in 64 bits")))
     }
-    fn serialize_u8(self, v: u8) -> Result<Value, ReflectError> {
+    fn serialize_u8(self, v: u8) -> Result<Value, Error> {
         Ok(Value::U64(v.into()))
     }
-    fn serialize_u16(self, v: u16) -> Result<Value, ReflectError> {
+    fn serialize_u16(self, v: u16) -> Result<Value, Error> {
         Ok(Value::U64(v.into()))
     }
-    fn serialize_u32(self, v: u32) -> Result<Value, ReflectError> {
+    fn serialize_u32(self, v: u32) -> Result<Value, Error> {
         Ok(Value::U64(v.into()))
     }
-    fn serialize_u64(self, v: u64) -> Result<Value, ReflectError> {
+    fn serialize_u64(self, v: u64) -> Result<Value, Error> {
         Ok(Value::U64(v))
     }
-    fn serialize_u128(self, v: u128) -> Result<Value, ReflectError> {
+    fn serialize_u128(self, v: u128) -> Result<Value, Error> {
         u64::try_from(v)
             .map(Value::U64)
-            .map_err(|_| ReflectError(format!("{v} does not fit in 64 bits")))
+            .map_err(|_| Error::reflect(format!("{v} does not fit in 64 bits")))
     }
-    fn serialize_f32(self, v: f32) -> Result<Value, ReflectError> {
+    fn serialize_f32(self, v: f32) -> Result<Value, Error> {
         Ok(Value::F32(v))
     }
-    fn serialize_f64(self, v: f64) -> Result<Value, ReflectError> {
+    fn serialize_f64(self, v: f64) -> Result<Value, Error> {
         Ok(Value::F64(v))
     }
-    fn serialize_char(self, v: char) -> Result<Value, ReflectError> {
+    fn serialize_char(self, v: char) -> Result<Value, Error> {
         Ok(Value::Char(v))
     }
-    fn serialize_str(self, v: &str) -> Result<Value, ReflectError> {
+    fn serialize_str(self, v: &str) -> Result<Value, Error> {
         Ok(Value::String(v.to_owned()))
     }
-    fn serialize_bytes(self, v: &[u8]) -> Result<Value, ReflectError> {
+    fn serialize_bytes(self, v: &[u8]) -> Result<Value, Error> {
         Ok(Value::Bytes(v.to_vec()))
     }
-    fn serialize_none(self) -> Result<Value, ReflectError> {
+    fn serialize_none(self) -> Result<Value, Error> {
         Ok(Value::Option(None))
     }
-    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<Value, ReflectError> {
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<Value, Error> {
         Ok(Value::Option(Some(Box::new(to_value(value)?))))
     }
-    fn serialize_unit(self) -> Result<Value, ReflectError> {
+    fn serialize_unit(self) -> Result<Value, Error> {
         Ok(Value::Unit)
     }
-    fn serialize_unit_struct(self, name: &'static str) -> Result<Value, ReflectError> {
+    fn serialize_unit_struct(self, name: &'static str) -> Result<Value, Error> {
         Ok(Value::Struct {
             name: name.to_owned(),
             fields: Fields::Unit,
@@ -330,7 +304,7 @@ impl ser::Serializer for ValueSerializer {
         name: &'static str,
         _index: u32,
         variant: &'static str,
-    ) -> Result<Value, ReflectError> {
+    ) -> Result<Value, Error> {
         Ok(Value::Enum {
             name: name.to_owned(),
             variant: variant.to_owned(),
@@ -341,7 +315,7 @@ impl ser::Serializer for ValueSerializer {
         self,
         name: &'static str,
         value: &T,
-    ) -> Result<Value, ReflectError> {
+    ) -> Result<Value, Error> {
         Ok(Value::Struct {
             name: name.to_owned(),
             fields: Fields::Newtype(Box::new(to_value(value)?)),
@@ -353,27 +327,23 @@ impl ser::Serializer for ValueSerializer {
         _index: u32,
         variant: &'static str,
         value: &T,
-    ) -> Result<Value, ReflectError> {
+    ) -> Result<Value, Error> {
         Ok(Value::Enum {
             name: name.to_owned(),
             variant: variant.to_owned(),
             fields: Fields::Newtype(Box::new(to_value(value)?)),
         })
     }
-    fn serialize_seq(self, len: Option<usize>) -> Result<SeqCollector, ReflectError> {
+    fn serialize_seq(self, len: Option<usize>) -> Result<SeqCollector, Error> {
         Ok(SeqCollector {
             kind: SeqKind::Seq,
             items: Vec::with_capacity(len.unwrap_or(0)),
         })
     }
-    fn serialize_tuple(self, len: usize) -> Result<SeqCollector, ReflectError> {
+    fn serialize_tuple(self, len: usize) -> Result<SeqCollector, Error> {
         self.serialize_seq(Some(len))
     }
-    fn serialize_tuple_struct(
-        self,
-        name: &'static str,
-        len: usize,
-    ) -> Result<SeqCollector, ReflectError> {
+    fn serialize_tuple_struct(self, name: &'static str, len: usize) -> Result<SeqCollector, Error> {
         Ok(SeqCollector {
             kind: SeqKind::TupleStruct(name),
             items: Vec::with_capacity(len),
@@ -385,23 +355,19 @@ impl ser::Serializer for ValueSerializer {
         _index: u32,
         variant: &'static str,
         len: usize,
-    ) -> Result<SeqCollector, ReflectError> {
+    ) -> Result<SeqCollector, Error> {
         Ok(SeqCollector {
             kind: SeqKind::TupleVariant(name, variant),
             items: Vec::with_capacity(len),
         })
     }
-    fn serialize_map(self, _len: Option<usize>) -> Result<MapCollector, ReflectError> {
+    fn serialize_map(self, _len: Option<usize>) -> Result<MapCollector, Error> {
         Ok(MapCollector {
             entries: Vec::new(),
             key: None,
         })
     }
-    fn serialize_struct(
-        self,
-        name: &'static str,
-        len: usize,
-    ) -> Result<StructCollector, ReflectError> {
+    fn serialize_struct(self, name: &'static str, len: usize) -> Result<StructCollector, Error> {
         Ok(StructCollector {
             name,
             variant: None,
@@ -414,7 +380,7 @@ impl ser::Serializer for ValueSerializer {
         _index: u32,
         variant: &'static str,
         len: usize,
-    ) -> Result<StructCollector, ReflectError> {
+    ) -> Result<StructCollector, Error> {
         Ok(StructCollector {
             name,
             variant: Some(variant),
@@ -424,7 +390,7 @@ impl ser::Serializer for ValueSerializer {
 }
 
 impl SeqCollector {
-    fn push<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    fn push<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         self.items.push(to_value(value)?);
         Ok(())
     }
@@ -447,64 +413,64 @@ impl SeqCollector {
 
 impl ser::SerializeSeq for SeqCollector {
     type Ok = Value;
-    type Error = ReflectError;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    type Error = Error;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         self.push(value)
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
 
 impl ser::SerializeTuple for SeqCollector {
     type Ok = Value;
-    type Error = ReflectError;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    type Error = Error;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         self.push(value)
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
 
 impl ser::SerializeTupleStruct for SeqCollector {
     type Ok = Value;
-    type Error = ReflectError;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    type Error = Error;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         self.push(value)
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
 
 impl ser::SerializeTupleVariant for SeqCollector {
     type Ok = Value;
-    type Error = ReflectError;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    type Error = Error;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         self.push(value)
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
 
 impl ser::SerializeMap for MapCollector {
     type Ok = Value;
-    type Error = ReflectError;
-    fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), ReflectError> {
+    type Error = Error;
+    fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), Error> {
         self.key = Some(to_value(key)?);
         Ok(())
     }
-    fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ReflectError> {
+    fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         let key = self
             .key
             .take()
-            .ok_or_else(|| ReflectError("a map value without a key".to_owned()))?;
+            .ok_or_else(|| Error::reflect("a map value without a key".to_owned()))?;
         self.entries.push((key, to_value(value)?));
         Ok(())
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(Value::Map(self.entries))
     }
 }
@@ -528,32 +494,32 @@ impl StructCollector {
 
 impl ser::SerializeStruct for StructCollector {
     type Ok = Value;
-    type Error = ReflectError;
+    type Error = Error;
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
         key: &'static str,
         value: &T,
-    ) -> Result<(), ReflectError> {
+    ) -> Result<(), Error> {
         self.fields.push((key.to_owned(), to_value(value)?));
         Ok(())
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
 
 impl ser::SerializeStructVariant for StructCollector {
     type Ok = Value;
-    type Error = ReflectError;
+    type Error = Error;
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
         key: &'static str,
         value: &T,
-    ) -> Result<(), ReflectError> {
+    ) -> Result<(), Error> {
         self.fields.push((key.to_owned(), to_value(value)?));
         Ok(())
     }
-    fn end(self) -> Result<Value, ReflectError> {
+    fn end(self) -> Result<Value, Error> {
         Ok(self.finish())
     }
 }
@@ -615,88 +581,84 @@ fn unexpected(value: &Value) -> de::Unexpected<'_> {
 }
 
 impl<'de> de::Deserializer<'de> for Owned<'_, '_> {
-    type Error = ReflectError;
+    type Error = Error;
 
-    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_any(visitor)
     }
 
-    fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_bool(visitor)
     }
-    fn deserialize_i8<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_i8<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_i64(visitor)
     }
-    fn deserialize_i16<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_i16<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_i64(visitor)
     }
-    fn deserialize_i32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_i32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_i64(visitor)
     }
-    fn deserialize_i64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_i64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_i64(visitor)
     }
-    fn deserialize_u8<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_u8<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_u64(visitor)
     }
-    fn deserialize_u16<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_u16<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_u64(visitor)
     }
-    fn deserialize_u32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_u32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_u64(visitor)
     }
-    fn deserialize_u64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_u64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_u64(visitor)
     }
-    fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_f32(visitor)
     }
-    fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_f64(visitor)
     }
-    fn deserialize_char<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_char<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_char(visitor)
     }
-    fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_string(visitor)
     }
-    fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_string(visitor)
     }
-    fn deserialize_bytes<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_bytes<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_byte_buf(visitor)
     }
-    fn deserialize_byte_buf<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_byte_buf<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_byte_buf(visitor)
     }
-    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_option(visitor)
     }
-    fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         visitor.visit_unit()
     }
     fn deserialize_unit_struct<V: Visitor<'de>>(
         self,
         _name: &'static str,
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         visitor.visit_unit()
     }
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
         _name: &'static str,
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         self.read_newtype_struct(visitor)
     }
-    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_seq(None, visitor)
     }
-    fn deserialize_tuple<V: Visitor<'de>>(
-        self,
-        len: usize,
-        visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn deserialize_tuple<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Error> {
         self.read_seq(Some(len), visitor)
     }
     fn deserialize_tuple_struct<V: Visitor<'de>>(
@@ -704,10 +666,10 @@ impl<'de> de::Deserializer<'de> for Owned<'_, '_> {
         _name: &'static str,
         len: usize,
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         self.read_seq(Some(len), visitor)
     }
-    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_map(visitor)
     }
     fn deserialize_struct<V: Visitor<'de>>(
@@ -715,7 +677,7 @@ impl<'de> de::Deserializer<'de> for Owned<'_, '_> {
         _name: &'static str,
         fields: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         self.read_struct(fields, visitor)
     }
     fn deserialize_enum<V: Visitor<'de>>(
@@ -723,22 +685,19 @@ impl<'de> de::Deserializer<'de> for Owned<'_, '_> {
         _name: &'static str,
         variants: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         self.read_enum(variants, visitor)
     }
-    fn deserialize_identifier<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn deserialize_identifier<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_identifier(visitor)
     }
-    fn deserialize_ignored_any<V: Visitor<'de>>(
-        self,
-        visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         visitor.visit_unit()
     }
 }
 
 impl<'v, 'f> Owned<'v, 'f> {
-    fn read_any<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_any<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -765,7 +724,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_bool<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_bool<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_bool(false),
@@ -773,7 +732,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_i64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_i64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match *value {
             Value::Default => visitor.visit_i64(0),
@@ -784,7 +743,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_u64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_u64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match *value {
             Value::Default => visitor.visit_u64(0),
@@ -795,7 +754,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_f32<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_f32<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_f32(0.0),
@@ -803,7 +762,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_f64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_f64<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_f64(0.0),
@@ -811,7 +770,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_char<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_char<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_char(' '),
@@ -819,7 +778,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_string<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_string<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_str(""),
@@ -827,7 +786,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_byte_buf<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_byte_buf<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         match value {
             Value::Default => visitor.visit_bytes(&[]),
@@ -835,7 +794,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_option<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_option<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -846,10 +805,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_newtype_struct<'de, V: Visitor<'de>>(
-        self,
-        visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn read_newtype_struct<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -870,7 +826,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         self,
         len: Option<usize>,
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -888,7 +844,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_map<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_map<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -906,7 +862,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         self,
         names: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         let value = self.value;
         let me = self;
         match value {
@@ -933,7 +889,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         self,
         variants: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         if let Some(found) = self.found {
             found.borrow_mut().push((self.path.clone(), variants));
         }
@@ -944,7 +900,7 @@ impl<'v, 'f> Owned<'v, 'f> {
             Value::Default => {
                 let first = variants
                     .first()
-                    .ok_or_else(|| ReflectError("an enum without variants".to_owned()))?;
+                    .ok_or_else(|| Error::reflect("an enum without variants".to_owned()))?;
                 visitor.visit_enum(DefaultEnum {
                     variant: first,
                     de: me,
@@ -956,7 +912,7 @@ impl<'v, 'f> Owned<'v, 'f> {
         }
     }
 
-    fn read_identifier<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ReflectError> {
+    fn read_identifier<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.read_any(visitor)
     }
 }
@@ -982,12 +938,12 @@ impl<'a, 'v, 'f> Seq<'a, 'v, 'f> {
 }
 
 impl<'de> SeqAccess<'de> for Seq<'_, '_, '_> {
-    type Error = ReflectError;
+    type Error = Error;
 
     fn next_element_seed<T: DeserializeSeed<'de>>(
         &mut self,
         seed: T,
-    ) -> Result<Option<T::Value>, ReflectError> {
+    ) -> Result<Option<T::Value>, Error> {
         if self.index >= self.len {
             return Ok(None);
         }
@@ -1048,12 +1004,12 @@ impl<'a, 'v, 'f> Map<'a, 'v, 'f> {
 }
 
 impl<'de> MapAccess<'de> for Map<'_, '_, '_> {
-    type Error = ReflectError;
+    type Error = Error;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(
         &mut self,
         seed: K,
-    ) -> Result<Option<K::Value>, ReflectError> {
+    ) -> Result<Option<K::Value>, Error> {
         let Some((key, _)) = self.entries.get(self.index) else {
             return Ok(None);
         };
@@ -1066,10 +1022,7 @@ impl<'de> MapAccess<'de> for Map<'_, '_, '_> {
         }
     }
 
-    fn next_value_seed<V: DeserializeSeed<'de>>(
-        &mut self,
-        seed: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Error> {
         let (key, value) = &self.entries[self.index];
         let step = match *key {
             Key::Name(name) => PathStep::Field(name.to_owned()),
@@ -1088,13 +1041,10 @@ struct Enum<'v, 'f> {
 }
 
 impl<'de, 'v, 'f> EnumAccess<'de> for Enum<'v, 'f> {
-    type Error = ReflectError;
+    type Error = Error;
     type Variant = Self;
 
-    fn variant_seed<S: DeserializeSeed<'de>>(
-        self,
-        seed: S,
-    ) -> Result<(S::Value, Self), ReflectError> {
+    fn variant_seed<S: DeserializeSeed<'de>>(self, seed: S) -> Result<(S::Value, Self), Error> {
         let Value::Enum { variant, .. } = self.de.value else {
             unreachable!("only made for enum values");
         };
@@ -1104,39 +1054,32 @@ impl<'de, 'v, 'f> EnumAccess<'de> for Enum<'v, 'f> {
 }
 
 impl<'de> VariantAccess<'de> for Enum<'_, '_> {
-    type Error = ReflectError;
+    type Error = Error;
 
-    fn unit_variant(self) -> Result<(), ReflectError> {
+    fn unit_variant(self) -> Result<(), Error> {
         Ok(())
     }
 
-    fn newtype_variant_seed<S: DeserializeSeed<'de>>(
-        self,
-        seed: S,
-    ) -> Result<S::Value, ReflectError> {
+    fn newtype_variant_seed<S: DeserializeSeed<'de>>(self, seed: S) -> Result<S::Value, Error> {
         let Value::Enum { fields, .. } = self.de.value else {
             unreachable!("only made for enum values");
         };
         let value = match fields {
             Fields::Newtype(value) => value,
             Fields::Unit => &DEFAULT,
-            _ => return Err(ReflectError("expected one unnamed field".to_owned())),
+            _ => return Err(Error::reflect("expected one unnamed field".to_owned())),
         };
         seed.deserialize(self.de.child(value, PathStep::Index(0)))
     }
 
-    fn tuple_variant<V: Visitor<'de>>(
-        self,
-        len: usize,
-        visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn tuple_variant<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Error> {
         let Value::Enum { fields, .. } = self.de.value else {
             unreachable!("only made for enum values");
         };
         match fields {
             Fields::Tuple(items) => visitor.visit_seq(Seq::new(&self.de, items, Some(len))),
             Fields::Unit => visitor.visit_seq(Seq::new(&self.de, &[], Some(len))),
-            _ => Err(ReflectError("expected unnamed fields".to_owned())),
+            _ => Err(Error::reflect("expected unnamed fields".to_owned())),
         }
     }
 
@@ -1144,14 +1087,14 @@ impl<'de> VariantAccess<'de> for Enum<'_, '_> {
         self,
         names: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         let Value::Enum { fields, .. } = self.de.value else {
             unreachable!("only made for enum values");
         };
         match fields {
             Fields::Named(fields) => visitor.visit_map(Map::fields(&self.de, fields, Some(names))),
             Fields::Unit => visitor.visit_map(Map::fields(&self.de, &[], Some(names))),
-            _ => Err(ReflectError("expected named fields".to_owned())),
+            _ => Err(Error::reflect("expected named fields".to_owned())),
         }
     }
 }
@@ -1163,37 +1106,27 @@ struct DefaultEnum<'v, 'f> {
 }
 
 impl<'de, 'v, 'f> EnumAccess<'de> for DefaultEnum<'v, 'f> {
-    type Error = ReflectError;
+    type Error = Error;
     type Variant = Self;
 
-    fn variant_seed<S: DeserializeSeed<'de>>(
-        self,
-        seed: S,
-    ) -> Result<(S::Value, Self), ReflectError> {
+    fn variant_seed<S: DeserializeSeed<'de>>(self, seed: S) -> Result<(S::Value, Self), Error> {
         let variant = seed.deserialize(self.variant.into_deserializer())?;
         Ok((variant, self))
     }
 }
 
 impl<'de> VariantAccess<'de> for DefaultEnum<'_, '_> {
-    type Error = ReflectError;
+    type Error = Error;
 
-    fn unit_variant(self) -> Result<(), ReflectError> {
+    fn unit_variant(self) -> Result<(), Error> {
         Ok(())
     }
 
-    fn newtype_variant_seed<S: DeserializeSeed<'de>>(
-        self,
-        seed: S,
-    ) -> Result<S::Value, ReflectError> {
+    fn newtype_variant_seed<S: DeserializeSeed<'de>>(self, seed: S) -> Result<S::Value, Error> {
         seed.deserialize(self.de.child(&DEFAULT, PathStep::Index(0)))
     }
 
-    fn tuple_variant<V: Visitor<'de>>(
-        self,
-        len: usize,
-        visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    fn tuple_variant<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Error> {
         visitor.visit_seq(Seq::new(&self.de, &[], Some(len)))
     }
 
@@ -1201,7 +1134,7 @@ impl<'de> VariantAccess<'de> for DefaultEnum<'_, '_> {
         self,
         names: &'static [&'static str],
         visitor: V,
-    ) -> Result<V::Value, ReflectError> {
+    ) -> Result<V::Value, Error> {
         visitor.visit_map(Map::fields(&self.de, &[], Some(names)))
     }
 }
