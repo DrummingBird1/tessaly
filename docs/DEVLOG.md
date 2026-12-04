@@ -19,10 +19,16 @@ request or a group of related ones. The milestones are described in
 - `tessaly_script` runs scripts in Pulley on iOS, with signal handlers and
   address-space reservations turned off. The script tests pass with these
   settings on Windows.
-- CI builds the app for the simulator and tries to run it there. Whether
-  the runner's simulator has Metal 3 decides whether it renders; that step
-  reports without failing the build until it is known. Setting the
-  `AVAudioSession` category for the silent switch is still open.
+- **Blocked: the app does not build for iOS yet.** `oxijolt-sys` 1.6, the
+  Jolt binding, accepts only targets whose generated bindings it has
+  checked, and iOS is not among them; the examples, the `tessaly` facade
+  and scripting all depend on physics. The Metal backend itself lints for
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI keeps trying to
+  build and run the app without failing, so the step shows when the
+  binding gains iOS. Setting the `AVAudioSession` category for the silent
+  switch is also still open.
+- The macOS runners' GPU (Apple Paravirtual) lacks Metal 3, so the image
+  tests skip on Metal there: Metal rendering has not run anywhere yet.
 
 ## 2026-12-04: A Metal backend (M6, RFC 0014)
 

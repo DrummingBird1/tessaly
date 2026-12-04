@@ -2,6 +2,7 @@
 
 pub mod atrium;
 #[cfg(any(target_os = "android", target_os = "ios"))]
+#[allow(dead_code)] // Only the `android_app` and `ios_app` examples use it.
 pub mod mobile;
 pub mod scenes;
 
