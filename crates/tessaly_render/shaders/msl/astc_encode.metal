@@ -1,3 +1,4 @@
+// tessaly:threads cs_astc 8 8 1
 #include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
