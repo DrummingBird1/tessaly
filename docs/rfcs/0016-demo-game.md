@@ -1,8 +1,8 @@
 # RFC 0016: The demo game
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-04)
 - **Author(s):** Tessaly contributors
-- **Pull request:** the pull request that adds this RFC
+- **Pull request:** [#42](https://github.com/DrummingBird1/tessaly/pull/42)
 
 ## Summary
 
@@ -111,3 +111,11 @@ None: this adds an application.
   exist.
 - Gamepad input needs a crate (`gilrs`) in the demo only; whether input
   devices belong in `tessaly_platform` is left to a later RFC.
+
+## Decision
+
+Accepted by the project lead on 2026-12-04. The lead waived the 7-day
+comment period for the M6 RFCs so that the milestone's work can start at
+once; the RFC process otherwise applies unchanged. Questions left open
+above are settled in the pull requests that implement this RFC and
+recorded in the development log.
