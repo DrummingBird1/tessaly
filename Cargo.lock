@@ -3347,6 +3347,8 @@ dependencies = [
 name = "tessaly"
 version = "0.1.0"
 dependencies = [
+ "log",
+ "raw-window-handle",
  "tessaly_anim",
  "tessaly_assets",
  "tessaly_audio",
@@ -3357,6 +3359,7 @@ dependencies = [
  "tessaly_physics",
  "tessaly_render",
  "tessaly_rhi",
+ "tessaly_rhi_d3d12",
  "tessaly_rhi_vulkan",
  "tessaly_script",
  "tessaly_ui",
@@ -3504,6 +3507,7 @@ dependencies = [
  "log",
  "png",
  "serde",
+ "tessaly",
  "tessaly_anim",
  "tessaly_assets",
  "tessaly_core",
@@ -3524,6 +3528,18 @@ version = "0.1.0"
 dependencies = [
  "bitflags 2.13.2",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tessaly_rhi_d3d12"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "log",
+ "raw-window-handle",
+ "tessaly_rhi",
+ "windows",
+ "winit",
 ]
 
 [[package]]

@@ -12,6 +12,7 @@ members = [
     "crates/tessaly_platform",
     "crates/tessaly_render",
     "crates/tessaly_rhi",
+    "crates/tessaly_rhi_d3d12",
     "crates/tessaly_rhi_vulkan",
     "crates/tessaly_script",
     "crates/tessaly_shader",
@@ -44,6 +45,7 @@ tessaly_physics = { path = "crates/tessaly_physics", version = "0.1.0" }
 tessaly_platform = { path = "crates/tessaly_platform", version = "0.1.0" }
 tessaly_render = { path = "crates/tessaly_render", version = "0.1.0" }
 tessaly_rhi = { path = "crates/tessaly_rhi", version = "0.1.0" }
+tessaly_rhi_d3d12 = { path = "crates/tessaly_rhi_d3d12", version = "0.1.0" }
 tessaly_rhi_vulkan = { path = "crates/tessaly_rhi_vulkan", version = "0.1.0" }
 tessaly_script = { path = "crates/tessaly_script", version = "0.1.0" }
 tessaly_shader = { path = "crates/tessaly_shader", version = "0.1.0" }

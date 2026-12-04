@@ -11,22 +11,22 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::scenes::TriangleScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_render::{RenderGraph, TextureId};
 use tessaly_rhi::{Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct Triangle(TriangleScene);
 
 impl Example for Triangle {
     const TITLE: &'static str = "triangle";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         TriangleScene::new(device, format).map(Self)
     }
 
     fn render(
         &mut self,
-        _device: &mut VulkanDevice,
+        _device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -37,7 +37,7 @@ impl Example for Triangle {
         self.0.add_to_graph(graph, target, aspect, time * 0.8);
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.0.destroy(device);
     }
 }

@@ -9,7 +9,7 @@ d1ee651fa19601aa egui.slang
 29bad8a6efc9f820 light_culling.slang
 283713cd040ceb03 pbr.slang
 26d61c47099a6138 scene_common.slang
-b967f43f88052566 shadow.slang
+4651bdc9849b13e3 shadow.slang
 45b850439ca3b381 skinning.slang
 31fb3453a0d3b9b7 textured_mesh.slang
 552883673a03733b tonemap.slang
