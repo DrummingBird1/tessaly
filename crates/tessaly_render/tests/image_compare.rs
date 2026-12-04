@@ -1154,6 +1154,115 @@ fn skinning() {
     });
 }
 
+/// A sphere squashed by a joint's non-uniform scale must be lit like the same
+/// sphere squashed by its node's transform: skinned normals need the inverse
+/// transpose too, not the joint matrix itself.
+#[test]
+fn skinned_normals_follow_non_uniform_scale() {
+    use tessaly_assets::{MaterialData, NodeData, SceneData, SkinData, SkinWeights, shapes};
+    use tessaly_math::{Mat4, Quat, Transform};
+    use tessaly_render::{Camera, GpuScene, Lighting, SceneRenderer};
+
+    let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(mut device) = device() else { return };
+    let errors_before = validation_error_count();
+    // Squashed and turned, so that no axis of the scale lines up with the
+    // light or the camera.
+    let squash = Transform {
+        translation: Vec3::new(0.0, 1.0, 0.0),
+        rotation: Quat::from_rotation_y(0.6) * Quat::from_rotation_x(0.4),
+        scale: Vec3::new(1.6, 0.5, 1.0),
+    };
+    let sphere = shapes::sphere(32, 64, 0);
+    let scene_data = |skinned: bool| {
+        let mut scene = SceneData::default();
+        scene.materials.push(MaterialData {
+            base_color: [0.8, 0.8, 0.8, 1.0],
+            metallic: 0.0,
+            roughness: 0.4,
+            ..MaterialData::default()
+        });
+        let mut mesh = sphere.clone();
+        if skinned {
+            mesh.skin = vec![
+                SkinWeights {
+                    joints: [0, 0, 0, 0],
+                    weights: [1.0, 0.0, 0.0, 0.0],
+                };
+                mesh.vertices.len()
+            ];
+        }
+        scene.meshes.push(mesh);
+        let node = |name: &str, transform, mesh, skin| NodeData {
+            name: name.to_owned(),
+            parent: None,
+            transform,
+            mesh,
+            skin,
+        };
+        if skinned {
+            scene.nodes.push(node("joint", squash, None, None));
+            scene
+                .nodes
+                .push(node("sphere", Transform::IDENTITY, Some(0), Some(0)));
+            scene.skins.push(SkinData {
+                name: "squash".to_owned(),
+                joints: vec![0],
+                inverse_bind: vec![Mat4::IDENTITY],
+            });
+        } else {
+            scene.nodes.push(node("sphere", squash, Some(0), None));
+        }
+        scene
+    };
+    let camera = Camera::look_at(
+        Vec3::new(0.0, 1.5, 3.5),
+        Vec3::new(0.0, 1.0, 0.0),
+        45f32.to_radians(),
+    );
+    let mut renderer = SceneRenderer::new(&mut device, FORMAT).unwrap();
+    let mut images = Vec::new();
+    for skinned in [false, true] {
+        let scene = GpuScene::upload(&mut device, &scene_data(skinned)).unwrap();
+        assert_eq!(scene.skinned.len(), usize::from(skinned));
+        images.push(render(&mut device, |device, graph, target| {
+            renderer
+                .add_to_graph(
+                    device,
+                    graph,
+                    &scene,
+                    &camera,
+                    &Lighting::default(),
+                    target,
+                    WIDTH,
+                    HEIGHT,
+                )
+                .unwrap();
+        }));
+        scene.destroy(&mut device);
+    }
+    renderer.destroy(&mut device);
+    drop(device);
+    assert_eq!(validation_error_count(), errors_before);
+    let (rigid, skinned) = (&images[0], &images[1]);
+    let (rigid, skinned) = (rigid.as_chunks::<4>().0, skinned.as_chunks::<4>().0);
+    let differing = rigid
+        .iter()
+        .zip(skinned)
+        .filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 8))
+        .count();
+    let lit = rigid
+        .iter()
+        .filter(|p| p[0] > 100 && p[1] > 100 && p[2] > 100)
+        .count();
+    assert!(lit > 1000, "the sphere is not in view: {lit} lit pixels");
+    // Rasterization of the two paths may differ along the silhouette.
+    assert!(
+        differing < 200,
+        "{differing} pixels differ between the rigid and the skinned sphere"
+    );
+}
+
 #[test]
 fn models_pose_skinned_meshes() {
     use tessaly_anim::AnimationPlayer;

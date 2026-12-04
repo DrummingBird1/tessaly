@@ -4,6 +4,19 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Skinned normals under non-uniform scale (polish)
+
+- RFC 0011 left an open question: skinned normals used the blended joint
+  matrix as it was, which tilts them when a joint scales more along one
+  axis than another, as squash-and-stretch rigs do. The skinning shader
+  now uses the cofactor matrix, like the PBR vertex shader already did for
+  model matrices, with the sign of the determinant so that a mirroring
+  joint does not turn normals inward.
+- The test needs no reference image. It draws a sphere squashed by its
+  node's transform and the same sphere squashed through a joint, and
+  checks that the two images match. Before the fix, 22,638 pixels
+  differed; after it, none beyond the tolerance.
+
 ## 2026-12-04: Sponza, the standard test scene (polish)
 
 - The M2 plan called for Sponza or Bistro, and it waited for approval to

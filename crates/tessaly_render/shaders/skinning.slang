@@ -61,9 +61,19 @@ void cs_main(uint3 id : SV_DispatchThreadID)
         + joint_matrix(joints, joint.w) * weight.w;
 
     float3 p = mul(m, float4(position, 1.0)).xyz;
-    // Normals use the blended matrix as is: right for rotations and uniform
-    // scales, which is what skeletons use.
-    float3 n = normalize(mul(m, float4(normal, 0.0)).xyz);
+    // Tangents lie in the surface, so the matrix moves them as it moves
+    // positions. Normals need the inverse transpose, or a joint with a
+    // non-uniform scale tilts them: the cofactor matrix (rows are cross
+    // products of the rows) is det * inverse-transpose and needs no
+    // division. The sign of det keeps a mirroring joint from flipping
+    // normals inward, and normalizing removes the rest of det, as the PBR
+    // vertex shader does for the model matrix.
+    float3 r0 = m[0].xyz;
+    float3 r1 = m[1].xyz;
+    float3 r2 = m[2].xyz;
+    float3x3 cofactor = float3x3(cross(r1, r2), cross(r2, r0), cross(r0, r1));
+    float det = dot(r0, cross(r1, r2));
+    float3 n = normalize(mul(cofactor, normal) * (det < 0.0 ? -1.0 : 1.0));
     float3 t = normalize(mul(m, float4(tangent.xyz, 0.0)).xyz);
 
     RWByteAddressBuffer target = g_rw_buffers[NonUniformResourceIndex(pc.target)];

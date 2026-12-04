@@ -78,8 +78,5 @@ Cooked scenes must be cooked again (format version 4). `MeshData`,
 
 ## Unresolved questions
 
-- Normals use the blended matrix, which is correct for rotations and
-  uniform scales; skeletons with non-uniform scale would need the inverse
-  transpose.
 - Morph targets (blend shapes).
 - Instancing many copies of one skinned character.
