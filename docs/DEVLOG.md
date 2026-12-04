@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Scripting on Android, and two corrections (polish)
+
+- CI's Android job now also builds `tessaly_script` and the `tessaly`
+  crate with its `script` feature for arm64, so wasmtime and its
+  Cranelift compiler are checked for Android on every pull request.
+  Scripts still do not run in the Android examples app.
+- A correction to the M2 entries: on the development machine, the
+  Vulkan SDK's registered layer paths were stale, so the validation layer
+  was not loaded when PRs #6, #7 and #8 were checked locally, and their
+  descriptions' claims of no validation errors did not come from a
+  validated run. CI ran the image tests with validation on Lavapipe for
+  all three, which is how the problem in PR #8 was found. Local runs since
+  then load the layer explicitly.
+- The macOS CI job was noted as flaky. It has never failed; the runs that
+  look like failures were cancelled because a newer push started CI again.
+  It is the slowest job, about 20 minutes.
+
 ## 2026-12-04: Text fields, line breaking and system fonts (polish)
 
 - RFC 0012 left text input, line breaking and scripts other than Latin
