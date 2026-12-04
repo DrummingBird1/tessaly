@@ -4,6 +4,32 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: A Metal backend (M6, RFC 0014)
+
+- New crate `tessaly_rhi_metal` implements the RHI on Metal 3 for macOS
+  and iOS, with `objc2-metal`. `AnyDevice` holds it on Apple platforms,
+  and `Backend::Auto` picks it there; `--backend metal` and
+  `TESSALY_BACKEND=metal` name it. The crate is empty on other systems.
+- The bindless arrays are one argument buffer (tier 2), laid out as Slang
+  declared `bindless.slang`'s Metal branch: resource IDs for textures and
+  samplers, GPU addresses for buffers. RFC 0014 planned three argument
+  buffers; one matches what the shaders read.
+- Resources use Metal's hazard tracking instead of untracked heaps, so
+  the RHI's barriers record nothing, and each encoder declares the
+  bindless resources with one `useResources` call. RFC 0014 chose untracked
+  heaps for speed; tracking is the simpler first version, and heaps belong
+  to the performance work once the backend runs on hardware.
+- Push constants go through `setBytes`, at the buffer index read from the
+  shader's MSL signature: 1 after the argument buffer, 0 in shaders without
+  bindless resources. Vertex buffers use buffer indices from 16.
+  `tessaly-shaderc` now records each compute entry point's threadgroup
+  size in a `// tessaly:threads` comment, since Metal takes it from the API.
+- GPU timings are empty on Metal for now, which the RHI allows. Debug
+  labels become encoder debug groups.
+- Checked on Windows by linting for `aarch64-apple-darwin`,
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI lints it for iOS and
+  runs the image tests on the macOS runner, if its GPU has Metal 3.
+
 ## 2026-12-04: Shaders in Metal Shading Language (M6, RFC 0014)
 
 - The first step towards the Metal backend. `tessaly-shaderc build` also

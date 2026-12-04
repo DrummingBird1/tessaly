@@ -120,6 +120,25 @@ the first frames, together with `ID3D12CommandQueue::Wait` and
 Run the same command with `TESSALY_D3D12_WARP=1`: if the errors go away there,
 they come from the hook, not from the engine.
 
+## Running on Metal
+
+On macOS and iOS the engine renders with Metal 3, which `--backend auto`
+picks there; `TESSALY_BACKEND=vulkan` still selects Vulkan for anyone who
+installs MoltenVK. The device needs argument buffers tier 2: Apple silicon,
+and Intel Macs whose GPU supports Metal 3. Shaders are compiled from the
+checked-in Metal source when a pipeline is created, so building needs no
+Xcode tools. `MTL_DEBUG_LAYER=1` turns on Metal's API validation.
+
+The project lead develops on Windows, so Metal is checked in CI: the job
+"Metal shaders and device (macOS)" compiles the shaders with Apple's
+compiler, lints the backend for iOS and runs the image tests on the macOS
+runner's GPU when it has Metal 3. With an Apple-silicon Mac:
+
+```sh
+cargo run -p tessaly_render --example pbr -- --frames 300
+TESSALY_BACKEND=metal cargo test -p tessaly_render --test image_compare
+```
+
 ## The standard test scene
 
 Sponza, from the Khronos glTF sample assets, is the scene for checking the

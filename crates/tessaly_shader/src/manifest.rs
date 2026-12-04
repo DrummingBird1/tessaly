@@ -125,6 +125,7 @@ pub fn build(compiler: &Compiler, dir: &Path, targets: Targets) -> Result<Vec<Pa
         }
         if targets.msl {
             let code = compiler.compile_msl(&source, &options)?;
+            let code = with_thread_group_sizes(&compiled.reflection, &code);
             let path = msl_out.join(format!("{stem}.metal"));
             std::fs::write(&path, code).map_err(io_error(&path))?;
             written.push(path);
@@ -170,6 +171,23 @@ pub fn check(dir: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(stale)
+}
+
+/// The comment that records a compute entry point's threads per workgroup
+/// in Metal source, which Metal takes from the API instead of the shader.
+pub const MSL_THREADS_PREFIX: &str = "// tessaly:threads ";
+
+/// Prepends one [`MSL_THREADS_PREFIX`] line per compute entry point, such as
+/// `// tessaly:threads cs_main 8 8 1`.
+fn with_thread_group_sizes(reflection: &crate::Reflection, code: &str) -> String {
+    let mut out = String::new();
+    for entry in &reflection.entry_points {
+        if let Some([x, y, z]) = entry.thread_group_size {
+            out.push_str(&format!("{MSL_THREADS_PREFIX}{} {x} {y} {z}\n", entry.name));
+        }
+    }
+    out.push_str(code);
+    out
 }
 
 #[cfg(test)]

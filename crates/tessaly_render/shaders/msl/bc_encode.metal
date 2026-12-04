@@ -1,3 +1,7 @@
+// tessaly:threads cs_bc1 8 8 1
+// tessaly:threads cs_bc3 8 8 1
+// tessaly:threads cs_bc4 8 8 1
+// tessaly:threads cs_bc5 8 8 1
 #include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
