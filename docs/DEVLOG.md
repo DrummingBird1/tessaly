@@ -4,6 +4,36 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Beacons, the demo game, begins (M6, RFC 0016)
+
+- `apps/demo` is the crate `tessaly_demo`, which depends on `tessaly`
+  only. This first slice is the game's foundation: the island at dusk with
+  five platforms, four bridges, five beacons (two on ledges that need a
+  crate to climb), three crates to push and the robot. The robot is a
+  dynamic capsule without friction whose velocity the game writes each
+  frame, kept upright, with a model child that turns to face where it
+  walks; it jumps, and comes back to its start after a fall. The camera
+  follows behind it and moves in front of walls with a ray cast.
+- `cargo run -p tessaly_demo --bin generate` writes every model as a
+  cooked `.tscene` and the island as `scenes/island.scene.ron`, from
+  code. The RFC planned glTF cooked by `tessaly_cook`; writing cooked
+  scenes from `tessaly::assets::shapes` directly skips a step and a format
+  without losing anything, since the editor opens the RON scene either
+  way. The output is the same on every run.
+- Gaps the game found in the public API, now filled:
+  `tessaly::scene_registry()`, a registry of every engine crate's
+  components (the editor and every game wrote the same five lines), and
+  `Physics::cast_ray_excluding`, a ray cast that passes through one body,
+  which a character looking for the ground under its own collider and a
+  camera looking past its character both need.
+- `--screenshot` plays two seconds offscreen and saves a PNG, and
+  `--frames` closes the game for smoke tests; CI runs both on Lavapipe and
+  on WARP. Five tests drive the game without a GPU: landing, walking where
+  the camera looks, jumping, falling off and pushing a crate.
+- Verified: 200 frames on Vulkan and on Direct3D 12 on an RTX 4070 SUPER
+  without validation errors, and the screenshot looked at. Next: the
+  beacons with a script, lights, bridges and sound.
+
 ## 2026-12-04: `tessaly::Error` and the prelude (M6, RFC 0015)
 
 - `tessaly::Error` wraps the error of every crate (`Assets`, `Audio`,

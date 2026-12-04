@@ -1,0 +1,29 @@
+[package]
+name = "tessaly_demo"
+description = "Beacons: a small game made with Tessaly (RFC 0016)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+default-run = "tessaly_demo"
+
+# The game uses only the `tessaly` crate, never a `tessaly_*` crate
+# directly: anything it needs that `tessaly` does not offer is a gap in the
+# public API (RFC 0016).
+[dependencies]
+env_logger = "0.11"
+log = "0.4"
+png = "0.18"
+tessaly = { path = "../../crates/tessaly" }
+winit = "0.30"
+
+# Writes the game's models and its scene; see `tools/generate.rs`.
+[[bin]]
+name = "generate"
+path = "tools/generate.rs"
+
+[lints]
+workspace = true

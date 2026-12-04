@@ -295,6 +295,19 @@ fn a_ray_hits_the_closest_body() {
             .cast_ray(Vec3::new(5.0, 10.0, 0.0), Vec3::NEG_Y, 5.0)
             .is_none()
     );
+
+    // A ray that excludes the ball passes through it to the floor, even
+    // when it starts inside the ball.
+    for origin in [Vec3::new(0.0, 10.0, 0.0), Vec3::new(0.0, 3.0, 0.0)] {
+        let hit = physics
+            .cast_ray_excluding(origin, Vec3::NEG_Y, 100.0, ball)
+            .unwrap();
+        assert_eq!(hit.entity, floor);
+    }
+    let hit = physics
+        .cast_ray_excluding(Vec3::new(0.0, 10.0, 0.0), Vec3::NEG_Y, 100.0, floor)
+        .unwrap();
+    assert_eq!(hit.entity, ball);
 }
 
 #[test]

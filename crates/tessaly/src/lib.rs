@@ -48,3 +48,25 @@ pub use tessaly_rhi_vulkan as vulkan;
 #[cfg(feature = "script")]
 pub use tessaly_script as script;
 pub use tessaly_ui as ui;
+
+/// A scene registry that knows the components of every engine crate:
+/// physics, models, audio and animation, and scripts with the `script`
+/// feature. Games add their own components to it before loading scenes
+/// that use them.
+///
+/// ```
+/// let registry = tessaly::scene_registry();
+/// let mut world = tessaly::ecs::World::new();
+/// world.load_scene(&registry, "(entities: [])")?;
+/// # Ok::<(), tessaly::Error>(())
+/// ```
+pub fn scene_registry() -> ecs::SceneRegistry {
+    let mut registry = ecs::SceneRegistry::new();
+    physics::register_scene_components(&mut registry);
+    render::model::register_scene_components(&mut registry);
+    audio::register_scene_components(&mut registry);
+    anim::register_scene_components(&mut registry);
+    #[cfg(feature = "script")]
+    script::register_scene_components(&mut registry);
+    registry
+}

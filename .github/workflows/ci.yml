@@ -191,6 +191,10 @@ jobs:
         run: |
           xvfb-run -a cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
+      - name: Demo game, validation-clean
+        run: |
+          xvfb-run -a cargo run -p tessaly_demo --locked -- --frames 120
+          cargo run -p tessaly_demo --locked -- --screenshot target/image-tests/demo.png
       - name: Upload image-test output
         if: failure()
         uses: actions/upload-artifact@v4
@@ -224,6 +228,10 @@ jobs:
         run: |
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
+      - name: Demo game
+        run: |
+          cargo run -p tessaly_demo --locked -- --frames 120
+          cargo run -p tessaly_demo --locked -- --screenshot target/image-tests/demo.png
       - name: Upload image-test output
         if: failure()
         uses: actions/upload-artifact@v4
