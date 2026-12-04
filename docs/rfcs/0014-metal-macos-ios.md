@@ -1,8 +1,8 @@
 # RFC 0014: The Metal backend, macOS and iOS
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-04)
 - **Author(s):** Tessaly contributors
-- **Pull request:** the pull request that adds this RFC
+- **Pull request:** [#40](https://github.com/DrummingBird1/tessaly/pull/40)
 
 ## Summary
 
@@ -148,3 +148,11 @@ None for existing code. The `android_app` example is renamed to
 - Shipping precompiled shader libraries and binary archives.
 - App Store packaging, icons and signing, which belong to games, not the
   engine.
+
+## Decision
+
+Accepted by the project lead on 2026-12-04. The lead waived the 7-day
+comment period for the M6 RFCs so that the milestone's work can start at
+once; the RFC process otherwise applies unchanged. Questions left open
+above are settled in the pull requests that implement this RFC and
+recorded in the development log.
