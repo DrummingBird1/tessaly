@@ -14,6 +14,20 @@
 //! Skinned meshes bend with a skeleton: [`skin_matrices`] turns a pose
 //! into the joint matrices the renderer skins vertices with (RFC 0011).
 //! Blend trees and state machines come later.
+//!
+//! ```
+//! use tessaly_anim::{AnimationPlayer, advance_animations};
+//! use tessaly_ecs::World;
+//! use tessaly_math::Transform;
+//!
+//! let mut world = World::new();
+//! let robot = world.spawn((Transform::IDENTITY, AnimationPlayer::new("idle")));
+//! // The robot starts to move: fade from "idle" to "walk" over 0.2 s.
+//! world.get_mut::<AnimationPlayer>(robot).unwrap().play("walk", 0.2);
+//! advance_animations(&mut world, 0.1);
+//! let player = world.get::<AnimationPlayer>(robot).unwrap();
+//! assert!((player.fade_weight() - 0.5).abs() < 1e-6);
+//! ```
 
 use serde::{Deserialize, Serialize};
 use tessaly_assets::{

@@ -18,8 +18,28 @@
 //!   bracket the work of one frame. The backend keeps a fixed number of frames
 //!   in flight and synchronizes them with the GPU.
 //!
-//! Backends implement [`Device`] and [`CommandList`]. The first backend is
-//! `tessaly_rhi_vulkan`.
+//! Backends implement [`Device`] and [`CommandList`]: `tessaly_rhi_vulkan`
+//! (Vulkan 1.3) and `tessaly_rhi_d3d12` (Direct3D 12, on Windows).
+//! `tessaly::gpu::AnyDevice` chooses one at run time.
+//!
+//! Code written against [`Device`] runs on every backend:
+//!
+//! ```
+//! use tessaly_rhi::{Buffer, BufferDesc, BufferUsage, Device, MemoryLocation, Result};
+//!
+//! /// Copies vertex positions into a new GPU buffer.
+//! fn upload_vertices<D: Device>(device: &mut D, positions: &[[f32; 3]]) -> Result<Buffer> {
+//!     let bytes: Vec<u8> = positions.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+//!     let desc = BufferDesc {
+//!         size: bytes.len() as u64,
+//!         usage: BufferUsage::VERTEX | BufferUsage::TRANSFER_DST,
+//!         memory: MemoryLocation::GpuOnly,
+//!     };
+//!     let buffer = device.create_buffer(&desc, "vertices")?;
+//!     device.upload_buffer(buffer, 0, &bytes)?;
+//!     Ok(buffer)
+//! }
+//! ```
 
 mod access;
 mod command;
