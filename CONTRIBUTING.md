@@ -228,6 +228,26 @@ Tests that compare against reference images look for them at the path they
 were built from, which the device does not have, so the command above filters
 for the tests that need no references.
 
+
+## iOS
+
+The `ios_app` example is the same app for iPhone and iPad, rendering with
+Metal. `tools/ios/bundle.sh` builds it and wraps it into an app bundle; it
+runs on a Mac with Xcode's command-line tools:
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+tools/ios/bundle.sh --simulator --run                # build, install and run in the simulator
+tools/ios/bundle.sh --sign "Apple Development: ..." --profile app.mobileprovision   # for a device
+```
+
+Devices need an A13 chip or newer, iOS 16 or newer, and the developer's
+own signing identity and provisioning profile; the script prints the app's
+path and leaves installing it to `xcrun devicectl` or Xcode. Scripts run in
+wasmtime's Pulley interpreter on iOS, because iOS does not let apps write
+machine code at run time. The project's CI builds the app and tries it in
+the simulator; nothing installs it on a phone.
+
 ## Commit and pull request style
 
 - Keep pull requests focused on one change.

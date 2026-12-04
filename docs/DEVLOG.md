@@ -4,6 +4,26 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: iOS (M6, RFC 0014)
+
+- The scenes of the Android app moved to `examples/common/mobile.rs`, and
+  a new example, `ios_app`, runs them on iOS through the same winit runner
+  as the desktop examples, which already handles touch input and the
+  surface going away in the background. RFC 0014 planned to rename
+  `android_app` to one `mobile_app`, but Android needs the example as a
+  `cdylib` and iOS as an executable, so the two stay separate examples
+  that share their code.
+- `tools/ios/bundle.sh` builds `ios_app`, writes the `Info.plist`, signs
+  the bundle (ad hoc for the simulator, with the developer's identity and
+  provisioning profile for devices) and can run it in the simulator.
+- `tessaly_script` runs scripts in Pulley on iOS, with signal handlers and
+  address-space reservations turned off. The script tests pass with these
+  settings on Windows.
+- CI builds the app for the simulator and tries to run it there. Whether
+  the runner's simulator has Metal 3 decides whether it renders; that step
+  reports without failing the build until it is known. Setting the
+  `AVAudioSession` category for the silent switch is still open.
+
 ## 2026-12-04: A Metal backend (M6, RFC 0014)
 
 - New crate `tessaly_rhi_metal` implements the RHI on Metal 3 for macOS
