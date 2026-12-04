@@ -4,6 +4,16 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: M6 begins: four RFCs accepted
+
+- RFCs 0013 to 0016 propose the work of M6: a Direct3D 12 backend with
+  shaders compiled for every backend, a Metal 3 backend with macOS and
+  iOS, one round of API conventions followed by semantic versioning from
+  1.0, and a small original demo game, Beacons.
+- The project lead accepted all four on the day they were proposed,
+  waiving the 7-day comment period. ADRs 0017 to 0019 record the
+  decisions; the demo game needs no ADR.
+
 ## 2026-12-04: Documentation brought up to date (polish)
 
 - Some documents still described the engine as it was at earlier

@@ -20,3 +20,6 @@ Each record explains one decision: its context, the decision, its consequences a
 | [0014](0014-job-system.md) | Work-stealing job system | Accepted |
 | [0015](0015-governance-bdfl-rfc-dco.md) | Governance: project lead, RFCs and DCO | Accepted |
 | [0016](0016-quality-bar.md) | A strict quality bar for every merge | Accepted |
+| [0017](0017-d3d12-backend.md) | Direct3D 12 backend and shaders for every backend | Accepted |
+| [0018](0018-metal-and-apple-platforms.md) | Metal 3 backend for macOS and iOS | Accepted |
+| [0019](0019-semantic-versioning.md) | Semantic versioning from 1.0 | Accepted |
