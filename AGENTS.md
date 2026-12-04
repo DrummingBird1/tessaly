@@ -50,6 +50,7 @@ cargo run -p tessaly_render --example cube_field -- --frames 300
 cargo run -p tessaly_render --example pbr -- --frames 300
 cargo run -p tessaly_render --example atrium -- --frames 300
 cargo run -p tessaly_render --example physics -- --frames 300
+cargo run -p tessaly_render --example pbr -- --frames 300 --backend d3d12   # Windows; see CONTRIBUTING.md
 cargo run -p tessaly_render --features hot-reload --example viewer -- scene.gltf --watch   # reloads scene and shaders
 cargo run --release -p tessaly_render --example viewer -- assets/sponza.tscene --eye -10,2,-0.5 --look-at 10,4,0 --screenshot sponza.png   # Sponza; see CONTRIBUTING.md
 cargo run --release -p tessaly_render --features tracy --example atrium   # Tracy; see docs/PROFILING.md
@@ -64,7 +65,8 @@ cargo run -p tessaly_cook -- in.gltf out.tscene   # cook a glTF scene; --target 
 ```
 
 Image tests (`cargo test -p tessaly_render`) skip without a Vulkan 1.3 GPU; set
-`TESSALY_REQUIRE_GPU=1` to make that an error. Regenerate references with
+`TESSALY_REQUIRE_GPU=1` to make that an error. Set `TESSALY_BACKEND=d3d12` to run them on Direct3D 12 (Windows).
+Regenerate references with
 `TESSALY_UPDATE_REFERENCES=1` only for intended rendering changes, and look at
 the new images before committing them.
 

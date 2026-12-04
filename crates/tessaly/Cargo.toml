@@ -18,6 +18,8 @@ tracy = ["tessaly_render/tracy"]
 script = ["dep:tessaly_script"]
 
 [dependencies]
+log = "0.4"
+raw-window-handle = "0.6"
 tessaly_anim.workspace = true
 tessaly_assets.workspace = true
 tessaly_audio.workspace = true
@@ -28,6 +30,7 @@ tessaly_math.workspace = true
 tessaly_physics.workspace = true
 tessaly_render.workspace = true
 tessaly_rhi.workspace = true
+tessaly_rhi_d3d12.workspace = true
 tessaly_rhi_vulkan.workspace = true
 tessaly_ui.workspace = true
 tessaly_script = { workspace = true, optional = true }

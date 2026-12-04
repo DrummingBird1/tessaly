@@ -8,10 +8,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
+use tessaly::gpu::{AnyDevice, Backend, DeviceOptions, validation_error_count};
 use tessaly_math::{Vec2, Vec3};
 use tessaly_render::{CameraInput, RenderGraph, TextureId, TransientTextures};
 use tessaly_rhi::{Access, Device, Format, GpuTiming, Result};
-use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -28,7 +28,7 @@ pub trait Example: Sized {
     const ARGUMENTS: bool = false;
 
     /// Creates the example's resources for a backbuffer of `format`.
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self>;
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self>;
 
     /// Advances the simulation to `time` seconds, `dt` seconds after the
     /// previous frame, with the input gathered since then. Called before
@@ -38,7 +38,7 @@ pub trait Example: Sized {
     /// Adds the frame's passes, which render into `target`.
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -47,7 +47,7 @@ pub trait Example: Sized {
     );
 
     /// Destroys the example's resources.
-    fn destroy(self, device: &mut VulkanDevice);
+    fn destroy(self, device: &mut AnyDevice);
 
     /// Called when the window is clicked or tapped (pressed and released
     /// without dragging).
@@ -59,7 +59,7 @@ struct Running<E> {
     format: Option<Format>,
     transients: TransientTextures,
     // Declared last: the device must outlive the resources above.
-    device: VulkanDevice,
+    device: AnyDevice,
 }
 
 impl<E: Example> Running<E> {
@@ -305,13 +305,14 @@ impl<E: Example> ApplicationHandler for App<E> {
             }
         };
         let size = window.inner_size();
-        let desc = ContextDesc {
-            app_name: E::TITLE.to_owned(),
-            ..ContextDesc::default()
-        };
-        match VulkanDevice::new(window.clone(), size.width, size.height, &desc) {
+        let options = DeviceOptions::new(E::TITLE);
+        match AnyDevice::new(window.clone(), size.width, size.height, backend(), &options) {
             Ok(device) => {
-                log::info!("rendering on {}", device.context().device_name());
+                log::info!(
+                    "rendering on {} with {}",
+                    device.info().name,
+                    device.info().backend
+                );
                 self.running = Some(Running {
                     example: None,
                     format: None,
@@ -434,17 +435,28 @@ struct Args {
     frames: Option<u64>,
     /// `--screenshot out.png`: draw offscreen and save the last frame.
     screenshot: Option<std::path::PathBuf>,
+    /// `--backend vulkan|d3d12`: the graphics API.
+    backend: Option<Backend>,
     /// Everything else, for examples with [`Example::ARGUMENTS`].
     extra: Vec<String>,
 }
 
-/// The command line split into `--frames N`, `--screenshot out.png` and
-/// everything else.
+/// The backend `--backend` names, or else `TESSALY_BACKEND`.
+fn backend() -> Backend {
+    parse_args()
+        .ok()
+        .and_then(|args| args.backend)
+        .unwrap_or_else(Backend::from_env)
+}
+
+/// The command line split into `--frames N`, `--screenshot out.png`,
+/// `--backend NAME` and everything else.
 fn parse_args() -> std::result::Result<Args, String> {
     let mut args = std::env::args().skip(1);
     let mut parsed = Args {
         frames: None,
         screenshot: None,
+        backend: None,
         extra: Vec::new(),
     };
     while let Some(arg) = args.next() {
@@ -460,6 +472,11 @@ fn parse_args() -> std::result::Result<Args, String> {
             "--screenshot" => {
                 let value = args.next().ok_or("--screenshot needs a file path")?;
                 parsed.screenshot = Some(value.into());
+            }
+            "--backend" => {
+                let value = args.next().ok_or("--backend needs a name")?;
+                parsed.backend =
+                    Some(Backend::parse(&value).ok_or(format!("unknown backend: {value}"))?);
             }
             _ => parsed.extra.push(arg),
         }
@@ -566,12 +583,13 @@ fn screenshot<E: Example>(path: &std::path::Path, frames: u64) -> std::result::R
     let (width, height) = SCREENSHOT_SIZE;
     // Rgba, not a swapchain's Bgra: the bytes go straight into the PNG.
     let format = Format::Rgba8Srgb;
-    let desc = ContextDesc {
-        app_name: E::TITLE.to_owned(),
-        ..ContextDesc::default()
-    };
-    let device = VulkanDevice::new_headless(&desc).map_err(|e| e.to_string())?;
-    log::info!("rendering on {}", device.context().device_name());
+    let device = AnyDevice::new_headless(backend(), &DeviceOptions::new(E::TITLE))
+        .map_err(|e| e.to_string())?;
+    log::info!(
+        "rendering on {} with {}",
+        device.info().name,
+        device.info().backend
+    );
     let mut running = Running::<E> {
         example: None,
         format: Some(format),

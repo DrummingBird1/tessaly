@@ -101,8 +101,8 @@ The same examples run on Android as one app (tap to switch scenes); see
 | `docs/adr` | Architecture decision records |
 | `docs/rfcs` | Proposals for larger changes |
 
-Implemented so far: `tessaly_rhi` and its Vulkan backend
-`tessaly_rhi_vulkan`, `tessaly_shader`, the render graph and scene renderer
+Implemented so far: `tessaly_rhi` and its Vulkan and Direct3D 12 backends
+`tessaly_rhi_vulkan` and `tessaly_rhi_d3d12`, `tessaly_shader`, the render graph and scene renderer
 in `tessaly_render`, the job system in `tessaly_jobs`, the ECS in
 `tessaly_ecs`, the math types in `tessaly_math`, glTF import and cooked
 scenes in `tessaly_assets`, physics in `tessaly_physics`, scripting in

@@ -1,7 +1,9 @@
 //! Image-comparison tests: render scenes offscreen and compare them with
 //! reference images in `tests/reference`.
 //!
-//! - Without a Vulkan 1.3 device the tests are skipped, unless
+//! - The tests run on the backend that `TESSALY_BACKEND` names (`vulkan`,
+//!   the default, or `d3d12`), against the same references.
+//! - Without a device the tests are skipped, unless
 //!   `TESSALY_REQUIRE_GPU=1` is set (CI sets it and runs them on Lavapipe,
 //!   Mesa's software Vulkan driver).
 //! - `TESSALY_UPDATE_REFERENCES=1` writes the rendered images as the new
@@ -22,6 +24,7 @@ use std::sync::Mutex;
 
 use atrium::AtriumScene;
 use scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
+use tessaly::gpu::{AnyDevice, Backend, DeviceOptions, validation_error_count};
 use tessaly_assets::{TextureData, TextureFormat};
 use tessaly_math::Vec3;
 use tessaly_render::encode::{CookTarget, TextureEncoder};
@@ -31,7 +34,6 @@ use tessaly_rhi::{
     GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, ShaderModule,
     StoreOp, TextureDesc, TextureUsage,
 };
-use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 256;
@@ -49,28 +51,26 @@ fn env_flag(name: &str) -> bool {
     std::env::var(name).is_ok_and(|value| value == "1")
 }
 
-fn device() -> Option<VulkanDevice> {
+/// A device of the backend `TESSALY_BACKEND` names (Vulkan by default).
+fn device() -> Option<AnyDevice> {
     // Validation messages go to the log; without a logger a failing test would
     // only say that errors were reported, not which ones.
     let _ = env_logger::builder().is_test(true).try_init();
-    let desc = ContextDesc {
-        app_name: "image tests".to_owned(),
-        ..ContextDesc::default()
-    };
-    match VulkanDevice::new_headless(&desc) {
+    let backend = Backend::from_env();
+    match AnyDevice::new_headless(backend, &DeviceOptions::new("image tests")) {
         Ok(device) => Some(device),
         Err(err) if !env_flag("TESSALY_REQUIRE_GPU") => {
-            eprintln!("skipped: no Vulkan 1.3 device ({err})");
+            eprintln!("skipped: no {backend:?} device ({err})");
             None
         }
-        Err(err) => panic!("TESSALY_REQUIRE_GPU=1 but no Vulkan 1.3 device: {err}"),
+        Err(err) => panic!("TESSALY_REQUIRE_GPU=1 but no {backend:?} device: {err}"),
     }
 }
 
 /// Renders one frame into an offscreen texture and reads it back.
 fn render(
-    device: &mut VulkanDevice,
-    add_passes: impl FnOnce(&mut VulkanDevice, &mut RenderGraph<'_>, TextureId),
+    device: &mut AnyDevice,
+    add_passes: impl FnOnce(&mut AnyDevice, &mut RenderGraph<'_>, TextureId),
 ) -> Vec<u8> {
     let target = device
         .create_texture(
@@ -198,7 +198,7 @@ fn compare(name: &str, actual: &[u8]) {
     }
 }
 
-fn run_image_test(name: &str, scene: impl FnOnce(&mut VulkanDevice) -> Vec<u8>) {
+fn run_image_test(name: &str, scene: impl FnOnce(&mut AnyDevice) -> Vec<u8>) {
     let _guard = GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut device) = device() else { return };
     let errors_before = validation_error_count();
@@ -285,10 +285,16 @@ fn shader_reload() {
                 .add_to_graph(device, graph, target, WIDTH, HEIGHT, 0.0)
                 .unwrap();
         });
-        let embedded = SceneShaders::embedded();
-        for name in SceneShaders::NAMES {
-            let spirv = embedded.spirv(name).unwrap().to_vec();
-            assert!(scene.renderer.reload_shader(device, name, spirv).unwrap());
+        // Hot reload recompiles SPIR-V only, so it replaces shaders on Vulkan
+        // alone; other backends draw with the shaders they have.
+        if device.backend() == Backend::Vulkan {
+            let embedded = SceneShaders::embedded();
+            for name in SceneShaders::NAMES {
+                let spirv = embedded.spirv(name).unwrap().to_vec();
+                assert!(scene.renderer.reload_shader(device, name, spirv).unwrap());
+            }
+        } else {
+            eprintln!("shader_reload: hot reload is Vulkan only; not reloading");
         }
         assert!(
             !scene
@@ -458,7 +464,7 @@ fn compute() {
 /// Draws mip 0 of `texture` (`width` by `height`) into an RGBA8 target of
 /// the same size, sampling without filtering, and reads it back.
 fn decode_on_gpu(
-    device: &mut VulkanDevice,
+    device: &mut AnyDevice,
     texture: tessaly_rhi::Texture,
     width: u32,
     height: u32,
@@ -527,7 +533,7 @@ fn decode_on_gpu(
 }
 
 /// Uploads a cooked texture (all mips) for sampling.
-fn upload(device: &mut VulkanDevice, texture: &TextureData) -> tessaly_rhi::Texture {
+fn upload(device: &mut AnyDevice, texture: &TextureData) -> tessaly_rhi::Texture {
     let handle = device
         .create_texture(
             &TextureDesc {
