@@ -1,6 +1,6 @@
 //! Direct3D 12 backend of the Tessaly RHI (RFC 0013, ADR 0017).
 //!
-//! [`D3d12Device`] implements [`tessaly_rhi::Device`] on Windows: textures,
+//! `D3d12Device` implements [`tessaly_rhi::Device`] on Windows: textures,
 //! samplers and storage buffers are bound through unbounded descriptor
 //! tables in one shader-visible heap per kind, push constants are 32 root
 //! constants, frames in flight are paced with one fence, and barriers are

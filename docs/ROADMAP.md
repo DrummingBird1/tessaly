@@ -122,6 +122,12 @@ right-to-left languages.
 
 ## M6: Platforms and 1.0 (current)
 
+Status: started. The project lead accepted the M6 RFCs on 2026-12-04:
+the D3D12 backend ([RFC 0013](rfcs/0013-d3d12-backend.md)), Metal with
+macOS and iOS ([RFC 0014](rfcs/0014-metal-macos-ios.md)), a stable API
+under semantic versioning ([RFC 0015](rfcs/0015-api-stabilization.md))
+and the demo game ([RFC 0016](rfcs/0016-demo-game.md)).
+
 - D3D12 and Metal backends; macOS and iOS.
 - Performance work across the engine.
 - Stable public API under semantic versioning, complete documentation and a

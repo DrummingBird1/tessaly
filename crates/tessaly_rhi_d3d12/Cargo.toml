@@ -30,3 +30,7 @@ winit = "0.30"
 
 [lints]
 workspace = true
+
+# The backend exists only on Windows, so document it for Windows.
+[package.metadata.docs.rs]
+default-target = "x86_64-pc-windows-msvc"
