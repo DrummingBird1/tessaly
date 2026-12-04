@@ -116,8 +116,8 @@ float sun_shadow(FrameData frame, float3 position, float3 normal)
     uv = clamp(uv, 2.0 * inv_size, 0.5 - 2.0 * inv_size);
     uv += float2(cascade & 1, cascade >> 1) * 0.5;
 
-    Texture2D atlas = g_textures[NonUniformResourceIndex(pc.extra0)];
-    SamplerState point = g_samplers[NonUniformResourceIndex(pc.extra1)];
+    Texture2D atlas = g_textures[NONUNIFORM(pc.extra0)];
+    SamplerState point = g_samplers[NONUNIFORM(pc.extra1)];
     float2 texel = uv / inv_size - 0.5;
     float2 base = floor(texel);
     float2 f = texel - base;
@@ -203,7 +203,7 @@ float4 fs_main(VsOut input, bool front_facing : SV_IsFrontFace) : SV_Target
     // renderer skips culling and the cluster buffer must not be read.
     uint count = 0;
     uint base_offset = 0;
-    ByteAddressBuffer clusters = g_buffers[NonUniformResourceIndex(frame.cluster_info.w)];
+    ByteAddressBuffer clusters = g_buffers[NONUNIFORM(frame.cluster_info.w)];
     if (frame.cluster_info.z > 0)
     {
         float view_depth = dot(input.world_position - frame.camera_position.xyz, frame.camera_forward.xyz);
