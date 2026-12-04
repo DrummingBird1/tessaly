@@ -223,7 +223,7 @@ void cs_bc1(uint3 id : SV_DispatchThreadID)
     float3 colors[16];
     for (uint i = 0; i < 16; i++)
         colors[i] = texels[i].rgb;
-    g_rw_buffers[NonUniformResourceIndex(pc.output)].Store2(block_index(id) * 8, encode_bc1(colors));
+    g_rw_buffers[NONUNIFORM(pc.output)].Store2(block_index(id) * 8, encode_bc1(colors));
 }
 
 [shader("compute")]
@@ -242,7 +242,7 @@ void cs_bc3(uint3 id : SV_DispatchThreadID)
         alpha[i] = texels[i].a;
     }
     uint4 block = uint4(encode_bc4(alpha), encode_bc1(colors));
-    g_rw_buffers[NonUniformResourceIndex(pc.output)].Store4(block_index(id) * 16, block);
+    g_rw_buffers[NONUNIFORM(pc.output)].Store4(block_index(id) * 16, block);
 }
 
 [shader("compute")]
@@ -256,7 +256,7 @@ void cs_bc4(uint3 id : SV_DispatchThreadID)
     float red[16];
     for (uint i = 0; i < 16; i++)
         red[i] = texels[i].r;
-    g_rw_buffers[NonUniformResourceIndex(pc.output)].Store2(block_index(id) * 8, encode_bc4(red));
+    g_rw_buffers[NONUNIFORM(pc.output)].Store2(block_index(id) * 8, encode_bc4(red));
 }
 
 [shader("compute")]
@@ -275,5 +275,5 @@ void cs_bc5(uint3 id : SV_DispatchThreadID)
         green[i] = texels[i].g;
     }
     uint4 block = uint4(encode_bc4(red), encode_bc4(green));
-    g_rw_buffers[NonUniformResourceIndex(pc.output)].Store4(block_index(id) * 16, block);
+    g_rw_buffers[NONUNIFORM(pc.output)].Store4(block_index(id) * 16, block);
 }

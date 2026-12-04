@@ -133,6 +133,76 @@ request or a group of related ones. The milestones are described in
   without validation errors, and the screenshot looked at. Next: the
   beacons with a script, lights, bridges and sound.
 
+## 2026-12-04: iOS (M6, RFC 0014)
+
+- The scenes of the Android app moved to `examples/common/mobile.rs`, and
+  a new example, `ios_app`, runs them on iOS through the same winit runner
+  as the desktop examples, which already handles touch input and the
+  surface going away in the background. RFC 0014 planned to rename
+  `android_app` to one `mobile_app`, but Android needs the example as a
+  `cdylib` and iOS as an executable, so the two stay separate examples
+  that share their code.
+- `tools/ios/bundle.sh` builds `ios_app`, writes the `Info.plist`, signs
+  the bundle (ad hoc for the simulator, with the developer's identity and
+  provisioning profile for devices) and can run it in the simulator.
+- `tessaly_script` runs scripts in Pulley on iOS, with signal handlers and
+  address-space reservations turned off. The script tests pass with these
+  settings on Windows.
+- **Blocked: the app does not build for iOS yet.** `oxijolt-sys` 1.6, the
+  Jolt binding, accepts only targets whose generated bindings it has
+  checked, and iOS is not among them; the examples, the `tessaly` facade
+  and scripting all depend on physics. The Metal backend itself lints for
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI keeps trying to
+  build and run the app without failing, so the step shows when the
+  binding gains iOS. Setting the `AVAudioSession` category for the silent
+  switch is also still open.
+- The macOS runners' GPU (Apple Paravirtual) lacks Metal 3, so the image
+  tests skip on Metal there: Metal rendering has not run anywhere yet.
+
+## 2026-12-04: A Metal backend (M6, RFC 0014)
+
+- New crate `tessaly_rhi_metal` implements the RHI on Metal 3 for macOS
+  and iOS, with `objc2-metal`. `AnyDevice` holds it on Apple platforms,
+  and `Backend::Auto` picks it there; `--backend metal` and
+  `TESSALY_BACKEND=metal` name it. The crate is empty on other systems.
+- The bindless arrays are one argument buffer (tier 2), laid out as Slang
+  declared `bindless.slang`'s Metal branch: resource IDs for textures and
+  samplers, GPU addresses for buffers. RFC 0014 planned three argument
+  buffers; one matches what the shaders read.
+- Resources use Metal's hazard tracking instead of untracked heaps, so
+  the RHI's barriers record nothing, and each encoder declares the
+  bindless resources with one `useResources` call. RFC 0014 chose untracked
+  heaps for speed; tracking is the simpler first version, and heaps belong
+  to the performance work once the backend runs on hardware.
+- Push constants go through `setBytes`, at the buffer index read from the
+  shader's MSL signature: 1 after the argument buffer, 0 in shaders without
+  bindless resources. Vertex buffers use buffer indices from 16.
+  `tessaly-shaderc` now records each compute entry point's threadgroup
+  size in a `// tessaly:threads` comment, since Metal takes it from the API.
+- GPU timings are empty on Metal for now, which the RHI allows. Debug
+  labels become encoder debug groups.
+- Checked on Windows by linting for `aarch64-apple-darwin`,
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI lints it for iOS and
+  runs the image tests on the macOS runner, if its GPU has Metal 3.
+
+## 2026-12-04: Shaders in Metal Shading Language (M6, RFC 0014)
+
+- The first step towards the Metal backend. `tessaly-shaderc build` also
+  writes each shader file as Metal Shading Language source, into
+  `shaders/msl/<file>.metal`, and `ShaderModule` carries it next to the
+  SPIR-V and DXIL. The Metal backend will compile it at run time with
+  `newLibraryWithSource`, so the build needs no Apple tools.
+- Metal has no unbounded arrays of bindings, so when Slang compiles for
+  Metal `bindless.slang` puts the bindless arrays in one argument buffer
+  (a `ParameterBlock`) at buffer index 0; push constants follow at index 1.
+  `NonUniformResourceIndex` does not exist there, so shaders write
+  `NONUNIFORM(i)`, which is a plain index on Metal. The SPIR-V and DXIL did
+  not change.
+- `--no-msl` skips the Metal output, as `--no-dxil` skips DXIL. A new CI
+  job on macOS compiles every `.metal` file with Apple's `metal` compiler
+  for macOS and iOS, and prints the runner's GPU. Nothing in this slice
+  runs on Metal yet.
+
 ## 2026-12-04: `tessaly::Error` and the prelude (M6, RFC 0015)
 
 - `tessaly::Error` wraps the error of every crate (`Assets`, `Audio`,
