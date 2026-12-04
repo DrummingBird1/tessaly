@@ -243,7 +243,10 @@ impl Compiler {
                 log,
             });
         }
-        std::fs::read_to_string(&out).map_err(io_error(&out))
+        // slangc writes the platform's line endings; keep the checked-in
+        // source the same on every system.
+        let code = std::fs::read_to_string(&out).map_err(io_error(&out))?;
+        Ok(code.replace("\r\n", "\n"))
     }
 }
 
