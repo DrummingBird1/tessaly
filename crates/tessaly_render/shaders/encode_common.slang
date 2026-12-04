@@ -19,7 +19,7 @@ struct Push
 // repeated for blocks that hang over the edge.
 void load_block(uint2 block, out float4 texels[16])
 {
-    Texture2D source = g_textures[NonUniformResourceIndex(pc.source)];
+    Texture2D source = g_textures[NONUNIFORM(pc.source)];
     for (uint i = 0; i < 16; i++)
     {
         uint2 p = min(block * 4 + uint2(i % 4, i / 4), uint2(pc.width - 1, pc.height - 1));

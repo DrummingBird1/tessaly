@@ -35,6 +35,8 @@ pub struct EntryPoint {
     pub name: String,
     /// The stage it runs in.
     pub stage: Stage,
+    /// Threads per workgroup of a compute shader, from `[numthreads]`.
+    pub thread_group_size: Option<[u32; 3]>,
 }
 
 /// A descriptor binding used by a module.
@@ -67,6 +69,15 @@ pub struct Reflection {
     pub json: Value,
 }
 
+fn thread_group_size(entry: &Value) -> Option<[u32; 3]> {
+    let size = entry.get("threadGroupSize")?.as_array()?;
+    let mut out = [1; 3];
+    for (slot, value) in out.iter_mut().zip(size) {
+        *slot = as_u32(Some(value))?;
+    }
+    Some(out)
+}
+
 impl Reflection {
     /// Parses the output of `slangc -reflection-json`.
     pub fn from_json(text: &str) -> Result<Self> {
@@ -83,6 +94,7 @@ impl Reflection {
                         Some(EntryPoint {
                             name: entry.get("name")?.as_str()?.to_owned(),
                             stage: Stage::from_slang(entry.get("stage")?.as_str()?),
+                            thread_group_size: thread_group_size(entry),
                         })
                     })
                     .collect()
@@ -197,7 +209,8 @@ mod tests {
         ],
         "entryPoints": [
             {"name": "vs_main", "stage": "vertex"},
-            {"name": "fs_main", "stage": "fragment"}
+            {"name": "fs_main", "stage": "fragment"},
+            {"name": "cs_main", "stage": "compute", "threadGroupSize": [8, 4, 1]}
         ]
     }"#;
 
@@ -209,11 +222,18 @@ mod tests {
             vec![
                 EntryPoint {
                     name: "vs_main".into(),
-                    stage: Stage::Vertex
+                    stage: Stage::Vertex,
+                    thread_group_size: None,
                 },
                 EntryPoint {
                     name: "fs_main".into(),
-                    stage: Stage::Fragment
+                    stage: Stage::Fragment,
+                    thread_group_size: None,
+                },
+                EntryPoint {
+                    name: "cs_main".into(),
+                    stage: Stage::Compute,
+                    thread_group_size: Some([8, 4, 1]),
                 },
             ]
         );
