@@ -78,6 +78,10 @@ gameplay.
   `Models` draws each animated entity in its pose. The `tessaly` crate
   re-exports it as `anim`. The editor plays animations in Play; the demo
   has a windmill.
+- Skinning (RFC 0011): glTF skins and vertex joints and weights are
+  imported and cooked, `tessaly_anim::skin_matrices` poses them, and a
+  compute pass skins `GpuScene::skinned` instances on the GPU before the
+  shadow and scene passes draw them. `Models` animates skinned models.
 
 ### Rendering
 
@@ -88,8 +92,9 @@ gameplay.
 ### Breaking changes
 
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
-- Cooked scenes are format version 3, with animations; cook older
-  `.tscene` files again. `SceneData` has an `animations` field.
+- Cooked scenes are format version 4, with animations and skins; cook
+  older `.tscene` files again. `SceneData` has `animations` and `skins`,
+  `MeshData` has `skin` and `NodeData` has `skin`.
 - Mutable queries yield `Mut<T>` instead of `&mut T`.
 - Building the engine needs CMake 3.20 and a C++17 compiler, for Jolt.
 - RHI backends must implement `CommandList::set_scissor`.

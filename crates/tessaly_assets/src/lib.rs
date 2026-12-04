@@ -27,7 +27,7 @@ pub mod shapes;
 pub use cooked::{FORMAT_VERSION, read_scene, write_scene};
 pub use data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
-    NodeData, SceneData, Submesh, TextureData, TextureFormat, Vertex,
+    NodeData, SceneData, SkinData, SkinWeights, Submesh, TextureData, TextureFormat, Vertex,
 };
 pub use error::{AssetError, Result};
 pub use gltf_import::{import_gltf, import_gltf_slice};

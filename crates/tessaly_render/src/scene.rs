@@ -11,6 +11,7 @@
 
 use std::borrow::Cow;
 
+use tessaly_anim::skin_matrices;
 use tessaly_assets::{AlphaMode, SceneData, Submesh, TextureFormat};
 use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
 
@@ -32,6 +33,7 @@ const PBR_SPV: &[u8] = include_bytes!("../shaders/spirv/pbr.spv");
 const TONEMAP_SPV: &[u8] = include_bytes!("../shaders/spirv/tonemap.spv");
 const SHADOW_SPV: &[u8] = include_bytes!("../shaders/spirv/shadow.spv");
 const LIGHT_CULLING_SPV: &[u8] = include_bytes!("../shaders/spirv/light_culling.spv");
+const SKINNING_SPV: &[u8] = include_bytes!("../shaders/spirv/skinning.spv");
 
 /// Format of the HDR scene color target.
 pub const HDR_FORMAT: Format = Format::Rgba16Float;
@@ -125,9 +127,39 @@ pub struct Instance {
     pub transform: Mat4,
 }
 
+/// A skinned mesh placed in the world, in the pose of its joints.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkinnedInstance {
+    /// Index into the scene's meshes; the mesh must have skin weights.
+    pub mesh: u32,
+    /// Model-to-world matrix, applied after skinning.
+    pub transform: Mat4,
+    /// The skinning matrix of each joint, in model space (see
+    /// `tessaly_anim::skin_matrices`).
+    pub joints: Vec<Mat4>,
+}
+
+impl SkinnedInstance {
+    /// Bounds that contain the skinned mesh: every vertex is a blend of
+    /// its joints' matrices, so it lies inside the union of the mesh's
+    /// bounds moved by each of them.
+    fn bounds(&self, mesh: &Aabb) -> Aabb {
+        if self.joints.is_empty() {
+            return mesh.transformed(&self.transform);
+        }
+        self.joints
+            .iter()
+            .map(|joint| mesh.transformed(&(self.transform * *joint)))
+            .fold(Aabb::EMPTY, Aabb::union)
+    }
+}
+
 struct GpuMesh {
     /// Vertex and index buffers; `None` for a mesh without triangles.
     buffers: Option<(Buffer, Buffer)>,
+    /// Skin weights, for skinned meshes.
+    skin: Option<Buffer>,
+    vertex_count: u32,
     submeshes: Vec<Submesh>,
     bounds: Aabb,
 }
@@ -143,6 +175,10 @@ pub struct GpuScene {
     /// The meshes placed in the world, one per scene node with a mesh. They
     /// may be changed freely between frames.
     pub instances: Vec<Instance>,
+    /// The skinned meshes placed in the world, one per scene node with a
+    /// skinned mesh, in their rest pose. They may be changed freely
+    /// between frames.
+    pub skinned: Vec<SkinnedInstance>,
 }
 
 impl GpuScene {
@@ -155,6 +191,7 @@ impl GpuScene {
             double_sided: Vec::new(),
             masked: Vec::new(),
             instances: Vec::new(),
+            skinned: Vec::new(),
         };
         match gpu.fill(device, scene) {
             Ok(()) => Ok(gpu),
@@ -255,8 +292,13 @@ impl GpuScene {
                 None
             } else {
                 let name = label("mesh", i, &mesh.name);
-                let vertices =
-                    static_buffer(device, &mesh.vertex_bytes(), BufferUsage::VERTEX, &name)?;
+                // The skinning pass reads skinned meshes' vertices.
+                let usage = if mesh.skin.is_empty() {
+                    BufferUsage::VERTEX
+                } else {
+                    BufferUsage::VERTEX | BufferUsage::STORAGE
+                };
+                let vertices = static_buffer(device, &mesh.vertex_bytes(), usage, &name)?;
                 let indices =
                     match static_buffer(device, &mesh.index_bytes(), BufferUsage::INDEX, &name) {
                         Ok(indices) => indices,
@@ -267,24 +309,50 @@ impl GpuScene {
                     };
                 Some((vertices, indices))
             };
+            let skin = match (&buffers, mesh.skin.is_empty()) {
+                (Some(_), false) => {
+                    let name = label("skin", i, &mesh.name);
+                    match static_buffer(device, &mesh.skin_bytes(), BufferUsage::STORAGE, &name) {
+                        Ok(skin) => Some(skin),
+                        Err(err) => {
+                            if let Some((vertices, indices)) = buffers {
+                                device.destroy_buffer(vertices);
+                                device.destroy_buffer(indices);
+                            }
+                            return Err(err);
+                        }
+                    }
+                }
+                _ => None,
+            };
             self.meshes.push(GpuMesh {
                 buffers,
+                skin,
+                vertex_count: mesh.vertices.len() as u32,
                 submeshes: mesh.submeshes.clone(),
                 bounds: mesh.bounds,
             });
         }
 
-        self.instances = scene
-            .world_matrices()
-            .into_iter()
-            .zip(&scene.nodes)
-            .filter_map(|(transform, node)| {
-                Some(Instance {
-                    mesh: node.mesh?,
-                    transform,
-                })
-            })
-            .collect();
+        let world = scene.world_matrices();
+        for (transform, node) in world.iter().zip(&scene.nodes) {
+            let Some(mesh) = node.mesh else { continue };
+            let skin = node
+                .skin
+                .filter(|_| self.meshes[mesh as usize].skin.is_some())
+                .and_then(|skin| scene.skins.get(skin as usize));
+            match skin {
+                Some(skin) => self.skinned.push(SkinnedInstance {
+                    mesh,
+                    transform: Mat4::IDENTITY,
+                    joints: skin_matrices(skin, &world),
+                }),
+                None => self.instances.push(Instance {
+                    mesh,
+                    transform: *transform,
+                }),
+            }
+        }
         Ok(())
     }
 
@@ -295,6 +363,10 @@ impl GpuScene {
 
     /// Bounds of every instance in world space.
     pub fn bounds(&self) -> Aabb {
+        let skinned = self
+            .skinned
+            .iter()
+            .map(|s| s.bounds(&self.meshes[s.mesh as usize].bounds));
         self.instances
             .iter()
             .map(|i| {
@@ -302,6 +374,7 @@ impl GpuScene {
                     .bounds
                     .transformed(&i.transform)
             })
+            .chain(skinned)
             .fold(Aabb::EMPTY, Aabb::union)
     }
 
@@ -312,6 +385,9 @@ impl GpuScene {
             if let Some((vertices, indices)) = mesh.buffers {
                 device.destroy_buffer(vertices);
                 device.destroy_buffer(indices);
+            }
+            if let Some(skin) = mesh.skin {
+                device.destroy_buffer(skin);
             }
         }
         for texture in self.textures {
@@ -372,9 +448,30 @@ struct Draw {
     variant: bool,
     vertices: Buffer,
     indices: Buffer,
+    /// Added to every index: where a skinned instance's vertices start in
+    /// the skinned vertex buffer.
+    base_vertex: i32,
     first_index: u32,
     index_count: u32,
     push: Vec<u8>,
+}
+
+/// The renderer's skinning buffers: for each frame slot, room for
+/// `vertex_capacity` skinned vertices and `joint_capacity` joint matrices.
+struct SkinningBuffers {
+    vertices: Buffer,
+    joints: Buffer,
+    vertex_capacity: u32,
+    joint_capacity: u32,
+}
+
+/// One frame's skinning: the buffer the vertices go to, where each skinned
+/// instance of each scene starts in it (negative if it is not drawn), and
+/// a dispatch (push constants and vertex count) per instance.
+struct SkinFrame {
+    buffer: Buffer,
+    bases: Vec<Vec<i32>>,
+    dispatches: Vec<(Vec<u8>, u32)>,
 }
 
 /// Draws [`GpuScene`]s with physically based shading and tone mapping.
@@ -387,6 +484,7 @@ pub struct SceneRenderer {
     frame_buffer: Buffer,
     light_buffer: Buffer,
     cluster_buffer: Buffer,
+    skinning: Option<SkinningBuffers>,
     warned_lights: bool,
     slots: u32,
     next_slot: u32,
@@ -447,6 +545,7 @@ impl SceneRenderer {
                 frame_buffer,
                 light_buffer,
                 cluster_buffer,
+                skinning: None,
                 warned_lights: false,
                 slots,
                 next_slot: 0,
@@ -635,14 +734,37 @@ impl SceneRenderer {
             .collect();
         let point_sampler = device.sampler_index(self.hdr_sampler);
 
+        // Skinning first: the scene and shadow passes draw what it writes.
+        let skin_frame = self.prepare_skinning(device, scenes, slot)?;
+        let skinned_vertices = skin_frame.as_ref().map(|frame| {
+            let id = graph.import_buffer(frame.buffer, Access::VertexBuffer, None);
+            let pipeline = self.pipelines.skinning;
+            let dispatches = frame.dispatches.clone();
+            graph
+                .add_pass("skinning")
+                .buffer_access(id, Access::ShaderWrite)
+                .execute(move |cmd, _| {
+                    cmd.bind_pipeline(pipeline);
+                    for (push, vertices) in &dispatches {
+                        cmd.push_constants(push);
+                        cmd.dispatch(vertices.div_ceil(64), 1, 1);
+                    }
+                });
+            id
+        });
+
         let frustum = Frustum::from_view_projection(&view_projection);
         let mut stats = RenderStats {
-            instances: scenes.iter().map(|s| s.instances.len() as u32).sum(),
+            instances: scenes
+                .iter()
+                .map(|s| (s.instances.len() + s.skinned.len()) as u32)
+                .sum(),
             ..RenderStats::default()
         };
         let (mut draws, visible) = collect_draws(
             scenes,
             &material_buffers,
+            skin_frame.as_ref(),
             &frustum,
             &common,
             NO_TEXTURE,
@@ -673,6 +795,7 @@ impl SceneRenderer {
                 let (draws, _) = collect_draws(
                     scenes,
                     &material_buffers,
+                    skin_frame.as_ref(),
                     &frustum,
                     &common,
                     i as u32,
@@ -682,21 +805,25 @@ impl SceneRenderer {
                 cascade_draws.push(draws);
             }
             let (opaque, masked) = (self.pipelines.shadow, self.pipelines.shadow_masked);
-            graph
-                .add_pass("shadows")
-                .depth(atlas, LoadOp::Clear(1.0), StoreOp::Store)
-                .execute(move |cmd, _| {
-                    for (i, draws) in cascade_draws.iter().enumerate() {
-                        let i = i as u32;
-                        cmd.set_viewport(
-                            (i & 1) * resolution,
-                            (i >> 1) * resolution,
-                            resolution,
-                            resolution,
-                        );
-                        record_draws(cmd, draws, opaque, masked);
-                    }
-                });
+            let mut pass =
+                graph
+                    .add_pass("shadows")
+                    .depth(atlas, LoadOp::Clear(1.0), StoreOp::Store);
+            if let Some(skinned) = skinned_vertices {
+                pass = pass.buffer_access(skinned, Access::VertexBuffer);
+            }
+            pass.execute(move |cmd, _| {
+                for (i, draws) in cascade_draws.iter().enumerate() {
+                    let i = i as u32;
+                    cmd.set_viewport(
+                        (i & 1) * resolution,
+                        (i >> 1) * resolution,
+                        resolution,
+                        resolution,
+                    );
+                    record_draws(cmd, draws, opaque, masked);
+                }
+            });
             atlas
         });
 
@@ -747,6 +874,9 @@ impl SceneRenderer {
         if let Some(clusters) = clusters {
             pass = pass.buffer_access(clusters, Access::ShaderRead);
         }
+        if let Some(skinned) = skinned_vertices {
+            pass = pass.buffer_access(skinned, Access::VertexBuffer);
+        }
         pass.execute(move |cmd, ctx| {
             if let Some(atlas) = atlas {
                 let index = ctx.texture_index(atlas).to_le_bytes();
@@ -775,12 +905,136 @@ impl SceneRenderer {
         Ok(stats)
     }
 
+    /// Makes room for this frame's skinned vertices and joint matrices in
+    /// slot `slot`, writes the matrices and returns the dispatches, or
+    /// `None` if nothing is skinned.
+    fn prepare_skinning<D: Device>(
+        &mut self,
+        device: &mut D,
+        scenes: &[&GpuScene],
+        slot: u32,
+    ) -> Result<Option<SkinFrame>> {
+        let drawable = |scene: &GpuScene, s: &SkinnedInstance| {
+            let mesh = &scene.meshes[s.mesh as usize];
+            (mesh.skin.is_some() && mesh.buffers.is_some() && !s.joints.is_empty())
+                .then_some(mesh.vertex_count)
+        };
+        let (mut vertex_total, mut joint_total) = (0_u64, 0_u64);
+        for scene in scenes {
+            for s in &scene.skinned {
+                if let Some(count) = drawable(scene, s) {
+                    vertex_total += u64::from(count);
+                    joint_total += s.joints.len() as u64;
+                }
+            }
+        }
+        if vertex_total == 0 {
+            return Ok(None);
+        }
+        let fits = self.skinning.as_ref().is_some_and(|b| {
+            u64::from(b.vertex_capacity) >= vertex_total
+                && u64::from(b.joint_capacity) >= joint_total
+        });
+        if !fits {
+            if let Some(old) = self.skinning.take() {
+                device.destroy_buffer(old.vertices);
+                device.destroy_buffer(old.joints);
+            }
+            let vertex_capacity = vertex_total.next_power_of_two().max(1024);
+            let joint_capacity = joint_total.next_power_of_two().max(64);
+            let slots = u64::from(self.slots);
+            let vertices = device.create_buffer(
+                &BufferDesc {
+                    size: slots * vertex_capacity * tessaly_assets::Vertex::SIZE as u64,
+                    usage: BufferUsage::VERTEX | BufferUsage::STORAGE,
+                    memory: MemoryLocation::GpuOnly,
+                },
+                "skinned vertices",
+            )?;
+            let joints = match device.create_buffer(
+                &BufferDesc {
+                    size: slots * joint_capacity * 64,
+                    usage: BufferUsage::STORAGE,
+                    memory: MemoryLocation::CpuToGpu,
+                },
+                "joint matrices",
+            ) {
+                Ok(joints) => joints,
+                Err(err) => {
+                    device.destroy_buffer(vertices);
+                    return Err(err);
+                }
+            };
+            self.skinning = Some(SkinningBuffers {
+                vertices,
+                joints,
+                vertex_capacity: u32::try_from(vertex_capacity).map_err(|_| {
+                    Error::InvalidUsage("too many skinned vertices in one frame".to_owned())
+                })?,
+                joint_capacity: u32::try_from(joint_capacity)
+                    .map_err(|_| Error::InvalidUsage("too many joints in one frame".to_owned()))?,
+            });
+        }
+        let buffers = self.skinning.as_ref().expect("created above");
+        let vertex_base = slot * buffers.vertex_capacity;
+        let joint_base = slot * buffers.joint_capacity;
+        let (target, joint_buffer) = (
+            device.buffer_index(buffers.vertices),
+            device.buffer_index(buffers.joints),
+        );
+        let mut matrices = Vec::with_capacity(joint_total as usize * 64);
+        let mut frame = SkinFrame {
+            buffer: buffers.vertices,
+            bases: Vec::with_capacity(scenes.len()),
+            dispatches: Vec::new(),
+        };
+        let (mut next_vertex, mut next_joint) = (vertex_base, joint_base);
+        for scene in scenes {
+            let mut bases = Vec::with_capacity(scene.skinned.len());
+            for s in &scene.skinned {
+                let Some(count) = drawable(scene, s) else {
+                    bases.push(-1);
+                    continue;
+                };
+                let mesh = &scene.meshes[s.mesh as usize];
+                let (source, _) = mesh.buffers.expect("checked by drawable");
+                let weights = mesh.skin.expect("checked by drawable");
+                let push = [
+                    device.buffer_index(source),
+                    device.buffer_index(weights),
+                    joint_buffer,
+                    next_joint * 64,
+                    s.joints.len() as u32,
+                    target,
+                    next_vertex * tessaly_assets::Vertex::SIZE as u32,
+                    count,
+                ];
+                frame
+                    .dispatches
+                    .push((push.iter().flat_map(|u| u.to_le_bytes()).collect(), count));
+                bases.push(next_vertex as i32);
+                for joint in &s.joints {
+                    matrices.extend(joint.to_cols_array().iter().flat_map(|f| f.to_le_bytes()));
+                }
+                next_vertex += count;
+                next_joint += s.joints.len() as u32;
+            }
+            frame.bases.push(bases);
+        }
+        device.write_buffer(buffers.joints, u64::from(joint_base) * 64, &matrices)?;
+        Ok(Some(frame))
+    }
+
     /// Destroys the renderer's resources.
     pub fn destroy<D: Device>(self, device: &mut D) {
         self.pipelines.destroy(device);
         device.destroy_buffer(self.frame_buffer);
         device.destroy_buffer(self.light_buffer);
         device.destroy_buffer(self.cluster_buffer);
+        if let Some(skinning) = self.skinning {
+            device.destroy_buffer(skinning.vertices);
+            device.destroy_buffer(skinning.joints);
+        }
         device.destroy_sampler(self.sampler);
         device.destroy_sampler(self.hdr_sampler);
     }
@@ -793,12 +1047,13 @@ pub struct SceneShaders {
     shadow: Cow<'static, [u8]>,
     tonemap: Cow<'static, [u8]>,
     light_culling: Cow<'static, [u8]>,
+    skinning: Cow<'static, [u8]>,
 }
 
 impl SceneShaders {
     /// The names of the shaders, as the stems of their `.slang` files in
     /// `crates/tessaly_render/shaders`.
-    pub const NAMES: [&'static str; 4] = ["pbr", "shadow", "tonemap", "light_culling"];
+    pub const NAMES: [&'static str; 5] = ["pbr", "shadow", "tonemap", "light_culling", "skinning"];
 
     /// The shaders built into the engine.
     pub fn embedded() -> Self {
@@ -807,6 +1062,7 @@ impl SceneShaders {
             shadow: Cow::Borrowed(SHADOW_SPV),
             tonemap: Cow::Borrowed(TONEMAP_SPV),
             light_culling: Cow::Borrowed(LIGHT_CULLING_SPV),
+            skinning: Cow::Borrowed(SKINNING_SPV),
         }
     }
 
@@ -818,6 +1074,7 @@ impl SceneShaders {
             "shadow" => Some(&self.shadow),
             "tonemap" => Some(&self.tonemap),
             "light_culling" => Some(&self.light_culling),
+            "skinning" => Some(&self.skinning),
             _ => None,
         }
     }
@@ -830,6 +1087,7 @@ impl SceneShaders {
             "shadow" => &mut self.shadow,
             "tonemap" => &mut self.tonemap,
             "light_culling" => &mut self.light_culling,
+            "skinning" => &mut self.skinning,
             _ => return false,
         };
         *slot = Cow::Owned(spirv);
@@ -847,6 +1105,7 @@ struct Pipelines {
     shadow_masked: Pipeline,
     tonemap: Pipeline,
     light_culling: Pipeline,
+    skinning: Pipeline,
 }
 
 impl Pipelines {
@@ -941,10 +1200,16 @@ impl Pipelines {
             depth: None,
         };
 
-        let mut created = Vec::new();
-        let mut graphics = |device: &mut D, desc: &GraphicsPipelineDesc<'_>| {
+        // Every pipeline made so far, destroyed if a later one fails.
+        let created = std::cell::RefCell::new(Vec::new());
+        let graphics = |device: &mut D, desc: &GraphicsPipelineDesc<'_>| {
             let pipeline = device.create_graphics_pipeline(desc)?;
-            created.push(pipeline);
+            created.borrow_mut().push(pipeline);
+            Ok::<_, Error>(pipeline)
+        };
+        let compute = |device: &mut D, desc: &ComputePipelineDesc<'_>| {
+            let pipeline = device.create_compute_pipeline(desc)?;
+            created.borrow_mut().push(pipeline);
             Ok::<_, Error>(pipeline)
         };
         let result = (|| {
@@ -963,13 +1228,26 @@ impl Pipelines {
                 ),
             )?;
             let tonemap = graphics(device, &tonemap)?;
-            let light_culling = device.create_compute_pipeline(&ComputePipelineDesc {
-                label: "light culling",
-                shader: ShaderCode {
-                    bytes: &shaders.light_culling,
-                    entry_point: "cs_main",
+            let light_culling = compute(
+                device,
+                &ComputePipelineDesc {
+                    label: "light culling",
+                    shader: ShaderCode {
+                        bytes: &shaders.light_culling,
+                        entry_point: "cs_main",
+                    },
                 },
-            })?;
+            )?;
+            let skinning = compute(
+                device,
+                &ComputePipelineDesc {
+                    label: "skinning",
+                    shader: ShaderCode {
+                        bytes: &shaders.skinning,
+                        entry_point: "cs_main",
+                    },
+                },
+            )?;
             Ok(Self {
                 scene,
                 scene_double_sided,
@@ -977,10 +1255,11 @@ impl Pipelines {
                 shadow_masked,
                 tonemap,
                 light_culling,
+                skinning,
             })
         })();
         if result.is_err() {
-            for pipeline in created {
+            for pipeline in created.into_inner() {
                 device.destroy_pipeline(pipeline);
             }
         }
@@ -995,6 +1274,7 @@ impl Pipelines {
             self.shadow_masked,
             self.tonemap,
             self.light_culling,
+            self.skinning,
         ] {
             device.destroy_pipeline(pipeline);
         }
@@ -1029,9 +1309,11 @@ struct DrawCommon {
 /// materials are in `material_buffers` at the same index. `extra0` goes to
 /// the push constant of the same name, and `variant(scene)[material]`
 /// chooses between a draw's two pipelines.
+#[allow(clippy::too_many_arguments)]
 fn collect_draws(
     scenes: &[&GpuScene],
     material_buffers: &[u32],
+    skin: Option<&SkinFrame>,
     frustum: &Frustum,
     common: &DrawCommon,
     extra0: u32,
@@ -1039,11 +1321,13 @@ fn collect_draws(
 ) -> (Vec<Draw>, u32) {
     let mut visible = 0;
     let mut draws = Vec::new();
-    for (&scene, &material_buffer) in scenes.iter().zip(material_buffers) {
+    for (i, (&scene, &material_buffer)) in scenes.iter().zip(material_buffers).enumerate() {
         let variant = variant(scene);
+        let skin = skin.map(|frame| (frame.buffer, &frame.bases[i][..]));
         collect_scene_draws(
             scene,
             material_buffer,
+            skin,
             frustum,
             common,
             extra0,
@@ -1057,10 +1341,14 @@ fn collect_draws(
     (draws, visible)
 }
 
+/// The draws of one scene; `skin` is the skinned vertex buffer and where
+/// each of the scene's skinned instances starts in it (negative if it is
+/// not drawn).
 #[allow(clippy::too_many_arguments)]
 fn collect_scene_draws(
     scene: &GpuScene,
     material_buffer: u32,
+    skin: Option<(Buffer, &[i32])>,
     frustum: &Frustum,
     common: &DrawCommon,
     extra0: u32,
@@ -1068,18 +1356,33 @@ fn collect_scene_draws(
     draws: &mut Vec<Draw>,
     visible: &mut u32,
 ) {
-    for instance in &scene.instances {
+    let rigid = scene.instances.iter().filter_map(|instance| {
         let mesh = &scene.meshes[instance.mesh as usize];
-        let Some((vertices, indices)) = mesh.buffers else {
-            continue;
-        };
-        if !frustum.intersects_aabb(&mesh.bounds.transformed(&instance.transform)) {
+        let (vertices, indices) = mesh.buffers?;
+        let bounds = mesh.bounds.transformed(&instance.transform);
+        Some((mesh, instance.transform, vertices, indices, 0, bounds))
+    });
+    let skinned = skin.into_iter().flat_map(|(buffer, bases)| {
+        scene
+            .skinned
+            .iter()
+            .zip(bases)
+            .filter(|&(_, &base)| base >= 0)
+            .filter_map(move |(instance, &base)| {
+                let mesh = &scene.meshes[instance.mesh as usize];
+                let (_, indices) = mesh.buffers?;
+                let bounds = instance.bounds(&mesh.bounds);
+                Some((mesh, instance.transform, buffer, indices, base, bounds))
+            })
+    });
+    for (mesh, transform, vertices, indices, base_vertex, bounds) in rigid.chain(skinned) {
+        if !frustum.intersects_aabb(&bounds) {
             continue;
         }
         *visible += 1;
         for submesh in &mesh.submeshes {
             let mut push = Vec::with_capacity(96);
-            for f in instance.transform.to_cols_array() {
+            for f in transform.to_cols_array() {
                 push.extend_from_slice(&f.to_le_bytes());
             }
             for u in [
@@ -1098,6 +1401,7 @@ fn collect_scene_draws(
                 variant: variant[submesh.material as usize],
                 vertices,
                 indices,
+                base_vertex,
                 first_index: submesh.first_index,
                 index_count: submesh.index_count,
                 push,
@@ -1132,7 +1436,7 @@ fn record_draws(
         cmd.push_constants(&draw.push);
         cmd.draw_indexed(
             draw.first_index..draw.first_index + draw.index_count,
-            0,
+            draw.base_vertex,
             0..1,
         );
     }

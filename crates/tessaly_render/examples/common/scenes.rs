@@ -550,6 +550,7 @@ pub fn pbr_test_scene() -> SceneData {
         parent: None,
         transform: Transform::IDENTITY,
         mesh: Some(0),
+        skin: None,
     });
     for row in 0..ROWS {
         for column in 0..COLUMNS {
@@ -570,6 +571,7 @@ pub fn pbr_test_scene() -> SceneData {
                 parent: None,
                 transform: Transform::from_translation(Vec3::new(x, y, 0.0)).with_scale(0.45),
                 mesh: Some(mesh),
+                skin: None,
             });
         }
     }

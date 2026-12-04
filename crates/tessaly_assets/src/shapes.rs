@@ -21,6 +21,7 @@ fn mesh(name: &str, mut vertices: Vec<Vertex>, indices: Vec<u32>, material: u32)
         }],
         vertices,
         indices,
+        skin: Vec::new(),
     }
 }
 

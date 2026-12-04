@@ -11,11 +11,14 @@
 //! renderer samples the pose of each animated model when it places it, so
 //! the poses never have to be stored in the world.
 //!
-//! Skinning (meshes that bend with a skeleton) and blend trees come later;
-//! see `docs/rfcs/0010-animation.md`.
+//! Skinned meshes bend with a skeleton: [`skin_matrices`] turns a pose
+//! into the joint matrices the renderer skins vertices with (RFC 0011).
+//! Blend trees and state machines come later.
 
 use serde::{Deserialize, Serialize};
-use tessaly_assets::{AnimatedProperty, AnimationData, ChannelData, Interpolation, NodeData};
+use tessaly_assets::{
+    AnimatedProperty, AnimationData, ChannelData, Interpolation, NodeData, SkinData,
+};
 use tessaly_ecs::{SceneRegistry, World};
 use tessaly_math::{Mat4, Quat, Transform, Vec4};
 
@@ -298,6 +301,23 @@ pub fn node_matrices(nodes: &[NodeData], locals: &[Transform]) -> Vec<Mat4> {
         matrices.push(matrix);
     }
     matrices
+}
+
+/// The skinning matrix of every joint of `skin`: the joint's model-space
+/// matrix times its inverse bind matrix. A skinned mesh's vertices blend
+/// these to move from the bind pose into the pose of `node_matrices`.
+pub fn skin_matrices(skin: &SkinData, node_matrices: &[Mat4]) -> Vec<Mat4> {
+    skin.joints
+        .iter()
+        .zip(&skin.inverse_bind)
+        .map(|(&joint, inverse_bind)| {
+            node_matrices
+                .get(joint as usize)
+                .copied()
+                .unwrap_or(Mat4::IDENTITY)
+                * *inverse_bind
+        })
+        .collect()
 }
 
 #[cfg(test)]

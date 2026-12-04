@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Skinning (M5, PR #27)
+
+- RFC 0011 skins on the GPU in a compute pass before anything is drawn.
+  Skinning in the vertex shader would have repeated the work in each of
+  the four shadow cascades and the scene pass, and needed a skinned
+  variant of every vertex shader; with the compute pass the PBR and shadow
+  shaders did not change at all.
+- Skinned vertices go to one buffer per renderer with a region per frame
+  slot, like the frame data, and draws find their region through the
+  index draw's base vertex. The buffer grows to the next power of two.
+- Culling a skinned mesh needs bounds that hold in every pose. Each vertex
+  is a weighted blend of its joints' matrices applied to it, so it lies
+  inside the union of the mesh's bounds moved by each joint: cheap, and
+  never too small.
+- The image test bends a tube at an elbow joint. Its shadow bends too,
+  because the shadow pass draws the same skinned vertices.
+
 ## 2026-12-04: Animation (M5, PR #26)
 
 - RFC 0010 splits animation in two: moving nodes now, skinning next.

@@ -32,5 +32,7 @@ pub use egui::EguiRenderer;
 pub use graph::{BufferId, PassBuilder, PassContext, RenderGraph, TextureId, TransientTextures};
 pub use lights::{Light, Spot};
 pub use model::{Model, Models};
-pub use scene::{Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders};
+pub use scene::{
+    Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders, SkinnedInstance,
+};
 pub use shadow::ShadowSettings;
