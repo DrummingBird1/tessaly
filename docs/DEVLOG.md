@@ -4,6 +4,29 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Text fields, line breaking and system fonts (polish)
+
+- RFC 0012 left text input, line breaking and scripts other than Latin
+  open. `Ui::text_edit` is a one-line field. Typed text and keys reach it
+  through `Ui::text` and `Ui::key`, queued until the focused field is
+  built, so a game can pass winit's events as they arrive. The caret sits
+  at the leading edge of the character after it, which in a right-to-left
+  run is its right edge, so `PlacedGlyph` now records each glyph's
+  advance and direction.
+- The first image of the field was wrong: it was ten pixels tall and the
+  caret had no height. The field took its height from laying out an empty
+  string, which has no lines at all. It now lays out a space.
+- Lines break by UAX #14 through `unicode-linebreak`, so "well-known"
+  breaks after the hyphen and Chinese breaks between characters. A word
+  wider than the line, such as a long name in a narrow panel, used to run
+  past the edge; it is now split between characters, but never before a
+  combining mark.
+- Hack has no Hebrew. Bundling a font with Hebrew and Arabic would add
+  megabytes and another license to every game, so
+  `Fonts::with_system_fallbacks` uses the system's fonts instead: Segoe UI
+  or Arial on Windows, DejaVu or Noto on Linux, Arial on macOS, Noto on
+  Android. Latin text stays in Hack, so it looks the same everywhere.
+
 ## 2026-12-04: Skinned normals under non-uniform scale (polish)
 
 - RFC 0011 left an open question: skinned normals used the blended joint

@@ -84,6 +84,26 @@ impl Font {
     }
 }
 
+/// System fonts that [`Fonts::with_system_fallbacks`] tries, in order: each
+/// covers Hebrew and Arabic at least.
+const SYSTEM_FALLBACKS: &[&str] = &[
+    // Windows.
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+    // Linux distributions.
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    // macOS.
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    // Android.
+    "/system/fonts/NotoSansHebrew-Regular.ttf",
+    "/system/fonts/NotoNaskhArabic-Regular.ttf",
+];
+
 /// Fonts in the order they are tried: each character uses the first font
 /// that has it, or the first font if none does.
 #[derive(Clone, Debug)]
@@ -105,6 +125,26 @@ impl Fonts {
     pub fn new(fonts: Vec<Font>) -> Self {
         assert!(!fonts.is_empty(), "at least one font");
         Self { fonts }
+    }
+
+    /// The built-in font, then the fonts of the operating system that cover
+    /// Hebrew, Arabic and other scripts the built-in font lacks, for
+    /// players' names and other text the game did not choose. Games that
+    /// ship their own fonts should use those instead: system fonts differ
+    /// from machine to machine, and their licenses may not allow bundling
+    /// them. Fonts that are missing or unreadable are skipped.
+    pub fn with_system_fallbacks() -> Self {
+        let mut fonts = Self::default();
+        for path in SYSTEM_FALLBACKS {
+            let Ok(bytes) = std::fs::read(path) else {
+                continue;
+            };
+            match Font::from_bytes(bytes) {
+                Ok(font) => fonts.push(font),
+                Err(err) => log::warn!("skipping the system font {path}: {err}"),
+            }
+        }
+        fonts
     }
 
     /// Adds a font tried after the others, such as one for another script.

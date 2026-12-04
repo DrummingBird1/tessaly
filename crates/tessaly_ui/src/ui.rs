@@ -105,6 +105,45 @@ pub struct UiInput {
     pub down: bool,
 }
 
+/// A key that edits text, for [`Ui::key`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiKey {
+    /// Deletes the character before the caret.
+    Backspace,
+    /// Deletes the character after the caret.
+    Delete,
+    /// Moves the caret one character back in reading order.
+    Back,
+    /// Moves the caret one character forward in reading order.
+    Forward,
+    /// Moves the caret to the start of the text.
+    Home,
+    /// Moves the caret to the end of the text.
+    End,
+    /// Submits the text and leaves the field.
+    Enter,
+    /// Leaves the field.
+    Escape,
+}
+
+/// What a [`Ui::text_edit`] did this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextEditResponse {
+    /// The text changed.
+    pub changed: bool,
+    /// Enter was pressed in the field.
+    pub submitted: bool,
+    /// The field has the keyboard focus.
+    pub focused: bool,
+}
+
+/// Text input or a key waiting for the focused field.
+#[derive(Clone, Debug, PartialEq)]
+enum TextEvent {
+    Text(String),
+    Key(UiKey),
+}
+
 /// Where an area sits on the screen. `Start` and `End` follow the UI's
 /// reading direction, so a right-to-left UI mirrors them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,6 +183,10 @@ pub struct Style {
     pub progress: Color,
     /// Empty part of progress bars.
     pub progress_track: Color,
+    /// Background of text fields.
+    pub field: Color,
+    /// Background of the text field that has the keyboard focus.
+    pub field_focused: Color,
     /// Space around an area's contents and inside buttons.
     pub padding: f32,
     /// Space between widgets.
@@ -163,6 +206,8 @@ impl Default for Style {
             button_pressed: Color::rgba(44, 48, 60, 255),
             progress: Color::rgba(90, 190, 120, 255),
             progress_track: Color::rgba(50, 52, 60, 255),
+            field: Color::rgba(34, 36, 44, 255),
+            field_focused: Color::rgba(28, 30, 38, 255),
             padding: 10.0,
             spacing: 8.0,
             margin: 16.0,
@@ -215,6 +260,11 @@ pub struct Ui {
     was_down: bool,
     /// The widget pressed while the button is held.
     pressed: Option<String>,
+    /// The text field with the keyboard focus, and its caret as a byte
+    /// index into its text.
+    focus: Option<(String, usize)>,
+    /// Typed text and keys for the focused field.
+    events: Vec<TextEvent>,
     area: Option<OpenArea>,
     containers: Vec<Container>,
     offsets: HashMap<String, [f32; 2]>,
@@ -239,6 +289,8 @@ impl Ui {
             input: UiInput::default(),
             was_down: false,
             pressed: None,
+            focus: None,
+            events: Vec::new(),
             area: None,
             containers: Vec::new(),
             offsets: HashMap::new(),
@@ -264,12 +316,36 @@ impl Ui {
         self.output.indices.clear();
     }
 
+    /// Text typed since the last frame, such as winit's `KeyEvent::text`,
+    /// for the text field with the focus. Control characters are dropped.
+    /// Call it any time before that field is added; what no field takes is
+    /// dropped at [`end`](Self::end).
+    pub fn text(&mut self, text: &str) {
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        if !text.is_empty() {
+            self.events.push(TextEvent::Text(text));
+        }
+    }
+
+    /// A key pressed since the last frame, for the text field with the
+    /// focus. Like [`text`](Self::text), in the order they happened.
+    pub fn key(&mut self, key: UiKey) {
+        self.events.push(TextEvent::Key(key));
+    }
+
+    /// Whether a text field has the keyboard focus, so that the game
+    /// should not also treat keys as its own controls.
+    pub fn wants_keyboard(&self) -> bool {
+        self.focus.is_some()
+    }
+
     /// Ends the frame and returns what to draw.
     pub fn end(&mut self) -> &UiOutput {
         assert!(self.area.is_none(), "an area was not ended");
         if !self.input.down {
             self.pressed = None;
         }
+        self.events.clear();
         &self.output
     }
 
@@ -481,6 +557,146 @@ impl Ui {
         clicked
     }
 
+    /// A single-line text field as wide as its column, editing `text`.
+    /// Clicking it takes the keyboard focus; clicking elsewhere, Enter or
+    /// Escape gives it up. It takes what [`text`](Self::text) and
+    /// [`key`](Self::key) received. The caret moves in reading order, one
+    /// character at a time. `id` must be unique within its area.
+    pub fn text_edit(&mut self, id: &str, text: &mut String) -> TextEditResponse {
+        let p = self.style.padding;
+        let width = self.available_width();
+        // An empty text has no lines; a space has one.
+        let line = self.text_layout(" ", None, Align::Start).bounds[1];
+        let size = [width, line + p];
+        let at = self.allocate(size[0], size[1]);
+        let offset = self.area.as_ref().map_or([0.0; 2], |a| a.offset);
+        let hovered = self.input.pointer.is_some_and(|[px, py]| {
+            let (x, y) = (px - offset[0], py - offset[1]);
+            x >= at[0] && x < at[0] + size[0] && y >= at[1] && y < at[1] + size[1]
+        });
+        let key = self.area.as_ref().map_or(String::new(), |a| a.id.clone()) + "/" + id;
+        let focused_here =
+            |focus: &Option<(String, usize)>| focus.as_ref().is_some_and(|(k, _)| *k == key);
+        if self.input.down && !self.was_down {
+            if hovered {
+                if !focused_here(&self.focus) {
+                    self.focus = Some((key.clone(), text.len()));
+                }
+            } else if focused_here(&self.focus) {
+                self.focus = None;
+            }
+        }
+
+        let mut response = TextEditResponse::default();
+        if focused_here(&self.focus) {
+            let mut caret = self.focus.as_ref().map_or(0, |(_, c)| *c).min(text.len());
+            while !text.is_char_boundary(caret) {
+                caret -= 1;
+            }
+            let previous = |text: &str, i: usize| {
+                text[..i]
+                    .chars()
+                    .next_back()
+                    .map_or(i, |c| i - c.len_utf8())
+            };
+            let next =
+                |text: &str, i: usize| text[i..].chars().next().map_or(i, |c| i + c.len_utf8());
+            let mut leave = false;
+            for event in std::mem::take(&mut self.events) {
+                match event {
+                    TextEvent::Text(typed) => {
+                        text.insert_str(caret, &typed);
+                        caret += typed.len();
+                        response.changed = true;
+                    }
+                    TextEvent::Key(UiKey::Backspace) if caret > 0 => {
+                        let start = previous(text, caret);
+                        text.replace_range(start..caret, "");
+                        caret = start;
+                        response.changed = true;
+                    }
+                    TextEvent::Key(UiKey::Delete) if caret < text.len() => {
+                        let end = next(text, caret);
+                        text.replace_range(caret..end, "");
+                        response.changed = true;
+                    }
+                    TextEvent::Key(UiKey::Back) => caret = previous(text, caret),
+                    TextEvent::Key(UiKey::Forward) => caret = next(text, caret),
+                    TextEvent::Key(UiKey::Home) => caret = 0,
+                    TextEvent::Key(UiKey::End) => caret = text.len(),
+                    TextEvent::Key(UiKey::Enter) => {
+                        response.submitted = true;
+                        leave = true;
+                    }
+                    TextEvent::Key(UiKey::Escape) => leave = true,
+                    TextEvent::Key(_) => {}
+                }
+                if leave {
+                    break;
+                }
+            }
+            self.focus = if leave {
+                None
+            } else {
+                Some((key.clone(), caret))
+            };
+        }
+        let caret = self
+            .focus
+            .as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, caret)| *caret);
+        response.focused = caret.is_some();
+
+        let color = if response.focused {
+            self.style.field_focused
+        } else {
+            self.style.field
+        };
+        self.rect(at, [at[0] + size[0], at[1] + size[1]], color);
+        // One line, never wrapped: a long text scrolls instead.
+        let inner = (width - 2.0 * p).max(0.0);
+        let mut layout = self.text_layout(text, None, Align::Start);
+        let rtl = if text.is_empty() {
+            self.rtl
+        } else {
+            layout.lines.first().is_some_and(|l| l.rtl)
+        };
+        if rtl {
+            // Right-to-left text starts at the right edge.
+            let shift = inner - layout.lines.first().map_or(0.0, |l| l.width);
+            for g in &mut layout.glyphs {
+                g.position[0] += shift;
+            }
+        }
+        let caret_x = caret.map(|caret| caret_position(&layout, caret, rtl, inner));
+        // Scroll so that the caret stays inside the field.
+        let scroll = caret_x.map_or(0.0, |x| {
+            if x > inner {
+                inner - x
+            } else if x < 0.0 {
+                -x
+            } else {
+                0.0
+            }
+        });
+        let origin = [at[0] + p, at[1] + p * 0.5];
+        // Glyphs that do not fit whole inside the field are not drawn.
+        layout.glyphs.retain_mut(|g| {
+            g.position[0] += scroll;
+            g.position[0] >= -0.5 && g.position[0] + g.advance <= inner + 0.5
+        });
+        let text_color = self.style.text;
+        self.draw_text(&layout, origin, text_color);
+        if let Some(x) = caret_x {
+            let x = (origin[0] + x + scroll)
+                .round()
+                .min(origin[0] + inner - 2.0);
+            self.rect([x, origin[1]], [x + 2.0, origin[1] + line], text_color);
+        }
+        response
+    }
+
     /// A bar filled to `fraction` (0 to 1) from the start edge, `height`
     /// pixels tall and as wide as its column.
     pub fn progress_bar(&mut self, fraction: f32, height: f32) {
@@ -501,5 +717,43 @@ impl Ui {
         };
         let fill = self.style.progress;
         self.rect([x, at[1]], [x + filled, at[1] + height], fill);
+    }
+}
+
+/// Where the caret before byte `caret` of a one-line layout goes, in pixels
+/// from the layout's left edge. `end` is the right edge of an empty field.
+fn caret_position(layout: &TextLayout, caret: usize, rtl: bool, end: f32) -> f32 {
+    if layout.glyphs.is_empty() {
+        return if rtl { end } else { 0.0 };
+    }
+    // The glyph that shows the character at the caret, or the last one
+    // before it when it is inside a cluster.
+    let at = layout
+        .glyphs
+        .iter()
+        .filter(|g| g.cluster <= caret)
+        .max_by_key(|g| g.cluster);
+    let after_all = layout.glyphs.iter().all(|g| g.cluster < caret);
+    match at {
+        // Past the last character: where reading ends.
+        Some(_) if after_all => {
+            if rtl {
+                layout
+                    .glyphs
+                    .iter()
+                    .map(|g| g.position[0])
+                    .fold(f32::MAX, f32::min)
+            } else {
+                layout
+                    .glyphs
+                    .iter()
+                    .map(|g| g.position[0] + g.advance)
+                    .fold(f32::MIN, f32::max)
+            }
+        }
+        // Before the character: its leading edge.
+        Some(g) if g.rtl => g.position[0] + g.advance,
+        Some(g) => g.position[0],
+        None => 0.0,
     }
 }

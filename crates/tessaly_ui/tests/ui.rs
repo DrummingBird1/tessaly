@@ -169,3 +169,165 @@ fn system_fonts_shape_hebrew_and_arabic() {
     let first = word.glyphs.iter().find(|g| g.cluster == 0).unwrap();
     assert_ne!(alone, first.glyph, "Arabic letters join");
 }
+
+#[test]
+fn lines_break_where_unicode_allows() {
+    let narrow = |width: f32| TextStyle {
+        wrap_width: Some(width),
+        ..TextStyle::default()
+    };
+    let lines = |text: &str, width: f32| -> Vec<String> {
+        layout(&Fonts::default(), text, &narrow(width))
+            .lines
+            .iter()
+            .map(|l| text[l.range.clone()].to_owned())
+            .collect()
+    };
+    // After a hyphen.
+    assert_eq!(lines("well-known", 80.0), ["well-", "known"]);
+    // Between ideographs, which have no spaces.
+    let ideographs = lines("\u{6f22}\u{5b57}\u{6f22}\u{5b57}\u{6f22}\u{5b57}", 40.0);
+    assert!(ideographs.len() >= 2, "{ideographs:?}");
+    assert!(ideographs.iter().all(|l| !l.is_empty()));
+    // A word wider than the line is split between characters, and every
+    // piece fits.
+    let word = "Supercalifragilistic";
+    let style = narrow(70.0);
+    let l = layout(&Fonts::default(), word, &style);
+    assert!(l.lines.len() >= 3, "{:?}", l.lines);
+    assert!(
+        l.lines.iter().all(|line| line.width <= 70.0),
+        "{:?}",
+        l.lines
+    );
+    let joined: String = l
+        .lines
+        .iter()
+        .map(|line| &word[line.range.clone()])
+        .collect();
+    assert_eq!(joined, word);
+    // A combining mark stays with its letter: "e" and an acute accent.
+    let accented = "e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}";
+    for line in layout(&Fonts::default(), accented, &narrow(20.0)).lines {
+        assert!(!accented[line.range].starts_with('\u{301}'));
+    }
+    // The line separator always breaks.
+    assert_eq!(lines("a\u{2028}b", 400.0).len(), 2);
+}
+
+/// One frame with a text field; returns its response and the text.
+fn field_frame(
+    ui: &mut Ui,
+    text: &mut String,
+    pointer: [f32; 2],
+    down: bool,
+    events: impl FnOnce(&mut Ui),
+) -> tessaly_ui::TextEditResponse {
+    events(ui);
+    ui.begin(
+        [800.0, 600.0],
+        UiInput {
+            pointer: Some(pointer),
+            down,
+        },
+    );
+    let mut response = Default::default();
+    ui.area("chat", Anchor::TopStart, 300.0, None, |ui| {
+        response = ui.text_edit("message", text);
+    });
+    ui.end();
+    response
+}
+
+#[test]
+fn text_fields_take_typing_while_focused() {
+    use tessaly_ui::UiKey;
+
+    let mut ui = Ui::default();
+    let mut text = String::new();
+    let on = [50.0, 30.0];
+    let off = [500.0, 500.0];
+    // Placed; typing without the focus goes nowhere.
+    let r = field_frame(&mut ui, &mut text, off, false, |ui| ui.text("lost"));
+    assert!(!r.focused && text.is_empty());
+    // A click focuses it.
+    field_frame(&mut ui, &mut text, on, true, |_| {});
+    let r = field_frame(&mut ui, &mut text, on, false, |_| {});
+    assert!(r.focused && ui.wants_keyboard());
+    let r = field_frame(&mut ui, &mut text, on, false, |ui| {
+        ui.text("hel");
+        ui.text("lo\u{7}");
+    });
+    assert!(r.changed);
+    assert_eq!(text, "hello");
+    // Editing at the caret, with a two-byte character.
+    field_frame(&mut ui, &mut text, on, false, |ui| {
+        ui.key(UiKey::Backspace);
+        ui.key(UiKey::Home);
+        ui.key(UiKey::Delete);
+        ui.text("\u{5e9}");
+        ui.key(UiKey::End);
+        ui.key(UiKey::Back);
+        ui.text("!");
+    });
+    assert_eq!(text, "\u{5e9}el!l");
+    // The caret is drawn: the field, the glyphs and a 2 px wide bar.
+    let output = ui.end().clone();
+    assert!(output.vertices.len() >= 4 * 3, "{}", output.vertices.len());
+    // Enter submits and leaves the field.
+    let r = field_frame(&mut ui, &mut text, on, false, |ui| ui.key(UiKey::Enter));
+    assert!(r.submitted && !r.focused && !ui.wants_keyboard());
+    // Clicking elsewhere also leaves it.
+    field_frame(&mut ui, &mut text, on, true, |_| {});
+    assert!(ui.wants_keyboard());
+    field_frame(&mut ui, &mut text, off, false, |_| {});
+    field_frame(&mut ui, &mut text, off, true, |_| {});
+    assert!(!ui.wants_keyboard());
+}
+
+#[test]
+fn long_text_in_a_field_scrolls_to_the_caret() {
+    let mut ui = Ui::default();
+    let mut text = "a long line of text that does not fit in the field".to_owned();
+    let on = [50.0, 30.0];
+    field_frame(&mut ui, &mut text, on, false, |_| {});
+    field_frame(&mut ui, &mut text, on, true, |_| {});
+    field_frame(&mut ui, &mut text, on, false, |_| {});
+    let output = ui.end().clone();
+    // Nothing is drawn outside the field.
+    let max = output
+        .vertices
+        .iter()
+        .map(|v| v.position[0])
+        .fold(0.0_f32, f32::max);
+    assert!(max <= 16.0 + 300.0, "{max}");
+}
+
+#[test]
+fn system_fallbacks_follow_the_built_in_font() {
+    let fonts = Fonts::with_system_fallbacks();
+    assert!(!fonts.fonts().is_empty());
+    if fonts.fonts().len() == 1 {
+        eprintln!("skipped: no system font with Hebrew");
+        return;
+    }
+    let l = layout(
+        &fonts,
+        "Hi \u{5e9}\u{5dc}\u{5d5}\u{5dd}",
+        &TextStyle::default(),
+    );
+    assert!(l.glyphs.iter().all(|g| g.glyph != 0));
+    // Latin stays in the built-in font.
+    assert!(
+        l.glyphs
+            .iter()
+            .filter(|g| g.cluster < 2)
+            .all(|g| g.font == 0)
+    );
+    assert!(
+        l.glyphs
+            .iter()
+            .filter(|g| g.cluster > 2)
+            .all(|g| g.font > 0)
+    );
+}

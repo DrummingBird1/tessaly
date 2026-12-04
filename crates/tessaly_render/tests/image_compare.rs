@@ -1330,14 +1330,13 @@ fn ui() {
         ui.style.text_size = 16.0;
         ui.style.margin = 8.0;
         let screen = [WIDTH as f32, HEIGHT as f32];
-        let build = |ui: &mut Ui, rtl: bool| {
-            ui.rtl = rtl;
+        let mut name = "Tessaly".to_owned();
+        let mut build = |ui: &mut Ui, pointer: [f32; 2], down: bool| {
             ui.begin(
                 screen,
                 UiInput {
-                    // Over the first button of the left panel.
-                    pointer: Some([30.0, 70.0]),
-                    down: false,
+                    pointer: Some(pointer),
+                    down,
                 },
             );
             ui.area("hud", Anchor::TopStart, 120.0, Some(ui.style.panel), |ui| {
@@ -1351,11 +1350,21 @@ fn ui() {
             ui.area("note", Anchor::BottomCenter, 200.0, None, |ui| {
                 ui.label("Bidi: abc \u{5d0}\u{5d1} 123");
             });
+            ui.area("name", Anchor::TopEnd, 110.0, None, |ui| {
+                ui.text_edit("name", &mut name);
+            });
             ui.end().clone()
         };
-        // Twice, so the second frame hit-tests where the areas really are.
-        build(&mut ui, false);
-        let output = build(&mut ui, false);
+        // Over the first button of the left panel.
+        let hover = [30.0, 70.0];
+        // The first frame places the areas; a click focuses the text field,
+        // and the caret moves three characters back, before the "a".
+        build(&mut ui, hover, false);
+        build(&mut ui, [200.0, 20.0], true);
+        for _ in 0..3 {
+            ui.key(tessaly_ui::UiKey::Back);
+        }
+        let output = build(&mut ui, hover, false);
         assert!(output.indices.len() > 100);
         let pixels = render(device, |device, graph, target| {
             graph
