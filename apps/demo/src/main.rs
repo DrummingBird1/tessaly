@@ -2,22 +2,26 @@
 //!
 //! ```text
 //! tessaly_demo [--assets dir] [--frames N] [--backend auto|vulkan|d3d12]
-//!              [--screenshot out.png]
+//!              [--language en|he|ar] [--screenshot out.png]
+//!              [--screen title|paused|settings]
 //! ```
 //!
 //! Walk with W, A, S and D or the arrow keys, turn the camera with the mouse
 //! while a button is held (or with Q and R), jump with Space, light a
-//! beacon with E; Escape quits.
+//! beacon with E; Escape pauses.
 //!
 //! `--frames` closes the game after that many frames, for smoke tests, and
 //! the game then exits with code 1 if the graphics API's validation
 //! reported errors. `--screenshot` opens no window: it walks the robot to
 //! the first beacon offscreen, lights it, waits for its bridge and saves
-//! the last frame as a PNG. The assets default to the
+//! the last frame as a PNG, with the HUD or the `--screen` given. The
+//! assets default to the
 //! `assets` directory next to the game's `Cargo.toml`.
 
 mod components;
 mod game;
+mod lang;
+mod menu;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -26,12 +30,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use game::{Game, Input};
+use lang::Language;
+use menu::{Menu, Request, Screen};
 use tessaly::gpu::{AnyDevice, Backend, DeviceOptions, validation_error_count};
 use tessaly::math::Vec2;
-use tessaly::render::{Models, RenderGraph, SceneRenderer, TransientTextures};
+use tessaly::render::{Models, RenderGraph, SceneRenderer, TransientTextures, UiRenderer};
 use tessaly::rhi::{Access, Device, Format, Texture, TextureDesc, TextureUsage};
+use tessaly::ui::{GlyphAtlas, UiInput, UiOutput};
 use winit::application::ApplicationHandler;
-use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
@@ -44,7 +51,7 @@ const KEY_TURN_SPEED: f32 = 2.0;
 
 /// What draws the game: the device and everything made with it.
 struct Renderer {
-    scene: Option<(SceneRenderer, Format)>,
+    scene: Option<(SceneRenderer, UiRenderer, Format)>,
     models: Models,
     transients: TransientTextures,
     // Declared last: the device must outlive the resources above.
@@ -63,20 +70,30 @@ impl Renderer {
         }
     }
 
-    /// Draws the game into `target`, a texture of `format` left in
-    /// `final_access`.
+    /// Draws the game and the interface over it into `target`, a texture
+    /// of `format` left in `final_access`.
     fn draw(
         &mut self,
         game: &Game,
+        (ui, atlas): (&UiOutput, &mut GlyphAtlas),
         (texture, format, final_access, width, height): (Texture, Format, Access, u32, u32),
     ) -> tessaly::Result<()> {
-        if self.scene.as_ref().is_none_or(|(_, f)| *f != format) {
-            if let Some((old, _)) = self.scene.take() {
-                old.destroy(&mut self.device);
+        if self.scene.as_ref().is_none_or(|(_, _, f)| *f != format) {
+            if let Some((scene, ui, _)) = self.scene.take() {
+                scene.destroy(&mut self.device);
+                ui.destroy(&mut self.device);
             }
-            self.scene = Some((SceneRenderer::new(&mut self.device, format)?, format));
+            let scene = SceneRenderer::new(&mut self.device, format)?;
+            let ui = match UiRenderer::new(&mut self.device, format) {
+                Ok(ui) => ui,
+                Err(err) => {
+                    scene.destroy(&mut self.device);
+                    return Err(err.into());
+                }
+            };
+            self.scene = Some((scene, ui, format));
         }
-        let (scene, _) = self.scene.as_mut().expect("created above");
+        let (scene, ui_renderer, _) = self.scene.as_mut().expect("created above");
         self.models.update(&mut self.device, &game.world);
         let mut graph = RenderGraph::new();
         let target = graph.import_texture("target", texture, Access::Undefined, Some(final_access));
@@ -90,6 +107,15 @@ impl Renderer {
             width,
             height,
         )?;
+        ui_renderer.add_to_graph(
+            &mut self.device,
+            &mut graph,
+            target,
+            width,
+            height,
+            ui,
+            atlas,
+        )?;
         graph.execute(&mut self.device, &mut self.transients)?;
         Ok(())
     }
@@ -98,8 +124,9 @@ impl Renderer {
         if let Err(err) = self.device.wait_idle() {
             log::error!("wait_idle failed: {err}");
         }
-        if let Some((scene, _)) = self.scene.take() {
+        if let Some((scene, ui, _)) = self.scene.take() {
             scene.destroy(&mut self.device);
+            ui.destroy(&mut self.device);
         }
         self.models.destroy(&mut self.device);
         self.transients.clear(&mut self.device);
@@ -120,7 +147,9 @@ impl Controls {
         f32::from(u8::from(held(positive))) - f32::from(u8::from(held(negative)))
     }
 
-    fn take_input(&mut self, dt: f32) -> Input {
+    /// This frame's input, with the mouse turning the camera `sensitivity`
+    /// times as fast as by default.
+    fn take_input(&mut self, dt: f32, sensitivity: f32) -> Input {
         let turn = self.axis(
             [KeyCode::KeyQ, KeyCode::KeyQ],
             [KeyCode::KeyR, KeyCode::KeyR],
@@ -138,8 +167,8 @@ impl Controls {
                 ),
             ),
             look: Vec2::new(
-                turn * KEY_TURN_SPEED * dt - motion.x * MOUSE_SENSITIVITY,
-                motion.y * MOUSE_SENSITIVITY,
+                (turn * KEY_TURN_SPEED * dt - motion.x * MOUSE_SENSITIVITY) * sensitivity,
+                motion.y * MOUSE_SENSITIVITY * sensitivity,
             ),
             jump: self.keys.contains(&KeyCode::Space),
             action: self.keys.contains(&KeyCode::KeyE),
@@ -150,6 +179,10 @@ impl Controls {
 struct App {
     assets: PathBuf,
     game: Game,
+    menu: Menu,
+    /// Where the mouse pointer is, in pixels, for the interface.
+    pointer: Option<[f32; 2]>,
+    quit: bool,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     controls: Controls,
@@ -158,8 +191,6 @@ struct App {
     frame_limit: Option<u64>,
     backend: Backend,
     failed: bool,
-    /// The window's title, which shows the score.
-    title: String,
 }
 
 impl App {
@@ -169,13 +200,22 @@ impl App {
         event_loop.exit();
     }
 
-    fn frame(&mut self) -> tessaly::Result<()> {
+    fn frame(&mut self) -> std::result::Result<(), String> {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(0.1);
         self.last_frame = now;
-        let input = self.controls.take_input(dt);
-        self.game.update(&input, dt);
+        self.game.set_volume(self.menu.settings.volume);
+        if self.menu.playing() {
+            let input = self.controls.take_input(dt, self.menu.settings.sensitivity);
+            self.game.update(&input, dt);
+        } else {
+            self.controls.mouse_motion = Vec2::ZERO;
+            self.game.idle(dt, self.menu.screen == Screen::Title);
+        }
+        self.draw().map_err(|e| e.to_string())
+    }
 
+    fn draw(&mut self) -> tessaly::Result<()> {
         let Some(renderer) = &mut self.renderer else {
             return Ok(());
         };
@@ -187,8 +227,19 @@ impl App {
             .device
             .texture_desc(backbuffer)
             .expect("the backbuffer is a live texture");
+        let input = UiInput {
+            pointer: self.pointer,
+            down: self.controls.mouse_held,
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |w| w.scale_factor() as f32);
+        let size = [desc.width as f32, desc.height as f32];
+        let (output, request) = self.menu.build(size, scale, input, &self.game);
         renderer.draw(
             &self.game,
+            (&output, self.menu.ui.atlas_mut()),
             (
                 backbuffer,
                 desc.format,
@@ -199,19 +250,20 @@ impl App {
         )?;
         renderer.device.end_frame()?;
         self.frames += 1;
-
-        // Until the game has its interface, the title keeps the score.
-        let title = match self.game.finished() {
-            Some(seconds) => format!("{TITLE}: every beacon lit in {seconds:.0} s"),
-            None => format!("{TITLE}: {} of 5 beacons lit", self.game.lit_count()),
-        };
-        if title != self.title
-            && let Some(window) = &self.window
-        {
-            window.set_title(&title);
-            self.title = title;
+        match request {
+            Some(Request::NewGame) => self.new_game(),
+            Some(Request::Quit) => self.quit = true,
+            None => {}
         }
         Ok(())
+    }
+
+    /// Starts over: the island as it was saved.
+    fn new_game(&mut self) {
+        match Game::new(&self.assets, true) {
+            Ok(game) => self.game = game,
+            Err(err) => log::error!("cannot start a new game: {err}"),
+        }
     }
 }
 
@@ -262,7 +314,7 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
-                        ElementState::Pressed if code == KeyCode::Escape => event_loop.exit(),
+                        ElementState::Pressed if code == KeyCode::Escape => self.menu.back(),
                         ElementState::Pressed => {
                             self.controls.keys.insert(code);
                         }
@@ -272,15 +324,23 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state, .. } => {
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left | MouseButton::Right,
+                ..
+            } => {
                 self.controls.mouse_held = state == ElementState::Pressed;
             }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.pointer = Some([position.x as f32, position.y as f32]);
+            }
+            WindowEvent::CursorLeft { .. } => self.pointer = None,
             WindowEvent::Focused(false) => self.controls = Controls::default(),
             WindowEvent::RedrawRequested => {
                 if let Err(err) = self.frame() {
                     return self.fail(event_loop, format!("frame failed: {err}"));
                 }
-                if self.frame_limit.is_some_and(|limit| self.frames >= limit) {
+                if self.quit || self.frame_limit.is_some_and(|limit| self.frames >= limit) {
                     event_loop.exit();
                     return;
                 }
@@ -330,7 +390,14 @@ fn screenshot_input(frame: u32) -> Input {
 }
 
 /// Plays the screenshot's walk offscreen and saves the last frame as a PNG.
-fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> Result<(), String> {
+/// The interface shows `screen` in `language`.
+fn screenshot(
+    game: &mut Game,
+    assets: &Path,
+    path: &Path,
+    backend: Backend,
+    (screen, language): (Screen, Language),
+) -> Result<(), String> {
     const WIDTH: u32 = 1280;
     const HEIGHT: u32 = 720;
     const FRAMES: u32 = 300;
@@ -351,6 +418,9 @@ fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> 
         )
         .map_err(|e| e.to_string())?;
     let mut renderer = Renderer::new(device, assets);
+    let mut menu = Menu::new();
+    menu.screen = screen;
+    menu.settings.language = language;
     let mut draw = || -> tessaly::Result<Vec<u8>> {
         for frame in 0..FRAMES {
             game.update(&screenshot_input(frame), 1.0 / 60.0);
@@ -358,7 +428,13 @@ fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> 
                 .device
                 .begin_frame()?
                 .expect("headless frames always run");
-            renderer.draw(game, (target, FORMAT, Access::TransferSrc, WIDTH, HEIGHT))?;
+            let size = [WIDTH as f32, HEIGHT as f32];
+            let (output, _) = menu.build(size, 1.0, UiInput::default(), game);
+            renderer.draw(
+                game,
+                (&output, menu.ui.atlas_mut()),
+                (target, FORMAT, Access::TransferSrc, WIDTH, HEIGHT),
+            )?;
             renderer.device.end_frame()?;
         }
         renderer.device.wait_idle()?;
@@ -384,6 +460,8 @@ fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> 
 
 struct Args {
     assets: PathBuf,
+    language: Language,
+    screen: Screen,
     frames: Option<u64>,
     screenshot: Option<PathBuf>,
     backend: Backend,
@@ -395,8 +473,30 @@ fn parse_args() -> Result<Args, String> {
     let mut frames = None;
     let mut screenshot = None;
     let mut backend = None;
+    let mut language = Language::default();
+    let mut screen = Screen::Playing;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--screen" => {
+                let name = args.next().ok_or("--screen needs a name")?;
+                screen = match name.as_str() {
+                    "title" => Screen::Title,
+                    "paused" => Screen::Paused,
+                    "settings" => Screen::Settings {
+                        from: menu::Back::Paused,
+                    },
+                    _ => return Err(format!("unknown screen: {name}")),
+                };
+            }
+            "--language" => {
+                let code = args.next().ok_or("--language needs en, he or ar")?;
+                language = match code.as_str() {
+                    "en" => Language::English,
+                    "he" => Language::Hebrew,
+                    "ar" => Language::Arabic,
+                    _ => return Err(format!("unknown language: {code}")),
+                };
+            }
             "--assets" => assets = PathBuf::from(args.next().ok_or("--assets needs a directory")?),
             "--frames" => {
                 let value = args.next().ok_or("--frames needs a number")?;
@@ -418,7 +518,7 @@ fn parse_args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--screenshot out.png]"
+                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--language en|he|ar] [--screenshot out.png] [--screen title|paused|settings]"
                         .to_owned(),
                 );
             }
@@ -427,6 +527,8 @@ fn parse_args() -> Result<Args, String> {
     }
     Ok(Args {
         assets,
+        language,
+        screen,
         frames,
         screenshot,
         backend: backend.unwrap_or_else(Backend::from_env),
@@ -450,7 +552,13 @@ fn main() -> ExitCode {
         }
     };
     if let Some(path) = &args.screenshot {
-        let result = screenshot(&mut game, &args.assets, path, args.backend);
+        let result = screenshot(
+            &mut game,
+            &args.assets,
+            path,
+            args.backend,
+            (args.screen, args.language),
+        );
         let errors = validation_error_count();
         return match result {
             Ok(()) if errors == 0 => {
@@ -474,9 +582,14 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut menu = Menu::new();
+    menu.settings.language = args.language;
     let mut app = App {
         assets: args.assets,
         game,
+        menu,
+        pointer: None,
+        quit: false,
         window: None,
         renderer: None,
         controls: Controls::default(),
@@ -485,7 +598,6 @@ fn main() -> ExitCode {
         frame_limit: args.frames,
         backend: args.backend,
         failed: false,
-        title: String::new(),
     };
     if let Err(err) = event_loop.run_app(&mut app) {
         log::error!("event loop error: {err}");

@@ -3,8 +3,8 @@
 A small game made with Tessaly's public API ([RFC 0016](../../docs/rfcs/0016-demo-game.md)).
 A robot walks a floating island at dusk and lights five beacons; each lit
 beacon raises the bridge to the next part of the island. The game is being
-built in steps: the menus, touch controls, the animated robot and the
-mobile builds are still to come.
+built in steps: touch controls, the animated robot and the mobile builds
+are still to come.
 
 ```sh
 cargo run -p tessaly_demo
@@ -16,11 +16,14 @@ cargo run -p tessaly_demo
 | the mouse with a button held, or Q and R | turn the camera |
 | Space | jump |
 | E | light a beacon next to the robot |
-| Escape | quit |
+| Escape | pause |
 
-`--backend vulkan|d3d12` chooses the graphics API, `--frames N` closes the
-game after N frames, and `--screenshot out.png` walks to the first beacon
-without a window, lights it and saves the last frame.
+The menus, the HUD and the settings are in English, Hebrew and Arabic;
+`--language en|he|ar` picks one at start. `--backend vulkan|d3d12`
+chooses the graphics API, `--frames N` closes the game after N frames,
+and `--screenshot out.png` walks to the first beacon without a window,
+lights it and saves the last frame, with the HUD or the menu that
+`--screen title|paused|settings` names.
 
 ## Assets
 

@@ -223,6 +223,44 @@ impl Game {
         self.finished
     }
 
+    /// Seconds played.
+    pub fn elapsed(&self) -> f32 {
+        self.elapsed
+    }
+
+    /// Whether the robot stands next to a beacon it has not lit, within the
+    /// beacon script's reach.
+    pub fn near_unlit_beacon(&self) -> bool {
+        let robot = self.robot_position();
+        self.beacons.iter().any(|&entity| {
+            let lit = self.world.get::<Beacon>(entity).is_some_and(|b| b.lit);
+            let Some(base) = self.world.get::<Transform>(entity).map(|t| t.translation) else {
+                return false;
+            };
+            let sideways = Vec2::new(robot.x - base.x, robot.z - base.z).length();
+            !lit && sideways < 2.0 && (robot.y - base.y).abs() < 2.0
+        })
+    }
+
+    /// Sets the volume of every sound, from 0 to 1.
+    pub fn set_volume(&mut self, volume: f32) {
+        if let Some(audio) = self.world.resource_mut::<Audio>() {
+            audio.set_volume(volume);
+        }
+    }
+
+    /// While the menus are open: the world stands still, sounds follow
+    /// the volume setting, and the camera turns slowly around the robot
+    /// when `orbit` is set.
+    pub fn idle(&mut self, dt: f32, orbit: bool) {
+        if orbit {
+            self.yaw += 0.15 * dt;
+        }
+        let camera = self.camera();
+        let right = self.forward().cross(Vec3::Y);
+        update_audio_at(&mut self.world, 0.0, camera.position, right);
+    }
+
     fn lit_beacons(&self) -> impl Iterator<Item = (usize, Vec3)> + '_ {
         self.beacons
             .iter()
@@ -299,10 +337,10 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn game() -> Game {
+    pub(crate) fn game() -> Game {
         Game::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"), false).unwrap()
     }
 

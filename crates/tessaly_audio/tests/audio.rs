@@ -109,6 +109,35 @@ fn looping_sources_keep_playing_until_removed() {
 }
 
 #[test]
+fn the_volume_scales_every_source() {
+    let mut world = World::new();
+    world.insert_resource(Audio::headless(sounds("volume"), RATE));
+    world.spawn((
+        Transform::IDENTITY,
+        AudioSource {
+            spatial: false,
+            ..AudioSource::new("tone.wav").looping()
+        },
+    ));
+    frame(&mut world);
+    let [full, _] = render(audio(&mut world), 4800);
+
+    audio(&mut world).set_volume(0.25);
+    assert_eq!(audio(&mut world).volume(), 0.25);
+    frame(&mut world);
+    // The change ramps over one buffer.
+    render(audio(&mut world), 4800);
+    let [quarter, _] = render(audio(&mut world), 4800);
+    assert!(
+        (quarter / full - 0.25).abs() < 0.01,
+        "{full} became {quarter}"
+    );
+
+    audio(&mut world).set_volume(7.0);
+    assert_eq!(audio(&mut world).volume(), 1.0, "clamped");
+}
+
+#[test]
 fn distance_makes_sources_quieter() {
     let loudness = |distance: f32| {
         let mut world = World::new();
