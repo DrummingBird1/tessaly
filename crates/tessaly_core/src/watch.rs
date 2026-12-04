@@ -71,6 +71,7 @@ impl FileWatcher {
     }
 
     /// Sets the quiet time before a change is reported.
+    #[must_use]
     pub fn with_debounce(mut self, debounce: Duration) -> Self {
         self.debounce = debounce;
         self

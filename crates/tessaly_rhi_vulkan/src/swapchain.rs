@@ -39,6 +39,16 @@ pub struct Swapchain {
     ignore_suboptimal: bool,
 }
 
+impl std::fmt::Debug for Swapchain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Swapchain")
+            .field("format", &self.format)
+            .field("extent", &self.extent)
+            .field("images", &self.images.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Swapchain {
     /// Creates a swapchain for the context's surface.
     ///

@@ -92,6 +92,16 @@ pub struct VulkanDevice {
     pub(crate) context: Arc<Context>,
 }
 
+impl std::fmt::Debug for VulkanDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VulkanDevice")
+            .field("info", &self.info)
+            .field("buffers", &self.buffers.len())
+            .field("textures", &self.textures.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl VulkanDevice {
     /// Creates a device that renders to `window`, whose size in physical
     /// pixels is `width` by `height`.

@@ -167,6 +167,12 @@ pub struct TextureEncoder {
     astc: Pipeline,
 }
 
+impl std::fmt::Debug for TextureEncoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextureEncoder").finish_non_exhaustive()
+    }
+}
+
 impl TextureEncoder {
     /// Creates the encoder's compute pipelines.
     pub fn new<D: Device>(device: &mut D) -> Result<Self> {
