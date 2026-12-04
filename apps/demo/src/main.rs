@@ -6,14 +6,17 @@
 //! ```
 //!
 //! Walk with W, A, S and D or the arrow keys, turn the camera with the mouse
-//! while a button is held (or with Q and E), jump with Space; Escape quits.
+//! while a button is held (or with Q and R), jump with Space, light a
+//! beacon with E; Escape quits.
 //!
 //! `--frames` closes the game after that many frames, for smoke tests, and
 //! the game then exits with code 1 if the graphics API's validation
-//! reported errors. `--screenshot` opens no window: it plays two seconds
-//! offscreen and saves the last frame as a PNG. The assets default to the
+//! reported errors. `--screenshot` opens no window: it walks the robot to
+//! the first beacon offscreen, lights it, waits for its bridge and saves
+//! the last frame as a PNG. The assets default to the
 //! `assets` directory next to the game's `Cargo.toml`.
 
+mod components;
 mod game;
 
 use std::collections::HashSet;
@@ -36,7 +39,7 @@ use winit::window::{Window, WindowId};
 const TITLE: &str = "Beacons";
 /// Radians the camera turns per pixel the mouse moves.
 const MOUSE_SENSITIVITY: f32 = 0.005;
-/// Radians per second the camera turns with Q and E.
+/// Radians per second the camera turns with Q and R.
 const KEY_TURN_SPEED: f32 = 2.0;
 
 /// What draws the game: the device and everything made with it.
@@ -120,7 +123,7 @@ impl Controls {
     fn take_input(&mut self, dt: f32) -> Input {
         let turn = self.axis(
             [KeyCode::KeyQ, KeyCode::KeyQ],
-            [KeyCode::KeyE, KeyCode::KeyE],
+            [KeyCode::KeyR, KeyCode::KeyR],
         );
         let motion = std::mem::take(&mut self.mouse_motion);
         Input {
@@ -139,6 +142,7 @@ impl Controls {
                 motion.y * MOUSE_SENSITIVITY,
             ),
             jump: self.keys.contains(&KeyCode::Space),
+            action: self.keys.contains(&KeyCode::KeyE),
         }
     }
 }
@@ -154,6 +158,8 @@ struct App {
     frame_limit: Option<u64>,
     backend: Backend,
     failed: bool,
+    /// The window's title, which shows the score.
+    title: String,
 }
 
 impl App {
@@ -193,6 +199,18 @@ impl App {
         )?;
         renderer.device.end_frame()?;
         self.frames += 1;
+
+        // Until the game has its interface, the title keeps the score.
+        let title = match self.game.finished() {
+            Some(seconds) => format!("{TITLE}: every beacon lit in {seconds:.0} s"),
+            None => format!("{TITLE}: {} of 5 beacons lit", self.game.lit_count()),
+        };
+        if title != self.title
+            && let Some(window) = &self.window
+        {
+            window.set_title(&title);
+            self.title = title;
+        }
         Ok(())
     }
 }
@@ -290,11 +308,32 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Plays two seconds offscreen and saves the last frame as a PNG.
+/// The input of the screenshot's walk, by frame at 60 frames per second:
+/// forward to the first beacon's row, right to the beacon, light it, then
+/// wait for the bridge to rise.
+fn screenshot_input(frame: u32) -> Input {
+    match frame {
+        0..80 => Input {
+            movement: Vec2::new(0.0, 1.0),
+            ..Input::default()
+        },
+        80..128 => Input {
+            movement: Vec2::new(1.0, 0.0),
+            ..Input::default()
+        },
+        128 => Input {
+            action: true,
+            ..Input::default()
+        },
+        _ => Input::default(),
+    }
+}
+
+/// Plays the screenshot's walk offscreen and saves the last frame as a PNG.
 fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> Result<(), String> {
     const WIDTH: u32 = 1280;
     const HEIGHT: u32 = 720;
-    const FRAMES: u32 = 120;
+    const FRAMES: u32 = 300;
     // Rgba, not the swapchain's Bgra: the bytes go straight into the PNG.
     const FORMAT: Format = Format::Rgba8Srgb;
 
@@ -313,8 +352,8 @@ fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> 
         .map_err(|e| e.to_string())?;
     let mut renderer = Renderer::new(device, assets);
     let mut draw = || -> tessaly::Result<Vec<u8>> {
-        for _ in 0..FRAMES {
-            game.update(&Input::default(), 1.0 / 60.0);
+        for frame in 0..FRAMES {
+            game.update(&screenshot_input(frame), 1.0 / 60.0);
             renderer
                 .device
                 .begin_frame()?
@@ -326,6 +365,7 @@ fn screenshot(game: &mut Game, assets: &Path, path: &Path, backend: Backend) -> 
         Ok(renderer.device.read_texture(target, Access::TransferSrc)?)
     };
     let pixels = draw();
+    log::info!("beacons lit: {}", game.lit_count());
     renderer.device.destroy_texture(target);
     renderer.shut_down();
     let pixels = pixels.map_err(|e| e.to_string())?;
@@ -402,7 +442,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut game = match Game::new(&args.assets) {
+    let mut game = match Game::new(&args.assets, args.screenshot.is_none()) {
         Ok(game) => game,
         Err(err) => {
             log::error!("{err}");
@@ -445,6 +485,7 @@ fn main() -> ExitCode {
         frame_limit: args.frames,
         backend: args.backend,
         failed: false,
+        title: String::new(),
     };
     if let Err(err) = event_loop.run_app(&mut app) {
         log::error!("event loop error: {err}");

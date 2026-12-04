@@ -4,6 +4,37 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Beacons light up (M6, RFC 0016)
+
+- A beacon is a WebAssembly script, `apps/demo/scripts/beacon`. When the
+  robot stands next to it and the player presses E, the script swaps its
+  model for the lit one, plays its chime, sets the game's own
+  `beacons::Beacon` component to lit and raises the bridge with the same
+  number over two and a half seconds. The game registers that component in
+  the registry the scripts use, so a script and the game share state
+  through a component, without a game-specific host function.
+- The game turns a point light on at each lit beacon, brings the robot
+  back to the last lit beacon after a fall, and notes the time when all
+  five are lit; until the interface exists, the window's title keeps the
+  score.
+- The chime and a looping wind are synthesized by the generator, as
+  16-bit WAV at 22.05 kHz. The RFC planned Ogg Vorbis; writing it would
+  add an encoder to the generator, and WAV keeps the two sounds at 370 KB
+  together. The levels are checked: the chime peaks at 0.64, the wind at
+  0.60, and the wind's loop has no step at its seam.
+- `cargo run -p tessaly_demo --bin build_scripts` builds the scripts into
+  `assets/scripts` with a manifest of what they were built from, and a
+  test fails when a script is older than its source, as for the engine's
+  example scripts.
+- Bridges are kinematic bodies, so a rising bridge carries what stands on
+  it. `--screenshot` now walks to the first beacon, lights it and waits
+  for the bridge.
+- Verified: 8 tests drive the game without a GPU, among them lighting a
+  beacon, the bridge rising while the others stay down, respawning there
+  and lighting all five. 200 frames on Vulkan and on Direct3D 12 without
+  validation errors with the sound card open, and the screenshot looked
+  at. The sounds were not listened to.
+
 ## 2026-12-04: Beacons, the demo game, begins (M6, RFC 0016)
 
 - `apps/demo` is the crate `tessaly_demo`, which depends on `tessaly`

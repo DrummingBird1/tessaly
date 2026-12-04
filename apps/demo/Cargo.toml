@@ -17,13 +17,21 @@ default-run = "tessaly_demo"
 env_logger = "0.11"
 log = "0.4"
 png = "0.18"
-tessaly = { path = "../../crates/tessaly" }
+serde = { version = "1", features = ["derive"] }
+tessaly = { path = "../../crates/tessaly", features = ["script"] }
+# Only for `build_scripts`, which turns the compiled scripts into components.
+wit-component = "0.264"
 winit = "0.30"
 
 # Writes the game's models and its scene; see `tools/generate.rs`.
 [[bin]]
 name = "generate"
 path = "tools/generate.rs"
+
+# Builds the scripts in `scripts/`; see `tools/build_scripts.rs`.
+[[bin]]
+name = "build_scripts"
+path = "tools/build_scripts.rs"
 
 [lints]
 workspace = true

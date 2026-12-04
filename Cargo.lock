@@ -3430,8 +3430,10 @@ dependencies = [
  "env_logger",
  "log",
  "png",
+ "serde",
  "tessaly",
  "winit",
+ "wit-component 0.264.0",
 ]
 
 [[package]]

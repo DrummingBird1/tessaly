@@ -21,6 +21,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 - Beacons, a small game made with the public API (RFC 0016), begins in
   `apps/demo`: the island, the robot, crates and the follow camera.
+- The beacons light up through a WebAssembly script, with a light, a
+  chime and a rising bridge; wind blows.
 
 ### Platforms
 

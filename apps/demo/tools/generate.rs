@@ -7,17 +7,28 @@
 //!
 //! The directory defaults to `apps/demo/assets`. The models are built from
 //! simple shapes and written as cooked `.tscene` files in `models/`; the
-//! island is written as a RON scene in `scenes/island.scene.ron`, which the
-//! editor can open and change. Running the generator again overwrites both.
+//! sounds are synthesized and written as WAV files in `sounds/`; the island
+//! is written as a RON scene in `scenes/island.scene.ron`, which the editor
+//! can open and change. Running the generator again overwrites them all.
+
+#[path = "../src/components.rs"]
+mod components;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use components::Beacon;
 use tessaly::assets::{MaterialData, MeshData, NodeData, SceneData, shapes, write_scene};
+use tessaly::audio::AudioSource;
 use tessaly::ecs::{Name, World};
 use tessaly::math::{Quat, Transform, Vec3};
 use tessaly::physics::{Collider, RigidBody};
 use tessaly::render::Model;
+use tessaly::script::Script;
+
+/// How far the bridges start below where they end, in metres; the beacon
+/// script raises them by as much.
+const BRIDGE_DROP: f32 = 4.0;
 
 /// One part of a model: a mesh, its material and where it sits.
 struct Part {
@@ -263,12 +274,16 @@ fn platform(world: &mut World, name: &str, center: Vec3, size: Vec3) {
     ));
 }
 
+/// A bridge, lowered until its beacon raises it.
 fn bridge(world: &mut World, name: &str, center: Vec3, size: Vec3) {
     world.spawn((
         Name::new(name),
-        transform(center - Vec3::new(0.0, size.y / 2.0, 0.0), size),
+        transform(
+            center - Vec3::new(0.0, size.y / 2.0 + BRIDGE_DROP, 0.0),
+            size,
+        ),
         Model::new("models/plank.tscene"),
-        RigidBody::fixed().with_friction(0.8),
+        RigidBody::kinematic().with_friction(0.8),
         Collider::cuboid(0.5, 0.5, 0.5),
     ));
 }
@@ -288,6 +303,8 @@ fn beacon_at(world: &mut World, number: u32, position: Vec3) {
         Name::new(format!("Beacon {number}")),
         transform(position, Vec3::ONE),
         Model::new("models/beacon.tscene"),
+        Beacon::default(),
+        Script::new("scripts/beacon.wasm"),
     ));
     // The collider is a child, so it can stand on the beacon's base.
     let collider = world.spawn((
@@ -396,7 +413,108 @@ fn island() -> World {
         Model::new("models/robot.tscene"),
     ));
     world.set_parent(body, robot).expect("both entities exist");
+
+    world.spawn((
+        Name::new("Wind"),
+        Transform::IDENTITY,
+        AudioSource {
+            volume: 0.35,
+            looping: true,
+            spatial: false,
+            ..AudioSource::new("sounds/wind.wav")
+        },
+    ));
     world
+}
+
+/// The sample rate of the sounds: enough for a chime and wind, and half
+/// the size of 44.1 kHz.
+const SAMPLE_RATE: u32 = 22_050;
+
+/// 16-bit mono WAV.
+fn wav(samples: &[f32]) -> Vec<u8> {
+    let data_len = u32::try_from(samples.len() * 2).expect("short sounds");
+    let mut bytes = Vec::with_capacity(44 + samples.len() * 2);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+    bytes.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+    bytes.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for sample in samples {
+        let value = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+/// A bell-like chord that rings out: the sound of a beacon lighting.
+fn chime() -> Vec<f32> {
+    let seconds = 2.5;
+    let count = (seconds * SAMPLE_RATE as f32) as usize;
+    // A major chord with a bright partial; higher notes fade sooner.
+    let partials = [
+        (523.25, 0.5, 1.2),
+        (659.25, 0.35, 1.0),
+        (783.99, 0.3, 0.9),
+        (2093.0, 0.12, 0.4),
+    ];
+    (0..count)
+        .map(|i| {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            let attack = (t / 0.005).min(1.0);
+            let sum: f32 = partials
+                .iter()
+                .map(|&(frequency, amplitude, decay)| {
+                    amplitude * (-t / decay).exp() * (std::f32::consts::TAU * frequency * t).sin()
+                })
+                .sum();
+            0.6 * attack * sum
+        })
+        .collect()
+}
+
+/// Wind: filtered noise whose strength rises and falls, made to loop
+/// without a click.
+fn wind() -> Vec<f32> {
+    let seconds = 6.0;
+    let count = (seconds * SAMPLE_RATE as f32) as usize;
+    let fade = SAMPLE_RATE as usize / 2;
+    // A fixed generator, so the file is the same on every run.
+    let mut state: u32 = 0x1234_5678;
+    let mut noise = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state as f32 / u32::MAX as f32 * 2.0 - 1.0
+    };
+    let mut low = 0.0;
+    let mut lower = 0.0;
+    let raw: Vec<f32> = (0..count + fade)
+        .map(|i| {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            // Gusts: slow changes in strength, whole periods in the loop.
+            let gust = 0.6
+                + 0.25 * (std::f32::consts::TAU * t / 3.0).sin()
+                + 0.15 * (std::f32::consts::TAU * t / 2.0 + 1.0).sin();
+            low += 0.04 * (noise() - low);
+            lower += 0.1 * (low - lower);
+            lower * gust * 3.0
+        })
+        .collect();
+    // The extra tail fades into the start, so the end meets the start.
+    let mut samples = raw[..count].to_vec();
+    for i in 0..fade {
+        let w = i as f32 / fade as f32;
+        samples[i] = samples[i] * w + raw[count + i] * (1.0 - w);
+    }
+    samples
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -415,9 +533,11 @@ fn run(assets: &Path) -> Result<(), String> {
             &write_scene(&scene),
         )?;
     }
+    write(&assets.join("sounds/chime.wav"), &wav(&chime()))?;
+    write(&assets.join("sounds/wind.wav"), &wav(&wind()))?;
     let mut world = island();
     let text = world
-        .save_scene(&tessaly::scene_registry())
+        .save_scene(&components::registry())
         .map_err(|e| e.to_string())?;
     write(
         &assets.join("scenes").join("island.scene.ron"),
