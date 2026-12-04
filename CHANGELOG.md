@@ -7,8 +7,8 @@ break the API.
 
 ## Unreleased
 
-Milestones M3, the world, and M4, the editor alpha, and the start of M5,
-gameplay.
+Milestones M3, the world, M4, the editor alpha, and M5, gameplay, and the
+polish rounds before M6.
 
 ### World
 

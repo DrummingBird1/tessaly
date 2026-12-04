@@ -103,14 +103,14 @@ The same examples run on Android as one app (tap to switch scenes); see
 
 Implemented so far: `tessaly_rhi` and its Vulkan backend
 `tessaly_rhi_vulkan`, `tessaly_shader`, the render graph and scene renderer
-in `tessaly_render`, the job system in `tessaly_jobs`, a minimal ECS in
+in `tessaly_render`, the job system in `tessaly_jobs`, the ECS in
 `tessaly_ecs`, the math types in `tessaly_math`, glTF import and cooked
 scenes in `tessaly_assets`, physics in `tessaly_physics`, scripting in
 `tessaly_script`, audio in `tessaly_audio`, animation in `tessaly_anim`, in-game UI in
 `tessaly_ui`,
 the editor in `apps/editor`, profiling hooks in `tessaly_core`, and the
-`tessaly_cook` tool. The other crates are still placeholders; each one says in
-its documentation which milestone implements it. The
+`tessaly_cook` tool. `tessaly_platform` and `apps/runtime` are still
+placeholders. The
 [development log](docs/DEVLOG.md) lists what changed.
 
 ## Contributing

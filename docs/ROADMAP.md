@@ -43,7 +43,7 @@ an arm64 phone.
 
 ## M2: Vertical slice, the first public release (v0.1)
 
-Status: done, except the standard test scene. `tessaly_jobs`, the minimal
+Status: done, except publishing v0.1. `tessaly_jobs`, the minimal
 `tessaly_ecs` (see [RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)) and
 `tessaly_math` drive the `cube_field` example. `tessaly_assets` imports glTF
 and cooks it into a binary scene format (see
