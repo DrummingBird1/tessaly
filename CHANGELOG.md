@@ -94,6 +94,9 @@ gameplay.
 - Sponza is the standard test scene. It is downloaded into the ignored
   `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
   seconds and draws in 0.5 ms on a desktop GPU.
+- Skinned normals stay correct when a joint scales non-uniformly: the
+  skinning pass transforms them with the inverse transpose of the blended
+  matrix, as the PBR shader does for model matrices.
 - Every render example takes `--screenshot out.png`, which draws offscreen
   and saves an image. The viewer takes `--eye x,y,z` and `--look-at x,y,z`.
 - `EguiRenderer` (feature `egui`) draws egui user interfaces with the
