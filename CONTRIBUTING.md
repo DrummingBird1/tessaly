@@ -69,6 +69,10 @@ In addition:
   `lib.rs` says what the crate is for and has a short example that runs as
   a doc test (or compiles, with `no_run`, when it needs a GPU or a tool).
 
+- **Public items are documented and debuggable.** The workspace denies
+  `missing_docs` and `missing_debug_implementations` (RFC 0015), so every
+  public item has rustdoc and every public type implements `Debug`.
+
 ## Running the Vulkan examples with validation
 
 Install the [Vulkan SDK](https://vulkan.lunarg.com/). Debug builds enable the
