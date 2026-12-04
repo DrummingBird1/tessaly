@@ -27,6 +27,14 @@ pub struct ComponentSet {
     entries: Vec<(TypeId, &'static str, ColumnFactory)>,
 }
 
+impl std::fmt::Debug for ComponentSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.entries.iter().map(|entry| entry.1))
+            .finish()
+    }
+}
+
 impl ComponentSet {
     pub(crate) fn add<T: Component>(&mut self) {
         self.entries
@@ -52,6 +60,14 @@ pub struct BundleSink<'a> {
     pub(crate) archetype: &'a mut Archetype,
     /// The change tick the components are added at.
     pub(crate) tick: u64,
+}
+
+impl std::fmt::Debug for BundleSink<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BundleSink")
+            .field("tick", &self.tick)
+            .finish_non_exhaustive()
+    }
 }
 
 impl BundleSink<'_> {

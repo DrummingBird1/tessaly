@@ -49,6 +49,15 @@ pub struct Mixer {
     finished: Vec<(VoiceId, Sound)>,
 }
 
+impl std::fmt::Debug for Mixer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mixer")
+            .field("sample_rate", &self.sample_rate)
+            .field("voices", &self.voices.iter().flatten().count())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Mixer {
     /// A mixer for output at `sample_rate` that plays at most `max_voices`
     /// voices at once.

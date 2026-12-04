@@ -112,6 +112,15 @@ pub struct HandlePool<T, V> {
     _marker: PhantomData<fn() -> T>,
 }
 
+impl<T, V> std::fmt::Debug for HandlePool<T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HandlePool")
+            .field("len", &self.len())
+            .field("free", &self.free.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<T, V> Default for HandlePool<T, V> {
     fn default() -> Self {
         Self {

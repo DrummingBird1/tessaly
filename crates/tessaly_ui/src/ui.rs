@@ -270,6 +270,16 @@ pub struct Ui {
     offsets: HashMap<String, [f32; 2]>,
 }
 
+impl std::fmt::Debug for Ui {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ui")
+            .field("fonts", &self.fonts)
+            .field("style", &self.style)
+            .field("rtl", &self.rtl)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for Ui {
     fn default() -> Self {
         Self::new(Fonts::default())

@@ -181,6 +181,17 @@ pub struct GpuScene {
     pub skinned: Vec<SkinnedInstance>,
 }
 
+impl std::fmt::Debug for GpuScene {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuScene")
+            .field("meshes", &self.meshes.len())
+            .field("textures", &self.textures.len())
+            .field("instances", &self.instances.len())
+            .field("skinned", &self.skinned.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl GpuScene {
     /// Uploads a scene. Blocks until the data is on the GPU.
     pub fn upload<D: Device>(device: &mut D, scene: &SceneData) -> Result<Self> {
@@ -490,6 +501,15 @@ pub struct SceneRenderer {
     next_slot: u32,
     sampler: Sampler,
     hdr_sampler: Sampler,
+}
+
+impl std::fmt::Debug for SceneRenderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SceneRenderer")
+            .field("shadows", &self.shadows)
+            .field("output_format", &self.output_format)
+            .finish_non_exhaustive()
+    }
 }
 
 impl SceneRenderer {

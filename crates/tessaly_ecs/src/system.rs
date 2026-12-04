@@ -113,6 +113,7 @@ impl System {
     }
 
     /// Declares that the system reads component `T`.
+    #[must_use]
     pub fn reads<T: Component>(mut self) -> Self {
         self.access
             .reads
@@ -121,6 +122,7 @@ impl System {
     }
 
     /// Declares that the system writes (and reads) component `T`.
+    #[must_use]
     pub fn writes<T: Component>(mut self) -> Self {
         self.access
             .writes
@@ -129,6 +131,7 @@ impl System {
     }
 
     /// Declares that the system reads resource `R`.
+    #[must_use]
     pub fn reads_resource<R: Send + Sync + 'static>(mut self) -> Self {
         self.access
             .resource_reads
@@ -137,6 +140,7 @@ impl System {
     }
 
     /// Declares that the system writes (and reads) resource `R`.
+    #[must_use]
     pub fn writes_resource<R: Send + Sync + 'static>(mut self) -> Self {
         self.access
             .resource_writes
@@ -145,11 +149,13 @@ impl System {
     }
 
     /// Declares that the system reads events of type `E`.
+    #[must_use]
     pub fn reads_events<E: Send + Sync + 'static>(self) -> Self {
         self.reads_resource::<Events<E>>()
     }
 
     /// Declares that the system sends events of type `E`.
+    #[must_use]
     pub fn sends_events<E: Send + Sync + 'static>(self) -> Self {
         self.writes_resource::<Events<E>>()
     }
@@ -202,6 +208,16 @@ pub struct SystemContext<'w> {
     commands: Vec<Command>,
     change_tick: Tick,
     last_run: Tick,
+}
+
+impl std::fmt::Debug for SystemContext<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SystemContext")
+            .field("name", &self.name)
+            .field("change_tick", &self.change_tick)
+            .field("last_run", &self.last_run)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'w> SystemContext<'w> {
@@ -416,6 +432,14 @@ fn component_access<T: Component>(mutable: bool) -> ComponentAccess {
 pub struct Commands<'a> {
     queue: &'a mut Vec<Command>,
     entities: &'a Entities,
+}
+
+impl std::fmt::Debug for Commands<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Commands")
+            .field("queued", &self.queue.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Commands<'_> {

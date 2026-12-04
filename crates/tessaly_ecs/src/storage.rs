@@ -57,7 +57,7 @@ pub(crate) fn new_column<T: Component>() -> Box<dyn AnyColumn> {
 /// When the values of one column were added and last changed, one tick per
 /// row. Used by the [`QueryFilter`](crate::QueryFilter) implementations.
 #[doc(hidden)]
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Ticks {
     pub(crate) added: Vec<u64>,
     pub(crate) changed: Vec<u64>,

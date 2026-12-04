@@ -29,6 +29,14 @@ pub struct UiRenderer {
     next_frame: usize,
 }
 
+impl std::fmt::Debug for UiRenderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UiRenderer")
+            .field("output_format", &self.output_format)
+            .finish_non_exhaustive()
+    }
+}
+
 impl UiRenderer {
     /// Creates a renderer that draws into targets of `output_format`.
     pub fn new<D: Device>(device: &mut D, output_format: Format) -> Result<Self> {

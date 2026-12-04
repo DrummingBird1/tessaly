@@ -4,6 +4,19 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Debug everywhere, and must_use on builders (polish)
+
+- About thirty public types had no `Debug`, so a struct holding an
+  `Audio`, a `ScriptHost` or a `SceneRenderer` could not derive it. They
+  now print a short summary, such as counts, rather than every field, and
+  the workspace denies `missing_debug_implementations` in CI from now on.
+- Builder methods that return `Self` are `#[must_use]`, with clippy's
+  `return_self_not_must_use` to keep it so. `PassBuilder` is the
+  exception: each call records into the graph at once, and the graph's
+  own tests drop builders on purpose.
+- `Audio::has_device` took `&mut self` only to reach a mutex; it now
+  locks it and takes `&self`.
+
 ## 2026-12-04: Three small fixes from the pre-1.0 review (polish)
 
 - A review of the whole engine before M6 found three small bugs.

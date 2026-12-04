@@ -109,6 +109,16 @@ gameplay.
   render graph, including render-graph textures shown as egui images.
 - `CommandList::set_scissor` clips draws to a rectangle.
 
+### API consistency
+
+- Every public type implements `Debug`, among them `Audio`, `ScriptHost`,
+  `Ui`, `GlyphAtlas`, `RenderGraph`, `SceneRenderer`, `GpuScene`,
+  `VulkanDevice` and `HandlePool`. The workspace lints keep it so.
+- Builder methods that return `Self` are `#[must_use]`, such as
+  `RigidBody::with_friction` and `System::reads`, as `Transform` and
+  `AudioSource` already were.
+- `Audio::has_device` takes `&self`.
+
 ### Fixes
 
 - `HandlePool::drain` keeps its slots with new generations, so handles
