@@ -12,13 +12,14 @@ use egui::{TextureFilter, TextureId as EguiTextureId, TextureWrapMode, TexturesD
 use tessaly_rhi::{
     Access, AddressMode, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, CullMode, Device,
     Filter, Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, StoreOp, Texture, TextureDesc,
-    TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
+    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
 
-const EGUI_SPV: &[u8] = include_bytes!("../shaders/spirv/egui.spv");
+const EGUI: ShaderModule<'static> =
+    crate::include_shader!("shaders", "egui", ["vs_main", "fs_main"]);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -137,14 +138,8 @@ impl EguiRenderer {
         ];
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "egui",
-            vertex: ShaderCode {
-                bytes: EGUI_SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: EGUI_SPV,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(EGUI, "vs_main"),
+            fragment: Some(ShaderCode::new(EGUI, "fs_main")),
             vertex_buffers: &[VertexBufferLayout {
                 stride: std::mem::size_of::<Vertex>() as u32,
                 step_mode: VertexStepMode::Vertex,

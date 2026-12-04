@@ -28,8 +28,8 @@ use tessaly_render::encode::{CookTarget, TextureEncoder};
 use tessaly_render::{FpsCamera, RenderGraph, SceneShaders, TextureId, TransientTextures};
 use tessaly_rhi::{
     Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
-    GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, StoreOp,
-    TextureDesc, TextureUsage,
+    GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, ShaderModule,
+    StoreOp, TextureDesc, TextureUsage,
 };
 use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice, validation_error_count};
 
@@ -384,28 +384,23 @@ fn gpu_timings_cover_every_pass() {
 /// exercises compute pipelines, dispatches and the barrier between them.
 #[test]
 fn compute() {
-    const SPV: &[u8] = include_bytes!("../shaders/spirv/compute_pattern.spv");
+    const PATTERN: ShaderModule<'static> = tessaly_render::include_shader!(
+        "shaders",
+        "compute_pattern",
+        ["cs_main", "vs_main", "fs_main"]
+    );
     run_image_test("compute", |device| {
         let compute = device
             .create_compute_pipeline(&ComputePipelineDesc {
                 label: "compute pattern",
-                shader: ShaderCode {
-                    bytes: SPV,
-                    entry_point: "cs_main",
-                },
+                shader: ShaderCode::new(PATTERN, "cs_main"),
             })
             .unwrap();
         let draw = device
             .create_graphics_pipeline(&GraphicsPipelineDesc {
                 label: "draw pattern",
-                vertex: ShaderCode {
-                    bytes: SPV,
-                    entry_point: "vs_main",
-                },
-                fragment: Some(ShaderCode {
-                    bytes: SPV,
-                    entry_point: "fs_main",
-                }),
+                vertex: ShaderCode::new(PATTERN, "vs_main"),
+                fragment: Some(ShaderCode::new(PATTERN, "fs_main")),
                 vertex_buffers: &[],
                 topology: PrimitiveTopology::TriangleList,
                 cull_mode: CullMode::None,
@@ -468,18 +463,13 @@ fn decode_on_gpu(
     width: u32,
     height: u32,
 ) -> Vec<u8> {
-    const SPV: &[u8] = include_bytes!("../shaders/spirv/blit.spv");
+    const BLIT: ShaderModule<'static> =
+        tessaly_render::include_shader!("shaders", "blit", ["vs_main", "fs_main"]);
     let pipeline = device
         .create_graphics_pipeline(&GraphicsPipelineDesc {
             label: "blit",
-            vertex: ShaderCode {
-                bytes: SPV,
-                entry_point: "vs_main",
-            },
-            fragment: Some(ShaderCode {
-                bytes: SPV,
-                entry_point: "fs_main",
-            }),
+            vertex: ShaderCode::new(BLIT, "vs_main"),
+            fragment: Some(ShaderCode::new(BLIT, "fs_main")),
             vertex_buffers: &[],
             topology: PrimitiveTopology::TriangleList,
             cull_mode: CullMode::None,
