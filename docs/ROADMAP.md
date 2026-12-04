@@ -100,24 +100,27 @@ multiple selection.
   inspector driven by component reflection, asset browser, undo/redo,
   play-in-editor.
 
-## M5: Gameplay (current)
+## M5: Gameplay (done)
 
-Status: in progress. Scripting is done ([RFC 0008](rfcs/0008-scripting.md)):
+Status: done. Scripting is done ([RFC 0008](rfcs/0008-scripting.md)):
 WebAssembly components with a WIT API, run by wasmtime, in games and in the
 editor's Play mode. Audio is done ([RFC 0009](rfcs/0009-audio.md)): a
 real-time mixer, WAV and Ogg Vorbis, and 3D sound for entities. Animation
 of nodes is done ([RFC 0010](rfcs/0010-animation.md)): glTF animations are
 imported, cooked and played with crossfades. Skinning is done
 ([RFC 0011](rfcs/0011-skinning.md)): meshes bend with animated skeletons,
-skinned on the GPU. Next: in-game UI.
+skinned on the GPU. In-game UI is done ([RFC 0012](rfcs/0012-ui.md)):
+bidirectional text shaped with harfrust, and widgets that mirror for
+right-to-left languages.
 
 - `tessaly_script`: WebAssembly scripting with wasmtime and a WIT-defined API.
 - `tessaly_audio`: mixer and spatial audio.
 - `tessaly_anim`: animation players and crossfades, skinning (done); blend
   trees and animation state machines after 1.0.
-- `tessaly_ui`: in-game UI with bidirectional text (right-to-left languages).
+- `tessaly_ui`: in-game UI with bidirectional text (right-to-left languages)
+  (done).
 
-## M6: Platforms and 1.0
+## M6: Platforms and 1.0 (current)
 
 - D3D12 and Metal backends; macOS and iOS.
 - Performance work across the engine.

@@ -1209,3 +1209,65 @@ fn models_pose_skinned_meshes() {
     models.destroy(&mut device);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ui() {
+    use tessaly_render::UiRenderer;
+    use tessaly_ui::{Anchor, Color, Ui, UiInput};
+
+    run_image_test("ui", |device| {
+        let mut renderer = UiRenderer::new(device, FORMAT).unwrap();
+        let mut ui = Ui::default();
+        ui.style.text_size = 16.0;
+        ui.style.margin = 8.0;
+        let screen = [WIDTH as f32, HEIGHT as f32];
+        let build = |ui: &mut Ui, rtl: bool| {
+            ui.rtl = rtl;
+            ui.begin(
+                screen,
+                UiInput {
+                    // Over the first button of the left panel.
+                    pointer: Some([30.0, 70.0]),
+                    down: false,
+                },
+            );
+            ui.area("hud", Anchor::TopStart, 120.0, Some(ui.style.panel), |ui| {
+                ui.label("Health");
+                ui.progress_bar(0.7, 8.0);
+                ui.row(|ui| {
+                    ui.button("a", "Go");
+                    ui.button("b", "Stop");
+                });
+            });
+            ui.area("note", Anchor::BottomCenter, 200.0, None, |ui| {
+                ui.label("Bidi: abc \u{5d0}\u{5d1} 123");
+            });
+            ui.end().clone()
+        };
+        // Twice, so the second frame hit-tests where the areas really are.
+        build(&mut ui, false);
+        let output = build(&mut ui, false);
+        assert!(output.indices.len() > 100);
+        let pixels = render(device, |device, graph, target| {
+            graph
+                .add_pass("clear")
+                .color(target, LoadOp::Clear([0.3, 0.4, 0.6, 1.0]), StoreOp::Store)
+                .execute(|_, _| {});
+            renderer
+                .add_to_graph(
+                    device,
+                    graph,
+                    target,
+                    WIDTH,
+                    HEIGHT,
+                    &output,
+                    ui.atlas_mut(),
+                )
+                .unwrap();
+        });
+        assert!(!ui.atlas().is_dirty());
+        let _ = Color::WHITE;
+        renderer.destroy(device);
+        pixels
+    });
+}

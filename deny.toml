@@ -27,6 +27,8 @@ confidence-threshold = 0.9
 # licenses that allow embedding them in software under any license.
 exceptions = [
     { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+    # The built-in font, Hack (fonts/Hack-LICENSE.txt).
+    { allow = ["Bitstream-Vera"], crate = "tessaly_ui" },
 ]
 
 [bans]

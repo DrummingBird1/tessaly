@@ -82,6 +82,12 @@ gameplay.
   imported and cooked, `tessaly_anim::skin_matrices` poses them, and a
   compute pass skins `GpuScene::skinned` instances on the GPU before the
   shadow and scene passes draw them. `Models` animates skinned models.
+- `tessaly_ui` (RFC 0012): in-game UI. Text is laid out with the Unicode
+  bidirectional algorithm, shaped with harfrust and wrapped at spaces,
+  with font fallback; glyphs go into an atlas; areas, rows, labels,
+  buttons and progress bars build one mesh per frame, mirrored for
+  right-to-left UIs. `tessaly_render::UiRenderer` draws it. The built-in
+  font is Hack. The `tessaly` crate re-exports it as `ui`.
 
 ### Rendering
 
