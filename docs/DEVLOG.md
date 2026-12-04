@@ -4,6 +4,17 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: An example on every crate's front page (M6, RFC 0015)
+
+- RFC 0015 asks every crate's documentation to say what the crate is for
+  and show a short example that compiles as a doc test. `tessaly`,
+  `tessaly_math`, `tessaly_anim`, `tessaly_assets`, `tessaly_ui`,
+  `tessaly_rhi`, `tessaly_render`, `tessaly_shader` and both RHI backends
+  gained one; the facade's opens a device with `AnyDevice` and spawns an
+  entity. Examples that need a GPU or `slangc` are compiled but not run.
+- `tessaly_core` follows with its error type, and `tessaly_platform` is
+  still a placeholder.
+
 ## 2026-12-04: A Direct3D 12 backend (M6, RFC 0013)
 
 - New crate `tessaly_rhi_d3d12` implements the RHI on Direct3D 12 with
