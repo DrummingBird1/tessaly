@@ -4,6 +4,28 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Vulkan stays the default on Windows (M6, RFC 0013)
+
+- RFC 0013 lets Direct3D 12 become the default on Windows only if its GPU
+  time per pass is within 10% of Vulkan's on the atrium and Sponza. It is
+  not yet. Release builds on an RTX 4070 SUPER, GPU time per frame
+  averaged over ten samples of 600 frames:
+
+  | Scene | Pass | Vulkan | Direct3D 12 |
+  |---|---|---|---|
+  | Atrium | frame | 0.42 ms | 0.56 ms |
+  | Atrium | scene | 0.35 ms | 0.49 ms |
+  | `pbr` example | scene | 0.21 ms | 0.26 ms |
+  | Sponza | frame | 0.66 ms | 0.99 ms |
+  | Sponza | scene (last sample) | 0.52 ms | 0.79 ms |
+
+  Shadows, light culling and tone mapping cost the same on both; the
+  difference is in the forward scene pass. Both backends use the same
+  sampler settings, block-compressed textures and `-O2` shaders, so the
+  cause is still open; finding it is part of M6's performance work.
+- `Backend::Auto` therefore keeps choosing Vulkan. The image tests already
+  pass on both backends, on the GPU and on WARP in CI.
+
 ## 2026-12-04: An example on every crate's front page (M6, RFC 0015)
 
 - RFC 0015 asks every crate's documentation to say what the crate is for
