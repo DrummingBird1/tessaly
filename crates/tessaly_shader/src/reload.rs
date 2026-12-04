@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use tessaly_core::watch::{FileWatcher, WatchError};
+use tessaly_core::watch::FileWatcher;
 
 use crate::compiler::{CompileOptions, CompiledShader, Compiler};
 use crate::manifest;
@@ -38,10 +38,7 @@ pub struct ShaderReloader {
 
 impl ShaderReloader {
     /// Starts watching `dir`.
-    pub fn new(
-        compiler: Compiler,
-        dir: impl Into<PathBuf>,
-    ) -> std::result::Result<Self, WatchError> {
+    pub fn new(compiler: Compiler, dir: impl Into<PathBuf>) -> Result<Self> {
         let dir = dir.into();
         let mut watcher = FileWatcher::new()?;
         watcher.watch(&dir)?;

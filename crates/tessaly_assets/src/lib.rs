@@ -44,7 +44,9 @@ pub use data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
     NodeData, SceneData, SkinData, SkinWeights, Submesh, TextureData, TextureFormat, Vertex,
 };
-pub use error::{AssetError, Result};
+#[allow(deprecated)]
+pub use error::AssetError;
+pub use error::{Error, Result};
 pub use gltf_import::{import_gltf, import_gltf_slice};
 pub use ktx2::{read_ktx2, write_ktx2};
 pub use process::{generate_mips, generate_normals, generate_tangents};

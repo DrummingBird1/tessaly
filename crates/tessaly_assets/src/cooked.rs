@@ -13,7 +13,7 @@ use crate::data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
     NodeData, SceneData, SkinData, SkinWeights, Submesh, Vertex,
 };
-use crate::error::{AssetError, Result};
+use crate::error::{Error, Result};
 use crate::ktx2::{read_ktx2, write_ktx2};
 
 const MAGIC: [u8; 4] = *b"TSCN";
@@ -153,9 +153,10 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
     }
     let version = r.u32()?;
     if version != FORMAT_VERSION {
-        return Err(invalid(format!(
-            "format version {version}, expected {FORMAT_VERSION}; cook the asset again"
-        )));
+        return Err(Error::CookedVersion {
+            found: version,
+            expected: FORMAT_VERSION,
+        });
     }
 
     let mut scene = SceneData::default();
@@ -371,8 +372,8 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
     Ok(scene)
 }
 
-fn invalid(message: impl Into<String>) -> AssetError {
-    AssetError::InvalidCooked(message.into())
+fn invalid(message: impl Into<String>) -> Error {
+    Error::InvalidCooked(message.into())
 }
 
 struct Writer(Vec<u8>);

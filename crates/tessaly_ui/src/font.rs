@@ -1,5 +1,6 @@
 //! Fonts and the order they are tried in.
 
+use crate::Error;
 use std::sync::Arc;
 
 use ab_glyph::{Font as _, FontVec};
@@ -8,18 +9,6 @@ use ab_glyph::{Font as _, FontVec};
 /// the engine so that text always renders. MIT and Bitstream Vera licensed
 /// (`fonts/Hack-LICENSE.txt` in this crate).
 pub const DEFAULT_FONT: &[u8] = include_bytes!("../fonts/Hack-Regular.ttf");
-
-/// Why a font could not be loaded.
-#[derive(Debug)]
-pub struct FontError(String);
-
-impl std::fmt::Display for FontError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for FontError {}
 
 /// A TrueType or OpenType font, cheap to clone.
 ///
@@ -40,13 +29,12 @@ impl std::fmt::Debug for Font {
 impl Font {
     /// Loads the first face of a `.ttf` or `.otf` file. A `Vec<u8>` is
     /// kept without copying it.
-    pub fn from_bytes(data: impl Into<Vec<u8>>) -> Result<Self, FontError> {
+    pub fn from_bytes(data: impl Into<Vec<u8>>) -> crate::Result<Self> {
         let data: Vec<u8> = data.into();
         if harfrust::FontRef::new(&data).is_err() {
-            return Err(FontError("not a TrueType or OpenType font".to_owned()));
+            return Err(Error::Font("not a TrueType or OpenType font".to_owned()));
         }
-        let raster = FontVec::try_from_vec(data)
-            .map_err(|e| FontError(format!("cannot read the font: {e}")))?;
+        let raster = FontVec::try_from_vec(data).map_err(|e| Error::Font(e.to_string()))?;
         Ok(Self {
             raster: Arc::new(raster),
         })

@@ -32,11 +32,15 @@
 //! ```
 
 mod atlas;
+mod error;
 mod font;
 pub mod text;
 mod ui;
 
 pub use atlas::{ATLAS_SIZE, AtlasGlyph, GlyphAtlas};
-pub use font::{DEFAULT_FONT, Font, FontError, Fonts};
+#[allow(deprecated)]
+pub use error::FontError;
+pub use error::{Error, Result};
+pub use font::{DEFAULT_FONT, Font, Fonts};
 pub use text::{Align, PlacedGlyph, TextLayout, TextStyle, layout};
 pub use ui::{Anchor, Color, Style, TextEditResponse, Ui, UiInput, UiKey, UiOutput, UiVertex};
