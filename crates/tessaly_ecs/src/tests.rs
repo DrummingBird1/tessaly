@@ -4,8 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tessaly_jobs::JobSystem;
 
 use crate::{
-    Added, Changed, Entity, EventCursor, Events, NoSuchEntity, Schedule, System, With, Without,
-    World,
+    Added, Changed, Entity, Error, EventCursor, Events, Schedule, System, With, Without, World,
 };
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -92,7 +91,7 @@ fn insert_and_remove_move_between_archetypes() {
     assert_eq!(world.remove::<Pos>(b), Some(Pos(2.0)));
     assert!(world.contains(b));
     world.despawn(b);
-    assert_eq!(world.insert(b, Pos(0.0)), Err(NoSuchEntity(b)));
+    assert_eq!(world.insert(b, Pos(0.0)), Err(Error::NoSuchEntity(b)));
 }
 
 #[test]
@@ -640,8 +639,7 @@ mod hierarchy {
     use tessaly_math::{Transform, Vec3};
 
     use crate::{
-        Children, GlobalTransform, HierarchyError, Parent, Schedule, System, World,
-        propagate_transforms,
+        Children, Error, GlobalTransform, Parent, Schedule, System, World, propagate_transforms,
     };
 
     fn at(x: f32) -> Transform {
@@ -667,8 +665,8 @@ mod hierarchy {
         assert!(world.get::<Children>(a).is_none());
         assert_eq!(world.get::<Children>(b).unwrap().as_slice(), [c]);
 
-        assert_eq!(world.set_parent(b, c), Err(HierarchyError::Cycle));
-        assert_eq!(world.set_parent(b, b), Err(HierarchyError::Cycle));
+        assert_eq!(world.set_parent(b, c), Err(Error::HierarchyCycle));
+        assert_eq!(world.set_parent(b, b), Err(Error::HierarchyCycle));
         assert_eq!(world.remove_parent(c), Some(b));
         assert!(!world.has::<Children>(b) && !world.has::<Parent>(c));
     }
@@ -777,9 +775,7 @@ mod scenes {
     use serde::{Deserialize, Serialize};
     use tessaly_math::{Transform, Vec3};
 
-    use crate::{
-        Children, Entity, MapEntities, Parent, SceneError, SceneRegistry, StableId, World,
-    };
+    use crate::{Children, Entity, Error, MapEntities, Parent, SceneRegistry, StableId, World};
 
     #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
     struct Health {
@@ -898,7 +894,7 @@ mod scenes {
         let registry = registry();
         let unknown = r#"(entities: [(id: 1, components: {"game::Mana": 5})])"#;
         let err = World::new().load_scene(&registry, unknown).unwrap_err();
-        assert!(matches!(err, SceneError::Parse(_)));
+        assert!(matches!(err, Error::SceneParse { .. }));
         assert!(err.to_string().contains("game::Mana"), "{err}");
 
         let bad_value =
@@ -908,7 +904,7 @@ mod scenes {
         let twice = r#"(entities: [(id: 1, components: {}), (id: 1, components: {})])"#;
         assert!(matches!(
             World::new().load_scene(&registry, twice),
-            Err(SceneError::DuplicateId(1))
+            Err(Error::DuplicateId(1))
         ));
 
         // Loading the same scene twice into one world reuses its IDs.
@@ -917,7 +913,7 @@ mod scenes {
         world.load_scene(&registry, one).unwrap();
         assert!(matches!(
             world.load_scene(&registry, one),
-            Err(SceneError::DuplicateId(4))
+            Err(Error::DuplicateId(4))
         ));
     }
 

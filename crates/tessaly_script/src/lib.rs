@@ -22,6 +22,7 @@
 //! a run is reproducible. A script that traps or runs out of fuel is
 //! disabled and logged; the others keep running.
 
+mod error;
 mod host;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -35,6 +36,10 @@ use wasmtime::component::{Component, Linker};
 use wasmtime::{Config, Engine, Store};
 
 use crate::host::{HostState, bindings::Script as Bindings};
+
+#[allow(deprecated)]
+pub use error::ScriptError;
+pub use error::{Error, Result};
 
 /// Instructions a script may run per call before it is stopped, so an
 /// endless loop becomes an error instead of a hang.
@@ -68,24 +73,6 @@ pub struct ScriptInput {
     pub keys: HashSet<String>,
 }
 
-/// An error from compiling or starting scripts.
-#[derive(Debug)]
-pub struct ScriptError(String);
-
-impl std::fmt::Display for ScriptError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ScriptError {}
-
-impl From<wasmtime::Error> for ScriptError {
-    fn from(error: wasmtime::Error) -> Self {
-        Self(format!("{error:#}"))
-    }
-}
-
 /// A running script.
 struct Instance {
     path: String,
@@ -103,7 +90,7 @@ pub struct ScriptHost {
     project: PathBuf,
     registry: Arc<SceneRegistry>,
     /// Compiled components by path, or why they failed to compile.
-    components: HashMap<String, Result<Component, String>>,
+    components: HashMap<String, Result<Component>>,
     /// Instances by stable ID, in the order they run.
     instances: BTreeMap<u64, Instance>,
     collisions: EventCursor<CollisionEvent>,
@@ -124,7 +111,7 @@ impl std::fmt::Debug for ScriptHost {
 impl ScriptHost {
     /// A host for the scripts of the project in `project`, reading and
     /// writing components through `registry`.
-    pub fn new(project: impl AsRef<Path>, registry: SceneRegistry) -> Result<Self, ScriptError> {
+    pub fn new(project: impl AsRef<Path>, registry: SceneRegistry) -> Result<Self> {
         let mut config = Config::new();
         // Same results on every machine: NaNs have one bit pattern and
         // relaxed SIMD picks one behaviour. Threads are not built in.
@@ -174,13 +161,13 @@ impl ScriptHost {
     }
 
     /// The scripts that failed to compile, with the reasons.
-    pub fn errors(&self) -> Vec<(&str, &str)> {
+    pub fn errors(&self) -> Vec<(&str, &Error)> {
         let mut errors: Vec<_> = self
             .components
             .iter()
-            .filter_map(|(path, result)| Some((path.as_str(), result.as_ref().err()?.as_str())))
+            .filter_map(|(path, result)| Some((path.as_str(), result.as_ref().err()?)))
             .collect();
-        errors.sort_unstable();
+        errors.sort_unstable_by_key(|(path, _)| *path);
         errors
     }
 
@@ -286,7 +273,11 @@ impl ScriptHost {
                 }
                 Err(err) => {
                     log::error!("cannot start script {path}: {err:#}");
-                    self.components.insert(path, Err(format!("{err:#}")));
+                    let error = Error::Compile {
+                        path: PathBuf::from(&path),
+                        message: format!("{err:#}"),
+                    };
+                    self.components.insert(path, Err(error));
                 }
             }
         }
@@ -298,9 +289,16 @@ impl ScriptHost {
         let project = &self.project;
         let result = self.components.entry(path.to_owned()).or_insert_with(|| {
             let file = project.join(path);
-            let compiled = std::fs::read(&file)
-                .map_err(|e| format!("cannot read {}: {e}", file.display()))
-                .and_then(|bytes| Component::new(engine, bytes).map_err(|e| format!("{e:#}")));
+            let compiled = match std::fs::read(&file) {
+                Ok(bytes) => Component::new(engine, bytes).map_err(|e| Error::Compile {
+                    path: PathBuf::from(path),
+                    message: format!("{e:#}"),
+                }),
+                Err(err) => Err(Error::Read {
+                    path: file,
+                    source: Arc::new(err),
+                }),
+            };
             match &compiled {
                 Ok(_) => log::info!("compiled script {path}"),
                 Err(err) => log::error!("script {path}: {err}"),

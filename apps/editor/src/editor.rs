@@ -580,7 +580,7 @@ impl Editor {
             .map(|s| {
                 s.errors()
                     .into_iter()
-                    .map(|(a, b)| (a.to_owned(), b.to_owned()))
+                    .map(|(path, error)| (path.to_owned(), error.to_string()))
                     .collect()
             })
             .unwrap_or_default()
@@ -839,10 +839,9 @@ impl Editor {
                 let errors = self.script_errors();
                 if !errors.is_empty() {
                     let text = format!("{} script(s) failed to load", errors.len());
-                    let reasons: Vec<String> = errors
-                        .iter()
-                        .map(|(path, reason)| format!("{path}: {reason}"))
-                        .collect();
+                    // Each reason names its script.
+                    let reasons: Vec<&str> =
+                        errors.iter().map(|(_, reason)| reason.as_str()).collect();
                     ui.label(RichText::new(text).color(Color32::from_rgb(240, 90, 80)))
                         .on_hover_text(reasons.join(
                             "

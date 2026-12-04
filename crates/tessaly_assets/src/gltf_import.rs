@@ -10,12 +10,12 @@ use crate::data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
     NodeData, SceneData, SkinData, SkinWeights, Submesh, TextureData, TextureFormat, Vertex,
 };
-use crate::error::{AssetError, Result};
+use crate::error::{Error, Result};
 use crate::process::{generate_mips, generate_normals, generate_tangents};
 
 /// Imports a glTF file and the buffers and images it references.
 pub fn import_gltf(path: impl AsRef<Path>) -> Result<SceneData> {
-    let (document, buffers, images) = gltf::import(path)?;
+    let (document, buffers, images) = gltf::import(path).map_err(Error::gltf)?;
     Importer::new(&document, &buffers, &images).run()
 }
 
@@ -24,7 +24,7 @@ pub fn import_gltf(path: impl AsRef<Path>) -> Result<SceneData> {
 /// stored in buffer views, as they are in most `.glb` files. Use
 /// [`import_gltf`] for `.gltf` files with images given as URIs.
 pub fn import_gltf_slice(bytes: &[u8]) -> Result<SceneData> {
-    let (document, buffers, images) = gltf::import_slice(bytes)?;
+    let (document, buffers, images) = gltf::import_slice(bytes).map_err(Error::gltf)?;
     Importer::new(&document, &buffers, &images).run()
 }
 
@@ -96,7 +96,7 @@ impl<'a> Importer<'a> {
             .joints()
             .map(|joint| {
                 self.nodes.get(&joint.index()).copied().ok_or_else(|| {
-                    AssetError::Unsupported(format!(
+                    Error::Unsupported(format!(
                         "skin {name:?}: joint {} is not in the scene",
                         joint.index()
                     ))
@@ -109,14 +109,14 @@ impl<'a> Importer<'a> {
             None => vec![Mat4::IDENTITY; joints.len()],
         };
         if inverse_bind.len() != joints.len() {
-            return Err(AssetError::Unsupported(format!(
+            return Err(Error::Unsupported(format!(
                 "skin {name:?}: {} joints but {} inverse bind matrices",
                 joints.len(),
                 inverse_bind.len()
             )));
         }
         if joints.len() > usize::from(u16::MAX) {
-            return Err(AssetError::Unsupported(format!(
+            return Err(Error::Unsupported(format!(
                 "skin {name:?}: more than 65535 joints"
             )));
         }
@@ -283,7 +283,7 @@ impl<'a> Importer<'a> {
     ) -> Result<(Vec<Vertex>, Vec<u32>, Vec<SkinWeights>)> {
         let reader = primitive.reader(|buffer| Some(&self.buffers[buffer.index()].0[..]));
         let positions = reader.read_positions().ok_or_else(|| {
-            AssetError::Unsupported(format!("mesh {mesh_name:?}: a primitive has no positions"))
+            Error::Unsupported(format!("mesh {mesh_name:?}: a primitive has no positions"))
         })?;
         let mut vertices: Vec<Vertex> = positions
             .map(|position| Vertex {
@@ -297,7 +297,7 @@ impl<'a> Importer<'a> {
         };
         if !indices.len().is_multiple_of(3) || indices.iter().any(|&i| i as usize >= vertices.len())
         {
-            return Err(AssetError::Unsupported(format!(
+            return Err(Error::Unsupported(format!(
                 "mesh {mesh_name:?}: invalid triangle indices"
             )));
         }
@@ -346,7 +346,7 @@ impl<'a> Importer<'a> {
             _ => Vec::new(),
         };
         if !skin.is_empty() && skin.len() != vertices.len() {
-            return Err(AssetError::Unsupported(format!(
+            return Err(Error::Unsupported(format!(
                 "mesh {mesh_name:?}: {} vertices but {} skin weights",
                 vertices.len(),
                 skin.len()
@@ -403,7 +403,7 @@ impl<'a> Importer<'a> {
         }
         let image = &self.images[image_index];
         let rgba = to_rgba8(image).ok_or_else(|| {
-            AssetError::Unsupported(format!(
+            Error::Unsupported(format!(
                 "image {image_index}: pixel format {:?}",
                 image.format
             ))

@@ -143,6 +143,19 @@ fn missing_and_broken_files_are_reported() {
         .map(|(path, _)| path.to_owned())
         .collect();
     assert_eq!(errors, ["broken.wav", "missing.wav"]);
+    let audio = audio(&mut world);
+    let errors = audio.errors();
+    assert!(
+        matches!(errors[0].1, tessaly_audio::Error::Decode { path: Some(path), .. } if path.ends_with("broken.wav")),
+        "{:?}",
+        errors[0].1
+    );
+    assert!(
+        matches!(errors[1].1, tessaly_audio::Error::Read { .. }),
+        "{:?}",
+        errors[1].1
+    );
+    assert!(errors[0].1.to_string().starts_with("broken.wav: "));
 }
 
 #[test]

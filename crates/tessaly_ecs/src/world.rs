@@ -1,5 +1,6 @@
 //! The world: every entity, its components, and global resources.
 
+use crate::Error;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::fmt;
@@ -11,18 +12,6 @@ use crate::entity::{Entities, Entity, Location};
 use crate::hierarchy::{Children, Parent};
 use crate::query::{Fetcher, Query, QueryData, QueryFilter, ReadOnlyQueryData, access_of, matches};
 use crate::storage::{AnyColumn, Archetype, Ticks, downcast_mut, new_column};
-
-/// The entity does not exist: it was never spawned, or it was despawned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NoSuchEntity(pub Entity);
-
-impl fmt::Display for NoSuchEntity {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "entity {:?} does not exist", self.0)
-    }
-}
-
-impl std::error::Error for NoSuchEntity {}
 
 /// Stores entities and their components, grouped into archetypes by
 /// component set, plus resources: global values with one instance per type.
@@ -296,8 +285,11 @@ impl World {
     }
 
     /// Adds a component to an entity, or replaces the one it has.
-    pub fn insert<T: Component>(&mut self, entity: Entity, value: T) -> Result<(), NoSuchEntity> {
-        let location = self.entities.location(entity).ok_or(NoSuchEntity(entity))?;
+    pub fn insert<T: Component>(&mut self, entity: Entity, value: T) -> crate::Result<()> {
+        let location = self
+            .entities
+            .location(entity)
+            .ok_or(Error::NoSuchEntity(entity))?;
         let tick = self.change_tick;
         if let Some((column, ticks)) =
             self.archetypes[location.archetype].column_and_ticks_mut::<T>()

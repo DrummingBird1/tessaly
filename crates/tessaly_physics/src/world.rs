@@ -1,6 +1,7 @@
 //! The [`Physics`] resource and [`step_physics`], which keeps it in step
 //! with the ECS.
 
+use crate::{Error, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
@@ -39,28 +40,6 @@ impl Default for PhysicsSettings {
         }
     }
 }
-
-/// Something the physics backend refused.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PhysicsError {
-    message: String,
-}
-
-impl PhysicsError {
-    fn new(error: impl fmt::Display) -> Self {
-        Self {
-            message: error.to_string(),
-        }
-    }
-}
-
-impl fmt::Display for PhysicsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for PhysicsError {}
 
 /// What the world remembers about the body of one entity.
 struct Body {
@@ -121,7 +100,7 @@ impl fmt::Debug for Physics {
 
 impl Physics {
     /// A world whose steps run on Jolt's own worker threads.
-    pub fn new(settings: PhysicsSettings) -> Result<Self, PhysicsError> {
+    pub fn new(settings: PhysicsSettings) -> Result<Self> {
         Self::from_world_settings(settings, jolt_settings(&settings))
     }
 
@@ -131,24 +110,26 @@ impl Physics {
     pub fn with_jobs(
         settings: PhysicsSettings,
         jobs: Arc<tessaly_jobs::JobSystem>,
-    ) -> Result<Self, PhysicsError> {
+    ) -> Result<Self> {
         let world_settings = jolt_settings(&settings).job_system(Arc::new(EngineJobs::new(jobs)));
         Self::from_world_settings(settings, world_settings)
     }
 
     /// A world that runs every step on the calling thread.
-    pub fn single_threaded(settings: PhysicsSettings) -> Result<Self, PhysicsError> {
+    pub fn single_threaded(settings: PhysicsSettings) -> Result<Self> {
         Self::from_world_settings(settings, jolt_settings(&settings).single_threaded())
     }
 
     fn from_world_settings(
         settings: PhysicsSettings,
         world_settings: jolt::WorldSettings,
-    ) -> Result<Self, PhysicsError> {
+    ) -> Result<Self> {
         if !settings.fixed_timestep.is_finite() || settings.fixed_timestep <= 0.0 {
-            return Err(PhysicsError::new("the fixed timestep must be positive"));
+            return Err(Error::InvalidSettings(
+                "the fixed timestep must be positive".to_owned(),
+            ));
         }
-        let mut world = jolt::PhysicsWorld::new(world_settings).map_err(PhysicsError::new)?;
+        let mut world = jolt::PhysicsWorld::new(world_settings).map_err(Error::backend)?;
         world.set_event_settings(jolt::EventSettings::default().contacts(true));
         Ok(Self {
             world,
@@ -186,10 +167,10 @@ impl Physics {
     }
 
     /// Changes gravity.
-    pub fn set_gravity(&mut self, gravity: Vec3) -> Result<(), PhysicsError> {
+    pub fn set_gravity(&mut self, gravity: Vec3) -> Result<()> {
         self.world
             .set_gravity(to_jolt(gravity))
-            .map_err(PhysicsError::new)?;
+            .map_err(Error::backend)?;
         self.settings.gravity = gravity;
         Ok(())
     }
@@ -217,15 +198,14 @@ impl Physics {
 
     /// Applies an impulse (kilogram metres per second) at the centre of mass
     /// of the entity's dynamic body, waking it.
-    pub fn apply_impulse(&mut self, entity: Entity, impulse: Vec3) -> Result<(), PhysicsError> {
+    pub fn apply_impulse(&mut self, entity: Entity, impulse: Vec3) -> Result<()> {
         let id = self
             .bodies
             .get(&entity)
             .map(|b| b.id)
-            .ok_or_else(|| PhysicsError::new(format!("{entity:?} has no body")))?;
-        let mut body = self.world.body_mut(id).map_err(PhysicsError::new)?;
-        body.add_impulse(to_jolt(impulse))
-            .map_err(PhysicsError::new)
+            .ok_or(Error::NoBody(entity))?;
+        let mut body = self.world.body_mut(id).map_err(Error::backend)?;
+        body.add_impulse(to_jolt(impulse)).map_err(Error::backend)
     }
 
     /// Consumes elapsed time and returns how many fixed steps to run.
@@ -334,7 +314,7 @@ impl Physics {
         world: &World,
         entity: Entity,
         (rigid_body_tick, collider_tick): (Tick, Tick),
-    ) -> Result<(), PhysicsError> {
+    ) -> Result<()> {
         let rigid_body = *world.get::<RigidBody>(entity).expect("queried");
         let collider = world.get::<Collider>(entity).expect("queried");
         let local = *world.get::<Transform>(entity).expect("queried");
@@ -370,7 +350,7 @@ impl Physics {
         let id = self
             .world
             .create_body(&shape, &settings)
-            .map_err(PhysicsError::new)?;
+            .map_err(Error::backend)?;
         self.entities.insert(id, entity);
         self.bodies.insert(
             entity,
@@ -667,7 +647,7 @@ fn world_pose(world: &World, entity: Entity) -> Option<Transform> {
     Some(pose)
 }
 
-fn build_shape(collider: &Collider, scale: Vec3) -> Result<jolt::Shape, PhysicsError> {
+fn build_shape(collider: &Collider, scale: Vec3) -> Result<jolt::Shape> {
     let shape = match collider {
         Collider::Box { half_extents } => jolt::Shape::new_box(to_jolt(*half_extents)),
         Collider::Sphere { radius } => jolt::Shape::new_sphere(*radius),
@@ -691,11 +671,11 @@ fn build_shape(collider: &Collider, scale: Vec3) -> Result<jolt::Shape, PhysicsE
             jolt::Shape::new_mesh(&vertices, triangles).map(|(shape, _dropped)| shape)
         }
     }
-    .map_err(PhysicsError::new)?;
+    .map_err(Error::backend)?;
     if scale == Vec3::ONE {
         Ok(shape)
     } else {
-        jolt::Shape::new_scaled(&shape, to_jolt(scale)).map_err(PhysicsError::new)
+        jolt::Shape::new_scaled(&shape, to_jolt(scale)).map_err(Error::backend)
     }
 }
 

@@ -22,6 +22,7 @@
 //! version control shows small diffs. Inside a scene, entity references
 //! (such as a [`Parent`]) are written as stable IDs.
 
+use crate::Error;
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -31,7 +32,7 @@ use serde::ser::{SerializeMap, SerializeStruct};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tessaly_math::Transform;
 
-use crate::reflect::{self, EnumAt, ReflectError, Value};
+use crate::reflect::{self, EnumAt, Value};
 use crate::{Component, Entity, Name, Parent, World};
 
 /// An ID that identifies an entity across saves and loads, and later across
@@ -271,11 +272,11 @@ impl SceneRegistry {
         self.registrations.iter().map(|r| r.name)
     }
 
-    fn registration(&self, name: &str) -> Result<&Registration, ReflectError> {
+    fn registration(&self, name: &str) -> crate::Result<&Registration> {
         self.by_name
             .get(name)
             .map(|&index| &self.registrations[index])
-            .ok_or_else(|| ReflectError::new(format!("{name} is not a registered component")))
+            .ok_or_else(|| Error::reflect(format!("{name} is not a registered component")))
     }
 
     /// The registered components `entity` has, in registration order.
@@ -302,7 +303,7 @@ impl SceneRegistry {
         world: &World,
         entity: Entity,
         name: &str,
-    ) -> Result<Option<Value>, ReflectError> {
+    ) -> crate::Result<Option<Value>> {
         let registration = self.registration(name)?;
         let mut map = |e: Entity| {
             world
@@ -324,17 +325,15 @@ impl SceneRegistry {
         entity: Entity,
         name: &str,
         value: &Value,
-    ) -> Result<(), ReflectError> {
+    ) -> crate::Result<()> {
         let registration = self.registration(name)?;
         if !world.contains(entity) {
-            return Err(ReflectError::new(format!(
-                "entity {entity:?} does not exist"
-            )));
+            return Err(Error::reflect(format!("entity {entity:?} does not exist")));
         }
         let loaded = (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
             reflect::deserializer(value, None),
         ))
-        .map_err(|e| ReflectError::new(e.to_string()))?;
+        .map_err(|e| Error::reflect(e.to_string()))?;
         Self::insert_loaded(registration, world, entity, loaded);
         Ok(())
     }
@@ -346,7 +345,7 @@ impl SceneRegistry {
         world: &World,
         entity: Entity,
         name: &str,
-    ) -> Result<Option<String>, ReflectError> {
+    ) -> crate::Result<Option<String>> {
         let registration = self.registration(name)?;
         let mut map = |e: Entity| {
             world
@@ -356,7 +355,7 @@ impl SceneRegistry {
         match (registration.save)(world, entity, &mut map) {
             Some(saved) => ron::to_string(&saved)
                 .map(Some)
-                .map_err(|e| ReflectError::new(e.to_string())),
+                .map_err(|e| Error::reflect(e.to_string())),
             None => Ok(None),
         }
     }
@@ -369,22 +368,20 @@ impl SceneRegistry {
         entity: Entity,
         name: &str,
         text: &str,
-    ) -> Result<(), ReflectError> {
+    ) -> crate::Result<()> {
         let registration = self.registration(name)?;
         if !world.contains(entity) {
-            return Err(ReflectError::new(format!(
-                "entity {entity:?} does not exist"
-            )));
+            return Err(Error::reflect(format!("entity {entity:?} does not exist")));
         }
         let mut deserializer =
-            ron::Deserializer::from_str(text).map_err(|e| ReflectError::new(e.to_string()))?;
+            ron::Deserializer::from_str(text).map_err(|e| Error::reflect(e.to_string()))?;
         let loaded = (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
             &mut deserializer,
         ))
-        .map_err(|e| ReflectError::new(e.to_string()))?;
+        .map_err(|e| Error::reflect(e.to_string()))?;
         deserializer
             .end()
-            .map_err(|e| ReflectError::new(e.to_string()))?;
+            .map_err(|e| Error::reflect(e.to_string()))?;
         Self::insert_loaded(registration, world, entity, loaded);
         Ok(())
     }
@@ -407,13 +404,13 @@ impl SceneRegistry {
 
     /// The enums inside a value of the component `name`, with the names of
     /// their variants; see [`reflect::enum_variants`].
-    pub fn enum_variants(&self, name: &str, value: &Value) -> Result<Vec<EnumAt>, ReflectError> {
+    pub fn enum_variants(&self, name: &str, value: &Value) -> crate::Result<Vec<EnumAt>> {
         let registration = self.registration(name)?;
         let found = std::cell::RefCell::new(Vec::new());
         (registration.load)(&mut <dyn erased_serde::Deserializer>::erase(
             reflect::deserializer(value, Some(&found)),
         ))
-        .map_err(|e| ReflectError::new(e.to_string()))?;
+        .map_err(|e| Error::reflect(e.to_string()))?;
         Ok(found.into_inner())
     }
 
@@ -425,7 +422,7 @@ impl SceneRegistry {
         world: &mut World,
         entity: Entity,
         name: &str,
-    ) -> Result<(), ReflectError> {
+    ) -> crate::Result<()> {
         let registration = self.registration(name)?;
         match registration.default {
             Some(default) if world.contains(entity) => {
@@ -456,30 +453,9 @@ impl fmt::Debug for SceneRegistry {
     }
 }
 
-/// Why a scene could not be loaded.
-#[derive(Debug)]
-pub enum SceneError {
-    /// The text is not a valid scene, or a component value does not match
-    /// its type. Unknown component names are reported here too.
-    Parse(ron::error::SpannedError),
-    /// The scene lists a stable ID twice, or one that an entity in the world
-    /// already has.
-    DuplicateId(u64),
-    /// Writing the scene failed.
-    Write(ron::Error),
-}
-
-impl fmt::Display for SceneError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Parse(e) => write!(f, "invalid scene: {e}"),
-            Self::DuplicateId(id) => write!(f, "stable ID {id} is used twice"),
-            Self::Write(e) => write!(f, "could not write the scene: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for SceneError {}
+/// The old name of [`Error`].
+#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
+pub type SceneError = Error;
 
 struct SceneOut<'a> {
     entities: Vec<EntityOut<'a>>,
@@ -522,7 +498,7 @@ impl Serialize for EntityOut<'_> {
 impl World {
     /// Writes every entity that has a registered component as a RON scene.
     /// Entities without a [`StableId`] get one first.
-    pub fn save_scene(&mut self, registry: &SceneRegistry) -> Result<String, SceneError> {
+    pub fn save_scene(&mut self, registry: &SceneRegistry) -> crate::Result<String> {
         let registered: Vec<Entity> = self
             .query::<Entity>()
             .into_iter()
@@ -570,7 +546,8 @@ impl World {
             .collect();
         entities.sort_by_key(|e| e.id);
         let config = ron::ser::PrettyConfig::default();
-        ron::ser::to_string_pretty(&SceneOut { entities }, config).map_err(SceneError::Write)
+        ron::ser::to_string_pretty(&SceneOut { entities }, config)
+            .map_err(|e| Error::SceneWrite(e.to_string()))
     }
 
     /// Adds the entities of a RON scene written by
@@ -580,10 +557,14 @@ impl World {
         &mut self,
         registry: &SceneRegistry,
         text: &str,
-    ) -> Result<Vec<Entity>, SceneError> {
+    ) -> crate::Result<Vec<Entity>> {
         let scene = ron::Options::default()
             .from_str_seed(text, SceneSeed { registry })
-            .map_err(SceneError::Parse)?;
+            .map_err(|e| Error::SceneParse {
+                message: e.code.to_string(),
+                line: e.span.start.line,
+                column: e.span.start.col,
+            })?;
 
         let mut taken: HashSet<u64> = self
             .query::<&StableId>()
@@ -592,7 +573,7 @@ impl World {
             .collect();
         for entity in &scene {
             if !taken.insert(entity.id) {
-                return Err(SceneError::DuplicateId(entity.id));
+                return Err(Error::DuplicateId(entity.id));
             }
         }
         let spawned: Vec<Entity> = scene

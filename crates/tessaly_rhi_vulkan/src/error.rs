@@ -2,6 +2,7 @@ use ash::vk;
 
 /// Errors returned by the Vulkan backend.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// The Vulkan loader library could not be found or loaded.
     #[error("failed to load the Vulkan loader: {0}")]

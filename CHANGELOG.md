@@ -10,6 +10,11 @@ break the API.
 Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
 polish rounds before M6, and M6, platforms and 1.0, in progress.
 
+### API
+
+- `tessaly::Error`, which every crate's error converts into, and
+  `tessaly::prelude` (RFC 0015).
+
 ### Platforms
 
 - Shaders are compiled for Direct3D 12 as well: `tessaly-shaderc build`
@@ -28,6 +33,9 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - iOS: the `ios_app` example and `tools/ios/bundle.sh`, which builds it into
   an app bundle for the simulator or, with your own signing identity, for
   devices. Scripts run in wasmtime's Pulley interpreter on iOS.
+
+  The examples and the editor take `--backend`, and `TESSALY_BACKEND`
+  selects the backend for the examples, the editor and the image tests.
 
 ### World
 
@@ -161,6 +169,23 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   point instead of bytes: write `ShaderCode::new(ShaderModule::spirv(spv),
   "main")`, or embed compiled shaders with `include_shader!`.
   `manifest::build` takes the targets to write.
+- Each crate has one error type named `Error`, `#[non_exhaustive]`, with a
+  `Result<T>` alias (RFC 0015). The old names stay as deprecated aliases
+  until 1.0: `AssetError`, `DecodeError` (audio), `WatchError`,
+  `HierarchyError`, `ReflectError`, `SceneError`, `PhysicsError`,
+  `ScriptError` and `FontError`. Variants changed with them:
+  - `tessaly_ecs`: `NoSuchEntity` is now `Error::NoSuchEntity`,
+    `HierarchyError::Cycle` is `Error::HierarchyCycle`,
+    `SceneError::Parse` is `Error::SceneParse { message, line, column }`
+    and `SceneError::Write` is `Error::SceneWrite`.
+  - `tessaly_assets`: `Error::Gltf` holds a boxed error instead of
+    `gltf::Error`, and an old cooked file is `Error::CookedVersion`.
+  - `tessaly_audio::Audio::load` returns `Result<Sound>` instead of
+    `Result<Sound, String>`, and `Audio::errors` and `ScriptHost::errors`
+    return the errors instead of strings.
+  - `tessaly_shader::ShaderReloader::new` returns the shader crate's
+    `Result`; watch failures are `Error::Watch`.
+  - `tessaly_rhi_vulkan::Error` is `#[non_exhaustive]`.
 
 ## 0.1.0 (unreleased)
 

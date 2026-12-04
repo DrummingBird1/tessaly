@@ -64,7 +64,18 @@ In addition:
 - **Unsafe code without the GPU runs under Miri.** CI runs
   `cargo +nightly miri test` for `tessaly_jobs`; add a crate there when it
   gains `unsafe`.
+- **Breaking changes are listed.** CI runs `cargo-semver-checks` against the
+  base branch and writes the API breaks it finds to the job summary. Until
+  1.0 it only reports; note each break under "Breaking changes" in
+  `CHANGELOG.md`.
 - **Public items are documented.** `missing_docs` is on for every crate.
+- **Every crate's front page shows an example.** The crate documentation in
+  `lib.rs` says what the crate is for and has a short example that runs as
+  a doc test (or compiles, with `no_run`, when it needs a GPU or a tool).
+
+- **Public items are documented and debuggable.** The workspace denies
+  `missing_docs` and `missing_debug_implementations` (RFC 0015), so every
+  public item has rustdoc and every public type implements `Debug`.
 
 ## Running the Vulkan examples with validation
 
