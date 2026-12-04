@@ -89,6 +89,15 @@ pub struct Fetcher<'w> {
     change_tick: Tick,
 }
 
+impl std::fmt::Debug for Fetcher<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Fetcher")
+            .field("rows", &self.entities.len())
+            .field("change_tick", &self.change_tick)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'w> Fetcher<'w> {
     pub(crate) fn shared(
         types: &'w [TypeId],
@@ -545,6 +554,14 @@ pub struct Query<'w, Q: QueryData> {
     slices: Vec<(Q::Slice<'w>, RowMask)>,
 }
 
+impl<Q: QueryData> std::fmt::Debug for Query<'_, Q> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Query")
+            .field("len", &self.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'w, Q: QueryData> Query<'w, Q> {
     pub(crate) fn new(slices: Vec<(Q::Slice<'w>, RowMask)>) -> Self {
         Self { slices }
@@ -621,6 +638,12 @@ pub struct QueryIter<'w, Q: QueryData> {
     items: Option<SliceIter<'w, Q>>,
     /// Which of them pass the filter; `None` means all.
     mask: Option<std::vec::IntoIter<bool>>,
+}
+
+impl<Q: QueryData> std::fmt::Debug for QueryIter<'_, Q> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueryIter").finish_non_exhaustive()
+    }
 }
 
 impl<'w, Q: QueryData> Iterator for QueryIter<'w, Q> {
@@ -700,16 +723,40 @@ pub trait QueryFilter {
 /// Passes entities that have a `T`, without reading it.
 pub struct With<T>(PhantomData<fn() -> T>);
 
+impl<T> std::fmt::Debug for With<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "With<{}>", std::any::type_name::<T>())
+    }
+}
+
 /// Passes entities that do not have a `T`.
 pub struct Without<T>(PhantomData<fn() -> T>);
+
+impl<T> std::fmt::Debug for Without<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Without<{}>", std::any::type_name::<T>())
+    }
+}
 
 /// Passes entities whose `T` was added since the system last ran (see
 /// [`World::last_run`](crate::World::last_run)).
 pub struct Added<T>(PhantomData<fn() -> T>);
 
+impl<T> std::fmt::Debug for Added<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Added<{}>", std::any::type_name::<T>())
+    }
+}
+
 /// Passes entities whose `T` was added or written through [`Mut`] since the
 /// system last ran (see [`World::last_run`](crate::World::last_run)).
 pub struct Changed<T>(PhantomData<fn() -> T>);
+
+impl<T> std::fmt::Debug for Changed<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Changed<{}>", std::any::type_name::<T>())
+    }
+}
 
 impl<T: Component> QueryFilter for With<T> {
     fn matches_archetype(types: &[TypeId]) -> bool {

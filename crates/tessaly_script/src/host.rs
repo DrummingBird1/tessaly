@@ -18,7 +18,8 @@ use bindings::tessaly::engine::{input, physics, scene, types};
 /// and moved out afterwards.
 pub struct HostState {
     pub world: World,
-    pub input: HashSet<String>,
+    /// The keys held down, shared by every instance for one frame.
+    pub input: Arc<HashSet<String>>,
     pub time: f64,
     registry: Arc<SceneRegistry>,
     path: String,
@@ -28,7 +29,7 @@ impl HostState {
     pub fn new(registry: Arc<SceneRegistry>, path: String) -> Self {
         Self {
             world: World::new(),
-            input: HashSet::new(),
+            input: Arc::default(),
             time: 0.0,
             registry,
             path,

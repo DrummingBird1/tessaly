@@ -131,6 +131,16 @@ pub struct Models {
     placed: Vec<(Entity, Aabb)>,
 }
 
+impl std::fmt::Debug for Models {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Models")
+            .field("root", &self.root)
+            .field("models", &self.entries.len())
+            .field("placed", &self.placed.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Models {
     /// Models whose paths are relative to `root`.
     pub fn new(root: impl Into<PathBuf>) -> Self {

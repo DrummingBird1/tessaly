@@ -111,6 +111,16 @@ pub struct ScriptHost {
     time: f64,
 }
 
+impl std::fmt::Debug for ScriptHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScriptHost")
+            .field("project", &self.project)
+            .field("instances", &self.instances.len())
+            .field("fuel", &self.fuel)
+            .finish_non_exhaustive()
+    }
+}
+
 impl ScriptHost {
     /// A host for the scripts of the project in `project`, reading and
     /// writing components through `registry`.
@@ -183,6 +193,9 @@ impl ScriptHost {
     pub fn update(&mut self, world: &mut World, input: &ScriptInput, dt: f32) {
         self.time += f64::from(dt);
         self.sync(world);
+        // Copied once per frame and shared by every call.
+        let input = Arc::new(input.keys.clone());
+        let input = &input;
 
         let mut collisions = Vec::new();
         if let Some(events) = world.resource::<Events<CollisionEvent>>() {
@@ -291,7 +304,7 @@ impl ScriptHost {
     fn call(
         &mut self,
         world: &mut World,
-        input: &ScriptInput,
+        input: &Arc<HashSet<String>>,
         id: u64,
         f: impl FnOnce(&Bindings, &mut Store<HostState>) -> wasmtime::Result<()>,
     ) {
@@ -303,7 +316,7 @@ impl ScriptHost {
         }
         let state = instance.store.data_mut();
         state.world = std::mem::take(world);
-        state.input = input.keys.clone();
+        state.input = Arc::clone(input);
         state.time = self.time;
         let result = instance
             .store

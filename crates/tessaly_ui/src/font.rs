@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use ab_glyph::{Font as _, FontArc};
+use ab_glyph::{Font as _, FontVec};
 
 /// Hack, a monospaced font covering Latin, Greek and Cyrillic, built into
 /// the engine so that text always renders. MIT and Bitstream Vera licensed
@@ -22,30 +22,34 @@ impl std::fmt::Display for FontError {
 impl std::error::Error for FontError {}
 
 /// A TrueType or OpenType font, cheap to clone.
+///
+/// The file's bytes are kept once and shared by shaping and rasterizing.
 #[derive(Clone)]
 pub struct Font {
-    data: Arc<[u8]>,
-    raster: FontArc,
+    raster: Arc<FontVec>,
 }
 
 impl std::fmt::Debug for Font {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Font")
-            .field("bytes", &self.data.len())
+            .field("bytes", &self.raster.as_slice().len())
             .finish()
     }
 }
 
 impl Font {
-    /// Loads the first face of a `.ttf` or `.otf` file.
-    pub fn from_bytes(data: impl Into<Arc<[u8]>>) -> Result<Self, FontError> {
-        let data: Arc<[u8]> = data.into();
+    /// Loads the first face of a `.ttf` or `.otf` file. A `Vec<u8>` is
+    /// kept without copying it.
+    pub fn from_bytes(data: impl Into<Vec<u8>>) -> Result<Self, FontError> {
+        let data: Vec<u8> = data.into();
         if harfrust::FontRef::new(&data).is_err() {
             return Err(FontError("not a TrueType or OpenType font".to_owned()));
         }
-        let raster = FontArc::try_from_vec(data.to_vec())
+        let raster = FontVec::try_from_vec(data)
             .map_err(|e| FontError(format!("cannot read the font: {e}")))?;
-        Ok(Self { data, raster })
+        Ok(Self {
+            raster: Arc::new(raster),
+        })
     }
 
     /// The built-in font, [`DEFAULT_FONT`].
@@ -60,10 +64,10 @@ impl Font {
 
     /// The font for shaping. Parsing the table directory is cheap.
     pub(crate) fn face(&self) -> harfrust::FontRef<'_> {
-        harfrust::FontRef::new(&self.data).expect("checked when loaded")
+        harfrust::FontRef::new(self.raster.as_slice()).expect("checked when loaded")
     }
 
-    pub(crate) fn raster(&self) -> &FontArc {
+    pub(crate) fn raster(&self) -> &FontVec {
         &self.raster
     }
 

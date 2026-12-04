@@ -93,6 +93,15 @@ pub struct EguiRenderer {
     next_frame: usize,
 }
 
+impl std::fmt::Debug for EguiRenderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EguiRenderer")
+            .field("output_format", &self.output_format)
+            .field("textures", &self.textures.len())
+            .finish_non_exhaustive()
+    }
+}
+
 fn sampler_slot(filter: TextureFilter, wrap: TextureWrapMode) -> usize {
     let filter = match filter {
         TextureFilter::Linear => 0,

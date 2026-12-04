@@ -167,6 +167,12 @@ pub fn clip_time(time: f32, duration: f32, looping: bool) -> f32 {
 /// The value of a channel at `time` seconds: before the first keyframe it
 /// holds the first value, after the last the last. Rotations come out as
 /// unit quaternions.
+///
+/// # Panics
+///
+/// If the channel has no keyframes, or fewer values than its keyframes
+/// need. Imported and cooked scenes never have such channels; [`apply`]
+/// skips them.
 pub fn sample_channel(channel: &ChannelData, time: f32) -> Vec4 {
     let times = &channel.times;
     let cubic = channel.interpolation == Interpolation::CubicSpline;
@@ -213,6 +219,16 @@ pub fn sample_channel(channel: &ChannelData, time: f32) -> Vec4 {
     finish(channel, v)
 }
 
+/// Whether the channel has keyframes, and the values they need.
+fn has_keyframes(channel: &ChannelData) -> bool {
+    let per_key = if channel.interpolation == Interpolation::CubicSpline {
+        3
+    } else {
+        1
+    };
+    !channel.times.is_empty() && channel.values.len() >= channel.times.len() * per_key
+}
+
 /// Normalizes rotations.
 fn finish(channel: &ChannelData, v: Vec4) -> Vec4 {
     if channel.property == AnimatedProperty::Rotation {
@@ -224,12 +240,16 @@ fn finish(channel: &ChannelData, v: Vec4) -> Vec4 {
 }
 
 /// Writes the values of `animation` at `time` into `locals`, one transform
-/// per node. Properties the animation does not drive keep their values.
+/// per node. Properties the animation does not drive keep their values, and
+/// so do the properties of channels without keyframes.
 pub fn apply(animation: &AnimationData, time: f32, locals: &mut [Transform]) {
     for channel in &animation.channels {
         let Some(local) = locals.get_mut(channel.node as usize) else {
             continue;
         };
+        if !has_keyframes(channel) {
+            continue;
+        }
         let v = sample_channel(channel, time);
         match channel.property {
             AnimatedProperty::Translation => local.translation = v.truncate(),
@@ -393,6 +413,31 @@ mod tests {
         for s in [0.1, 0.3, 0.7] {
             assert!((sample_channel(&straight, s).x - s).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn channels_without_keyframes_are_skipped() {
+        let empty = ChannelData {
+            times: Vec::new(),
+            ..channel(AnimatedProperty::Scale, Interpolation::Linear, Vec::new())
+        };
+        let short = channel(
+            AnimatedProperty::Translation,
+            Interpolation::CubicSpline,
+            vec![[1.0; 4]; 3],
+        );
+        let short = ChannelData {
+            times: vec![0.0, 1.0],
+            ..short
+        };
+        let animation = AnimationData {
+            name: String::new(),
+            duration: 1.0,
+            channels: vec![empty, short],
+        };
+        let mut locals = [Transform::IDENTITY];
+        apply(&animation, 0.5, &mut locals);
+        assert_eq!(locals, [Transform::IDENTITY]);
     }
 
     #[test]

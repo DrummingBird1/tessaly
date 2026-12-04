@@ -17,6 +17,47 @@ request or a group of related ones. The milestones are described in
   profiling hooks and file watching. `tessaly_render`'s crate
   documentation now lists its `camera` and `ui` modules.
 
+## 2026-12-04: Fewer copies per frame in audio and scripts (polish)
+
+- `update_audio` copied every `AudioSource`, its file name included, into
+  a list each frame, and then looked each playing voice up in that list,
+  which grew with the square of the number of sources. It now reads the
+  sources in place and copies a name only when a sound starts.
+- `ScriptHost` copied the set of held keys into every script instance
+  before every call. It now copies it once per frame and the instances
+  share it.
+- Two places in the editor and one in `propagate_transforms` built values
+  or lists they did not need.
+
+## 2026-12-04: Debug everywhere, and must_use on builders (polish)
+
+- About thirty public types had no `Debug`, so a struct holding an
+  `Audio`, a `ScriptHost` or a `SceneRenderer` could not derive it. They
+  now print a short summary, such as counts, rather than every field, and
+  the workspace denies `missing_debug_implementations` in CI from now on.
+- Builder methods that return `Self` are `#[must_use]`, with clippy's
+  `return_self_not_must_use` to keep it so. `PassBuilder` is the
+  exception: each call records into the graph at once, and the graph's
+  own tests drop builders on purpose.
+- `Audio::has_device` took `&mut self` only to reach a mutex; it now
+  locks it and takes `&self`.
+
+## 2026-12-04: Three small fixes from the pre-1.0 review (polish)
+
+- A review of the whole engine before M6 found three small bugs.
+- `HandlePool::drain` cleared its slots, so the generations that make
+  stale handles fail were lost: after a drain, an old handle resolved to
+  whatever was inserted next at its index. Only `VulkanDevice` calls it,
+  while being dropped, so nothing used a stale handle, but the pool is
+  public. It now keeps the slots with new generations, as `remove` does.
+- `sample_channel` panicked on a channel without keyframes. Imported and
+  cooked scenes never have one, but `ChannelData` is public, so a game
+  can build one. `apply` now skips such channels.
+- Every UI font was kept in memory twice, once for shaping with harfrust
+  and once inside ab_glyph's rasterizer. With `with_system_fallbacks` on
+  Windows that was Segoe UI and Arial twice over. Both now read the same
+  buffer.
+
 ## 2026-12-04: Audio checked at the sound card, and validation restored locally (polish)
 
 - Audio had only been tested by mixing in memory; nobody had listened to
