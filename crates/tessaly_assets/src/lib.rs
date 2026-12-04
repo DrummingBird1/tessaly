@@ -15,6 +15,21 @@
 //! [`TextureFormat`]: BC on desktop GPUs, ASTC on mobile ones.
 //!
 //! [`shapes`] builds simple meshes in code.
+//!
+//! ```
+//! use tessaly_assets::{MaterialData, SceneData, read_scene, shapes, write_scene};
+//!
+//! // A scene with one sphere, built in code instead of imported.
+//! let scene = SceneData {
+//!     meshes: vec![shapes::sphere(16, 32, 0)],
+//!     materials: vec![MaterialData::default()],
+//!     ..SceneData::default()
+//! };
+//! // Cook it and load it back, as a game loads a `.tscene` file.
+//! let cooked = write_scene(&scene);
+//! assert_eq!(read_scene(&cooked)?, scene);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod cooked;
 mod data;
@@ -29,7 +44,9 @@ pub use data::{
     AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
     NodeData, SceneData, SkinData, SkinWeights, Submesh, TextureData, TextureFormat, Vertex,
 };
-pub use error::{AssetError, Result};
+#[allow(deprecated)]
+pub use error::AssetError;
+pub use error::{Error, Result};
 pub use gltf_import::{import_gltf, import_gltf_slice};
 pub use ktx2::{read_ktx2, write_ktx2};
 pub use process::{generate_mips, generate_normals, generate_tangents};

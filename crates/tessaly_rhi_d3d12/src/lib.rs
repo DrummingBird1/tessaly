@@ -12,6 +12,21 @@
 //! take their semantics from each vertex shader's input signature.
 //!
 //! On other systems the crate is empty, so workspaces build everywhere.
+//!
+//! Games usually open the device through `tessaly::gpu::AnyDevice`, which
+//! picks this backend or another one. Opening it directly, on Windows:
+//!
+//! ```no_run
+//! # #[cfg(windows)]
+//! # {
+//! use tessaly_rhi::Device;
+//! use tessaly_rhi_d3d12::{D3d12Device, DeviceDesc};
+//!
+//! let device = D3d12Device::new_headless(&DeviceDesc::default())?;
+//! println!("rendering on {}", device.info().name);
+//! # }
+//! # Ok::<(), tessaly_rhi::Error>(())
+//! ```
 
 #[cfg(windows)]
 mod command;

@@ -3503,6 +3503,7 @@ dependencies = [
  "log",
  "png",
  "serde",
+ "tessaly",
  "tessaly_anim",
  "tessaly_assets",
  "tessaly_audio",
@@ -3512,7 +3513,6 @@ dependencies = [
  "tessaly_physics",
  "tessaly_render",
  "tessaly_rhi",
- "tessaly_rhi_vulkan",
  "tessaly_script",
  "winit",
 ]

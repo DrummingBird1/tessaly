@@ -11,19 +11,17 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
-/// A file watch could not be set up.
-#[derive(Debug)]
-pub struct WatchError(notify::Error);
+use crate::{Error, Result};
 
-impl fmt::Display for WatchError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "cannot watch files: {}", self.0)
-    }
-}
+/// The old name of [`Error`].
+#[deprecated(since = "0.2.0", note = "replaced by `tessaly_core::Error`")]
+pub type WatchError = Error;
 
-impl std::error::Error for WatchError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.0)
+fn watch_error(path: Option<&Path>) -> impl FnOnce(notify::Error) -> Error {
+    let path = path.map(Path::to_path_buf);
+    move |source| Error::Watch {
+        path,
+        source: Box::new(source),
     }
 }
 
@@ -55,13 +53,13 @@ impl FileWatcher {
     pub const DEFAULT_DEBOUNCE: Duration = Duration::from_millis(100);
 
     /// A watcher that watches nothing yet.
-    pub fn new() -> Result<Self, WatchError> {
+    pub fn new() -> Result<Self> {
         let (sender, events) = channel();
         let watcher = notify::recommended_watcher(move |event| {
             // The receiver is gone only when the watcher is dropped.
             let _ = sender.send(event);
         })
-        .map_err(WatchError)?;
+        .map_err(watch_error(None))?;
         Ok(Self {
             watcher,
             events,
@@ -78,15 +76,15 @@ impl FileWatcher {
     }
 
     /// Watches a file, or a directory and everything below it.
-    pub fn watch(&mut self, path: &Path) -> Result<(), WatchError> {
+    pub fn watch(&mut self, path: &Path) -> Result<()> {
         self.watcher
             .watch(path, RecursiveMode::Recursive)
-            .map_err(WatchError)
+            .map_err(watch_error(Some(path)))
     }
 
     /// Stops watching a path given to [`watch`](Self::watch).
-    pub fn unwatch(&mut self, path: &Path) -> Result<(), WatchError> {
-        self.watcher.unwatch(path).map_err(WatchError)
+    pub fn unwatch(&mut self, path: &Path) -> Result<()> {
+        self.watcher.unwatch(path).map_err(watch_error(Some(path)))
     }
 
     /// The files that were created or written and have been quiet since,

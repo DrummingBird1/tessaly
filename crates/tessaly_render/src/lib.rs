@@ -17,6 +17,25 @@
 //! Shaders shared by the renderer and its examples live in the crate's
 //! `shaders` directory; `shaders/bindless.slang` declares the bindless
 //! resource arrays that every shader uses.
+//!
+//! A renderer feature adds passes to the frame's [`RenderGraph`], which
+//! orders them and inserts the barriers between them:
+//!
+//! ```
+//! use tessaly_render::{RenderGraph, TextureId};
+//! use tessaly_rhi::{CommandList, LoadOp, Pipeline, StoreOp};
+//!
+//! /// Clears `target` and draws a full-screen triangle into it.
+//! fn full_screen_pass(graph: &mut RenderGraph<'_>, target: TextureId, pipeline: Pipeline) {
+//!     graph
+//!         .add_pass("full screen")
+//!         .color(target, LoadOp::Clear([0.0, 0.0, 0.0, 1.0]), StoreOp::Store)
+//!         .execute(move |cmd, _| {
+//!             cmd.bind_pipeline(pipeline);
+//!             cmd.draw(0..3, 0..1);
+//!         });
+//! }
+//! ```
 
 pub mod camera;
 #[cfg(feature = "egui")]

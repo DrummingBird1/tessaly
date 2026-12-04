@@ -7,7 +7,7 @@
 //! and size, so corrupt data is an error, not a panic.
 
 use crate::data::{TextureData, TextureFormat};
-use crate::error::{AssetError, Result};
+use crate::error::{Error, Result};
 
 /// The 12-byte file identifier: `«KTX 20»\r\n\x1A\n`.
 pub const IDENTIFIER: [u8; 12] = [
@@ -227,8 +227,8 @@ fn data_format_descriptor(format: TextureFormat) -> Vec<u8> {
     out
 }
 
-fn invalid(message: impl Into<String>) -> AssetError {
-    AssetError::InvalidCooked(format!("KTX2: {}", message.into()))
+fn invalid(message: impl Into<String>) -> Error {
+    Error::InvalidCooked(format!("KTX2: {}", message.into()))
 }
 
 #[cfg(test)]

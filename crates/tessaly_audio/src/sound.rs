@@ -3,6 +3,8 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
+use crate::{Error, Result};
+
 /// Samples of a decoded sound.
 #[derive(Debug, PartialEq)]
 pub struct SoundData {
@@ -17,18 +19,6 @@ pub struct SoundData {
 /// A decoded sound, cheap to clone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sound(pub(crate) Arc<SoundData>);
-
-/// Why a sound could not be decoded.
-#[derive(Debug)]
-pub struct DecodeError(String);
-
-impl std::fmt::Display for DecodeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for DecodeError {}
 
 impl Sound {
     /// A sound from interleaved samples. Panics if `channels` is not 1 or
@@ -49,13 +39,13 @@ impl Sound {
 
     /// Decodes a WAV or Ogg Vorbis file, telling them apart by the header.
     /// Sounds with more than two channels keep the first two.
-    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
         if bytes.starts_with(b"RIFF") {
             decode_wav(bytes)
         } else if bytes.starts_with(b"OggS") {
             decode_vorbis(bytes)
         } else {
-            Err(DecodeError("not a WAV or Ogg Vorbis file".to_owned()))
+            Err(Error::decode("not a WAV or Ogg Vorbis file"))
         }
     }
 
@@ -101,14 +91,14 @@ fn first_two(samples: Vec<f32>, channels: u16) -> (Vec<f32>, u16) {
     (kept, 2)
 }
 
-fn decode_wav(bytes: &[u8]) -> Result<Sound, DecodeError> {
-    let reader =
-        hound::WavReader::new(Cursor::new(bytes)).map_err(|e| DecodeError(format!("WAV: {e}")))?;
+fn decode_wav(bytes: &[u8]) -> Result<Sound> {
+    let reader = hound::WavReader::new(Cursor::new(bytes))
+        .map_err(|e| Error::decode(format!("WAV: {e}")))?;
     let spec = reader.spec();
     if spec.channels == 0 || spec.sample_rate == 0 {
-        return Err(DecodeError("WAV: no channels or no sample rate".to_owned()));
+        return Err(Error::decode("WAV: no channels or no sample rate"));
     }
-    let samples: Result<Vec<f32>, _> = match spec.sample_format {
+    let samples: std::result::Result<Vec<f32>, _> = match spec.sample_format {
         hound::SampleFormat::Float => reader.into_samples::<f32>().collect(),
         hound::SampleFormat::Int => {
             let scale = 1.0 / (1_i64 << (spec.bits_per_sample - 1)) as f32;
@@ -118,25 +108,25 @@ fn decode_wav(bytes: &[u8]) -> Result<Sound, DecodeError> {
                 .collect()
         }
     };
-    let samples = samples.map_err(|e| DecodeError(format!("WAV: {e}")))?;
+    let samples = samples.map_err(|e| Error::decode(format!("WAV: {e}")))?;
     let (samples, channels) = first_two(samples, spec.channels);
     Ok(Sound::from_samples(spec.sample_rate, channels, samples))
 }
 
-fn decode_vorbis(bytes: &[u8]) -> Result<Sound, DecodeError> {
+fn decode_vorbis(bytes: &[u8]) -> Result<Sound> {
     let mut reader = lewton::inside_ogg::OggStreamReader::new(Cursor::new(bytes))
-        .map_err(|e| DecodeError(format!("Ogg Vorbis: {e}")))?;
+        .map_err(|e| Error::decode(format!("Ogg Vorbis: {e}")))?;
     let channels = u16::from(reader.ident_hdr.audio_channels);
     let sample_rate = reader.ident_hdr.audio_sample_rate;
     if channels == 0 || sample_rate == 0 {
-        return Err(DecodeError(
+        return Err(Error::decode(
             "Ogg Vorbis: no channels or no sample rate".to_owned(),
         ));
     }
     let mut samples = Vec::new();
     while let Some(packet) = reader
         .read_dec_packet_itl()
-        .map_err(|e| DecodeError(format!("Ogg Vorbis: {e}")))?
+        .map_err(|e| Error::decode(format!("Ogg Vorbis: {e}")))?
     {
         samples.extend(packet.iter().map(|&s| f32::from(s) / 32768.0));
     }
