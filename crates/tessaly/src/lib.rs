@@ -1,9 +1,15 @@
 //! Tessaly: an open-source game and application engine written in Rust.
 //!
 //! This crate re-exports the engine's public crates. Most users depend on it
-//! instead of the individual `tessaly_*` crates.
+//! instead of the individual `tessaly_*` crates, and start with
+//! `use tessaly::prelude::*;`. Every crate's error converts into
+//! [`Error`], so `?` works across them.
 
+mod error;
 pub mod gpu;
+pub mod prelude;
+
+pub use error::{Error, Result};
 
 pub use tessaly_anim as anim;
 pub use tessaly_assets as assets;

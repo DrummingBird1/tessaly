@@ -10,6 +10,11 @@ break the API.
 Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
 polish rounds before M6, and M6, platforms and 1.0, in progress.
 
+### API
+
+- `tessaly::Error`, which every crate's error converts into, and
+  `tessaly::prelude` (RFC 0015).
+
 ### Platforms
 
 - Shaders are compiled for Direct3D 12 as well: `tessaly-shaderc build`

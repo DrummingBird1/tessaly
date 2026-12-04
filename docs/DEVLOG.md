@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: `tessaly::Error` and the prelude (M6, RFC 0015)
+
+- `tessaly::Error` wraps the error of every crate (`Assets`, `Audio`,
+  `Core`, `Ecs`, `Physics`, `Rhi`, `Script`, `Ui`), and each crate's error
+  converts into it, so a game function can use `?` on all of them. The
+  Vulkan backend's error converts through `rhi::Error`.
+- `tessaly::prelude` exports what almost every game uses: the ECS's
+  `World`, `Query`, `Commands`, `Schedule` and filters, the math types,
+  `Transform` and the hierarchy, and the common components (`RigidBody`,
+  `Collider`, `AudioSource`, `AnimationPlayer`, `Model`, `Light`).
+  Its `Result<T, E = Error>` has a default error type, so a glob import
+  does not break code that writes `Result<T, E>`.
+- `tessaly_core`'s front page gained its example.
+
 ## 2026-12-04: One error type per crate (M6, RFC 0015)
 
 - The first step of RFC 0015's conventions. Every crate that had errors
