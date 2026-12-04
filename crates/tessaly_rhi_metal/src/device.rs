@@ -56,6 +56,7 @@ impl<T: HasDisplayHandle + HasWindowHandle + Send + Sync> SurfaceTarget for T {}
 
 /// Options for creating a [`MetalDevice`].
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct DeviceDesc {}
 
 pub(crate) struct BufferEntry {

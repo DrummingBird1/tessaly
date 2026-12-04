@@ -19,6 +19,7 @@ impl<T: HasDisplayHandle + HasWindowHandle + Send + Sync> SurfaceTarget for T {}
 
 /// Options for creating a [`Context`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ContextDesc {
     /// Application name reported to the driver.
     pub app_name: String,
@@ -33,6 +34,16 @@ impl Default for ContextDesc {
         Self {
             app_name: "Tessaly".to_owned(),
             validation: cfg!(debug_assertions),
+        }
+    }
+}
+
+impl ContextDesc {
+    /// The default options with the given application name.
+    pub fn new(app_name: impl Into<String>) -> Self {
+        Self {
+            app_name: app_name.into(),
+            ..Self::default()
         }
     }
 }

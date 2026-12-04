@@ -15,6 +15,7 @@ use crate::jobs::EngineJobs;
 
 /// Settings for a [`Physics`] world.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PhysicsSettings {
     /// Acceleration of gravity, in metres per second squared.
     pub gravity: Vec3,
