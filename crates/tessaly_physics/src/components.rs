@@ -81,30 +81,35 @@ impl RigidBody {
     }
 
     /// Sets [`friction`](Self::friction).
+    #[must_use]
     pub fn with_friction(mut self, friction: f32) -> Self {
         self.friction = friction;
         self
     }
 
     /// Sets [`restitution`](Self::restitution).
+    #[must_use]
     pub fn with_restitution(mut self, restitution: f32) -> Self {
         self.restitution = restitution;
         self
     }
 
     /// Sets [`mass`](Self::mass).
+    #[must_use]
     pub fn with_mass(mut self, mass: f32) -> Self {
         self.mass = Some(mass);
         self
     }
 
     /// Sets [`gravity_scale`](Self::gravity_scale).
+    #[must_use]
     pub fn with_gravity_scale(mut self, scale: f32) -> Self {
         self.gravity_scale = scale;
         self
     }
 
     /// Makes the body a [`sensor`](Self::sensor).
+    #[must_use]
     pub fn as_sensor(mut self) -> Self {
         self.sensor = true;
         self

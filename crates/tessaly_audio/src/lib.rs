@@ -144,6 +144,17 @@ pub struct Audio {
     playing: HashMap<Entity, Playing>,
 }
 
+impl std::fmt::Debug for Audio {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Audio")
+            .field("sample_rate", &self.sample_rate)
+            .field("root", &self.root)
+            .field("sounds", &self.sounds.len())
+            .field("playing", &self.playing.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Audio {
     /// Opens the default output device, loading sounds relative to `root`.
     /// Without a device, sounds play silently, so the game behaves the same.
@@ -200,8 +211,9 @@ impl Audio {
     }
 
     /// Whether sounds reach a device.
-    pub fn has_device(&mut self) -> bool {
-        matches!(self.output_mut(), Output::Device(_))
+    pub fn has_device(&self) -> bool {
+        let output = self.output.lock().unwrap_or_else(|e| e.into_inner());
+        matches!(*output, Output::Device(_))
     }
 
     fn frontend(&mut self) -> &mut Frontend {

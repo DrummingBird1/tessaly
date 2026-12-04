@@ -65,6 +65,15 @@ pub struct Context {
     _target: Option<Arc<dyn SurfaceTarget>>,
 }
 
+impl std::fmt::Debug for Context {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Context")
+            .field("physical_device", &self.physical_device)
+            .field("queue_family", &self.queue_family)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Portability extensions, needed when running on MoltenVK (macOS, iOS).
 const PORTABILITY_ENUMERATION: &CStr = khr::portability_enumeration::NAME;
 const PORTABILITY_SUBSET: &CStr = c"VK_KHR_portability_subset";

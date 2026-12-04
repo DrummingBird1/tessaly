@@ -109,6 +109,16 @@ pub struct RenderGraph<'a> {
     passes: Vec<PassNode<'a>>,
 }
 
+impl std::fmt::Debug for RenderGraph<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderGraph")
+            .field("textures", &self.textures.len())
+            .field("buffers", &self.buffers.len())
+            .field("passes", &self.passes.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> RenderGraph<'a> {
     /// Creates an empty graph.
     pub fn new() -> Self {
@@ -455,6 +465,18 @@ pub struct PassBuilder<'g, 'a> {
     index: usize,
 }
 
+impl std::fmt::Debug for PassBuilder<'_, '_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PassBuilder")
+            .field("pass", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
+#[allow(
+    clippy::return_self_not_must_use,
+    reason = "each call records into the graph at once, so dropping the builder is fine"
+)]
 impl<'a> PassBuilder<'_, 'a> {
     fn pass(&mut self) -> &mut PassNode<'a> {
         &mut self.graph.passes[self.index]
@@ -546,6 +568,14 @@ pub struct PassContext {
     buffers: Vec<Buffer>,
 }
 
+impl std::fmt::Debug for PassContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PassContext")
+            .field("names", &self.names)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PassContext {
     /// The texture behind `id`.
     ///
@@ -587,6 +617,15 @@ impl PassContext {
 pub struct TransientTextures {
     entries: Vec<TransientEntry>,
     frame: u64,
+}
+
+impl std::fmt::Debug for TransientTextures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TransientTextures")
+            .field("textures", &self.entries.len())
+            .field("frame", &self.frame)
+            .finish_non_exhaustive()
+    }
 }
 
 struct TransientEntry {

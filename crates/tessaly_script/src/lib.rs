@@ -111,6 +111,16 @@ pub struct ScriptHost {
     time: f64,
 }
 
+impl std::fmt::Debug for ScriptHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScriptHost")
+            .field("project", &self.project)
+            .field("instances", &self.instances.len())
+            .field("fuel", &self.fuel)
+            .finish_non_exhaustive()
+    }
+}
+
 impl ScriptHost {
     /// A host for the scripts of the project in `project`, reading and
     /// writing components through `registry`.

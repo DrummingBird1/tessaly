@@ -37,6 +37,15 @@ pub struct GlyphAtlas {
     full: bool,
 }
 
+impl std::fmt::Debug for GlyphAtlas {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlyphAtlas")
+            .field("glyphs", &self.glyphs.len())
+            .field("full", &self.full)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for GlyphAtlas {
     fn default() -> Self {
         Self::new()
