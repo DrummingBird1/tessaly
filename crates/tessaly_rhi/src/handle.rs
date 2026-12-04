@@ -191,15 +191,19 @@ impl<T, V> HandlePool<T, V> {
         self.len() == 0
     }
 
-    /// Removes every value and returns them.
+    /// Removes every value and returns them. Like [`remove`](Self::remove),
+    /// it keeps the slots with new generations, so handles from before
+    /// never resolve to values inserted afterwards.
     pub fn drain(&mut self) -> Vec<V> {
-        let values = self
-            .slots
-            .iter_mut()
-            .filter_map(|slot| slot.value.take())
-            .collect();
-        self.slots.clear();
-        self.free.clear();
+        let mut values = Vec::with_capacity(self.len());
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(value) = slot.value.take() {
+                slot.generation = slot.generation.wrapping_add(1);
+                values.push(value);
+                self.free
+                    .push(u32::try_from(index).expect("indices fit in u32"));
+            }
+        }
         values
     }
 }
@@ -222,6 +226,29 @@ mod tests {
         assert_ne!(b, a, "with a new generation");
         assert_eq!(pool.get(a), None);
         assert_eq!(pool.get(b), Some(&"b"));
+    }
+
+    #[test]
+    fn drained_handles_do_not_resolve() {
+        let mut pool: HandlePool<markers::Buffer, &str> = HandlePool::new();
+        let a = pool.insert("a");
+        let b = pool.insert("b");
+        pool.remove(a);
+        let mut drained = pool.drain();
+        drained.sort_unstable();
+        assert_eq!(drained, ["b"]);
+        assert!(pool.is_empty());
+
+        // The slots are reused with new generations.
+        let c = pool.insert("c");
+        let d = pool.insert("d");
+        let mut indices = [c.index(), d.index()];
+        indices.sort_unstable();
+        assert_eq!(indices, [0, 1]);
+        assert_eq!(pool.get(a), None);
+        assert_eq!(pool.get(b), None);
+        assert_eq!(pool.get(c), Some(&"c"));
+        assert_eq!(pool.len(), 2);
     }
 
     #[test]
