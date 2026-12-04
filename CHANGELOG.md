@@ -63,6 +63,13 @@ gameplay.
 - `SceneRegistry::get_ron` and `set_ron` read and write a component as RON
   text.
 - The `tessaly` crate re-exports scripting with the `script` feature.
+- `tessaly_audio` (RFC 0009): a mixer that runs on the audio device's
+  thread without locks or allocations, WAV and Ogg Vorbis decoding, and
+  3D sound: `AudioSource` (`tessaly::AudioSource`) plays a file from an
+  entity, `AudioListener` hears, and `update_audio` keeps voices in step
+  with distance attenuation and equal-power panning. Without a device,
+  sounds play silently. The editor plays sound in Play, hearing from its
+  camera; the demo's lamp hums.
 
 ### Rendering
 
@@ -72,6 +79,7 @@ gameplay.
 
 ### Breaking changes
 
+- Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Mutable queries yield `Mut<T>` instead of `&mut T`.
 - Building the engine needs CMake 3.20 and a C++17 compiler, for Jolt.
 - RHI backends must implement `CommandList::set_scissor`.

@@ -169,6 +169,15 @@
         (
             id: 7,
             components: {
+                "tessaly::AudioSource": (
+                    sound: "sounds/hum.wav",
+                    volume: 0.5,
+                    pitch: 1.0,
+                    looping: true,
+                    spatial: true,
+                    min_distance: 2.0,
+                    max_distance: 30.0,
+                ),
                 "tessaly::Model": (
                     path: "builtin:sphere",
                 ),

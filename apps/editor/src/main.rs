@@ -165,6 +165,8 @@ impl App {
                 if let Some(relative) = editor::relative_path(self.editor.project(), &path) {
                     if relative.ends_with(".wasm") {
                         self.editor.reload_script(&relative);
+                    } else if relative.ends_with(".wav") || relative.ends_with(".ogg") {
+                        self.editor.reload_sound(&relative);
                     } else {
                         gpu.models.reload(&mut gpu.device, &relative);
                     }

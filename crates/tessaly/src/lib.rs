@@ -4,6 +4,7 @@
 //! instead of the individual `tessaly_*` crates.
 
 pub use tessaly_assets as assets;
+pub use tessaly_audio as audio;
 pub use tessaly_core as core;
 pub use tessaly_ecs as ecs;
 pub use tessaly_jobs as jobs;
