@@ -1,8 +1,8 @@
 # RFC 0015: A stable public API under semantic versioning
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-04)
 - **Author(s):** Tessaly contributors
-- **Pull request:** the pull request that adds this RFC
+- **Pull request:** [#41](https://github.com/DrummingBird1/tessaly/pull/41)
 
 ## Summary
 
@@ -147,3 +147,11 @@ until 1.0.
 - The exact list of items behind `unstable`, settled by the audit.
 - Whether the editor exposes a plugin API at 1.0 at all.
 - The minimum supported Rust version at 1.0; today it is 1.99.
+
+## Decision
+
+Accepted by the project lead on 2026-12-04. The lead waived the 7-day
+comment period for the M6 RFCs so that the milestone's work can start at
+once; the RFC process otherwise applies unchanged. Questions left open
+above are settled in the pull requests that implement this RFC and
+recorded in the development log.
