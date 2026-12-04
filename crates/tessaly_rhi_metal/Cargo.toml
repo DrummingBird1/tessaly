@@ -1,0 +1,29 @@
+[package]
+name = "tessaly_rhi_metal"
+description = "Metal backend of the Tessaly RHI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+log = "0.4"
+raw-window-handle = { version = "0.6", features = ["std"] }
+tessaly_rhi.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-metal = "0.3"
+objc2-quartz-core = "0.3"
+raw-window-metal = "1"
+
+[lints]
+workspace = true
+
+# The backend exists only on Apple platforms, so document it for macOS.
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"

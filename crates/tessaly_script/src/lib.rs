@@ -118,6 +118,17 @@ impl ScriptHost {
         config.cranelift_nan_canonicalization(true);
         config.relaxed_simd_deterministic(true);
         config.consume_fuel(true);
+        // iOS does not let apps write machine code at run time, so scripts
+        // run in Pulley, wasmtime's portable interpreter (RFC 0014). The
+        // interpreter checks memory bounds itself, needing neither signal
+        // handlers nor large address-space reservations, which iOS limits.
+        #[cfg(target_os = "ios")]
+        {
+            config.target("pulley64")?;
+            config.signals_based_traps(false);
+            config.memory_reservation(0);
+            config.memory_guard_size(0);
+        }
         let engine = Engine::new(&config)?;
         let mut linker = Linker::new(&engine);
         host::add_to_linker(&mut linker)?;
