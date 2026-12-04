@@ -239,12 +239,11 @@ impl MetalDevice {
         let supports_bc = device.supportsBCTextureCompression();
         let supports_astc = device.supportsFamily(MTLGPUFamily::Apple2);
         Ok(Self {
-            info: DeviceInfo {
-                name,
-                backend: "Metal",
-                frames_in_flight: FRAMES_IN_FLIGHT,
-                supports_bc,
-                supports_astc,
+            info: {
+                let mut info = DeviceInfo::new(name, "Metal", FRAMES_IN_FLIGHT);
+                info.supports_bc = supports_bc;
+                info.supports_astc = supports_astc;
+                info
             },
             device,
             queue,
@@ -475,11 +474,11 @@ impl MetalDevice {
     fn staging(&mut self, data: &[u8], label: &str) -> Result<Buffer> {
         let staging = tessaly_rhi::Device::create_buffer(
             self,
-            &BufferDesc {
-                size: data.len() as u64,
-                usage: BufferUsage::TRANSFER_SRC,
-                memory: MemoryLocation::CpuToGpu,
-            },
+            &BufferDesc::new(
+                data.len() as u64,
+                BufferUsage::TRANSFER_SRC,
+                MemoryLocation::CpuToGpu,
+            ),
             label,
         )?;
         tessaly_rhi::Device::write_buffer(self, staging, 0, data)?;
@@ -851,11 +850,7 @@ impl tessaly_rhi::Device for MetalDevice {
         let desc = self.texture_entry(texture).desc;
         let size = desc.format.level_size(desc.width, desc.height);
         let readback = self.create_buffer(
-            &BufferDesc {
-                size,
-                usage: BufferUsage::TRANSFER_DST,
-                memory: MemoryLocation::GpuToCpu,
-            },
+            &BufferDesc::new(size, BufferUsage::TRANSFER_DST, MemoryLocation::GpuToCpu),
             "texture read-back",
         )?;
         let result = self.immediate(|cmd| {
@@ -879,11 +874,11 @@ impl tessaly_rhi::Device for MetalDevice {
             )));
         }
         let readback = self.create_buffer(
-            &BufferDesc {
-                size: size.max(4),
-                usage: BufferUsage::TRANSFER_DST,
-                memory: MemoryLocation::GpuToCpu,
-            },
+            &BufferDesc::new(
+                size.max(4),
+                BufferUsage::TRANSFER_DST,
+                MemoryLocation::GpuToCpu,
+            ),
             "buffer read-back",
         )?;
         let result = self.immediate(|cmd| {

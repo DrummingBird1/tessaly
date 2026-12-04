@@ -156,6 +156,13 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Breaking changes
 
+- `tessaly_rhi`'s descriptors are `#[non_exhaustive]`, so later fields
+  are not breaking changes (RFC 0015). Build them with constructors:
+  `BufferDesc::new`, `TextureDesc::new_2d` and `with_mip_levels`,
+  `SamplerDesc::new`, `ComputePipelineDesc::new`,
+  `GraphicsPipelineDesc::new` and its `with_*` methods, `ColorTarget::new`,
+  `DepthState::new`, `ColorAttachment::new`, `DepthAttachment::new`,
+  `RenderingDesc::new` and `DeviceInfo::new`. Their fields stay public.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,

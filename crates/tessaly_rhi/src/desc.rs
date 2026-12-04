@@ -53,8 +53,9 @@ pub enum MemoryLocation {
     GpuToCpu,
 }
 
-/// Description of a buffer.
+/// Description of a buffer, made with [`BufferDesc::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct BufferDesc {
     /// Size in bytes. Must not be zero.
     pub size: u64,
@@ -64,8 +65,20 @@ pub struct BufferDesc {
     pub memory: MemoryLocation,
 }
 
-/// Description of a 2D texture.
+impl BufferDesc {
+    /// A buffer of `size` bytes for `usage` in `memory`.
+    pub const fn new(size: u64, usage: BufferUsage, memory: MemoryLocation) -> Self {
+        Self {
+            size,
+            usage,
+            memory,
+        }
+    }
+}
+
+/// Description of a 2D texture, made with [`TextureDesc::new_2d`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct TextureDesc {
     /// Width in pixels.
     pub width: u32,
@@ -90,6 +103,13 @@ impl TextureDesc {
             usage,
         }
     }
+
+    /// The same texture with `mip_levels` levels.
+    #[must_use]
+    pub fn with_mip_levels(mut self, mip_levels: u32) -> Self {
+        self.mip_levels = mip_levels;
+        self
+    }
 }
 
 /// Texture filtering.
@@ -112,8 +132,10 @@ pub enum AddressMode {
     ClampToEdge,
 }
 
-/// Description of a sampler.
+/// Description of a sampler: one of the constants, or made with
+/// [`SamplerDesc::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct SamplerDesc {
     /// Filter when the texture is magnified.
     pub mag_filter: Filter,
@@ -126,6 +148,17 @@ pub struct SamplerDesc {
 }
 
 impl SamplerDesc {
+    /// A sampler that filters with `filter` everywhere, between mip levels
+    /// too, and addresses with `address_mode`.
+    pub const fn new(filter: Filter, address_mode: AddressMode) -> Self {
+        Self {
+            mag_filter: filter,
+            min_filter: filter,
+            mip_filter: filter,
+            address_mode,
+        }
+    }
+
     /// Trilinear filtering with repeating coordinates.
     pub const LINEAR_REPEAT: Self = Self {
         mag_filter: Filter::Linear,
@@ -201,11 +234,19 @@ impl<'a> ShaderCode<'a> {
 /// Description of a compute pipeline. Like graphics pipelines, it uses the
 /// device's bindless resources and push constants.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct ComputePipelineDesc<'a> {
     /// Debug name.
     pub label: &'a str,
     /// The compute shader.
     pub shader: ShaderCode<'a>,
+}
+
+impl<'a> ComputePipelineDesc<'a> {
+    /// A pipeline named `label` that runs `shader`.
+    pub const fn new(label: &'a str, shader: ShaderCode<'a>) -> Self {
+        Self { label, shader }
+    }
 }
 
 /// Format of one vertex attribute.
@@ -335,6 +376,7 @@ pub enum BlendMode {
 
 /// One color output of a pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct ColorTarget {
     /// Format of the attachment.
     pub format: Format,
@@ -342,8 +384,16 @@ pub struct ColorTarget {
     pub blend: Option<BlendMode>,
 }
 
+impl ColorTarget {
+    /// An output to `format`, blended with `blend` or overwritten.
+    pub const fn new(format: Format, blend: Option<BlendMode>) -> Self {
+        Self { format, blend }
+    }
+}
+
 /// Depth testing and writing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct DepthState {
     /// Format of the depth attachment.
     pub format: Format,
@@ -353,11 +403,25 @@ pub struct DepthState {
     pub compare: CompareOp,
 }
 
-/// Description of a graphics pipeline.
+impl DepthState {
+    /// A depth test of `compare` on a `format` attachment, writing the
+    /// depth of passing fragments if `write`.
+    pub const fn new(format: Format, write: bool, compare: CompareOp) -> Self {
+        Self {
+            format,
+            write,
+            compare,
+        }
+    }
+}
+
+/// Description of a graphics pipeline, made with
+/// [`GraphicsPipelineDesc::new`] and then changed field by field.
 ///
 /// Every pipeline shares the device's bindless layout and accepts up to
 /// [`PUSH_CONSTANT_SIZE`](crate::PUSH_CONSTANT_SIZE) bytes of push constants.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct GraphicsPipelineDesc<'a> {
     /// Debug name.
     pub label: &'a str,
@@ -377,4 +441,75 @@ pub struct GraphicsPipelineDesc<'a> {
     pub color_targets: &'a [ColorTarget],
     /// Depth testing, or `None` without a depth attachment.
     pub depth: Option<DepthState>,
+}
+
+impl<'a> GraphicsPipelineDesc<'a> {
+    /// A pipeline named `label` with only a vertex shader: a triangle list
+    /// without vertex buffers, culling, color outputs or depth, front faces
+    /// counter-clockwise.
+    pub const fn new(label: &'a str, vertex: ShaderCode<'a>) -> Self {
+        Self {
+            label,
+            vertex,
+            fragment: None,
+            vertex_buffers: &[],
+            topology: PrimitiveTopology::TriangleList,
+            cull_mode: CullMode::None,
+            front_face: FrontFace::CounterClockwise,
+            color_targets: &[],
+            depth: None,
+        }
+    }
+
+    /// The same pipeline with a fragment shader.
+    #[must_use]
+    pub const fn with_fragment(mut self, fragment: ShaderCode<'a>) -> Self {
+        self.fragment = Some(fragment);
+        self
+    }
+
+    /// The same pipeline reading these vertex buffers.
+    #[must_use]
+    pub const fn with_vertex_buffers(
+        mut self,
+        vertex_buffers: &'a [VertexBufferLayout<'a>],
+    ) -> Self {
+        self.vertex_buffers = vertex_buffers;
+        self
+    }
+
+    /// The same pipeline assembling `topology`.
+    #[must_use]
+    pub const fn with_topology(mut self, topology: PrimitiveTopology) -> Self {
+        self.topology = topology;
+        self
+    }
+
+    /// The same pipeline culling `cull_mode`.
+    #[must_use]
+    pub const fn with_cull_mode(mut self, cull_mode: CullMode) -> Self {
+        self.cull_mode = cull_mode;
+        self
+    }
+
+    /// The same pipeline with front faces wound `front_face`.
+    #[must_use]
+    pub const fn with_front_face(mut self, front_face: FrontFace) -> Self {
+        self.front_face = front_face;
+        self
+    }
+
+    /// The same pipeline writing these color outputs.
+    #[must_use]
+    pub const fn with_color_targets(mut self, color_targets: &'a [ColorTarget]) -> Self {
+        self.color_targets = color_targets;
+        self
+    }
+
+    /// The same pipeline with a depth test.
+    #[must_use]
+    pub const fn with_depth(mut self, depth: DepthState) -> Self {
+        self.depth = Some(depth);
+        self
+    }
 }

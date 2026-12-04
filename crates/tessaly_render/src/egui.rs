@@ -10,10 +10,10 @@ use std::collections::HashMap;
 use egui::epaint::{ClippedPrimitive, ImageDelta, Primitive};
 use egui::{TextureFilter, TextureId as EguiTextureId, TextureWrapMode, TexturesDelta};
 use tessaly_rhi::{
-    Access, AddressMode, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, CullMode, Device,
-    Filter, Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
-    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    Access, AddressMode, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, Device, Filter,
+    Format, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, Result, Sampler,
+    SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
@@ -136,24 +136,19 @@ impl EguiRenderer {
                 offset: 16,
             },
         ];
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            label: "egui",
-            vertex: ShaderCode::new(EGUI, "vs_main"),
-            fragment: Some(ShaderCode::new(EGUI, "fs_main")),
-            vertex_buffers: &[VertexBufferLayout {
-                stride: std::mem::size_of::<Vertex>() as u32,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            }],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::None,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[ColorTarget {
-                format: output_format,
-                blend: Some(BlendMode::PremultipliedAlpha),
-            }],
-            depth: None,
-        })?;
+        let pipeline = device.create_graphics_pipeline(
+            &GraphicsPipelineDesc::new("egui", ShaderCode::new(EGUI, "vs_main"))
+                .with_fragment(ShaderCode::new(EGUI, "fs_main"))
+                .with_vertex_buffers(&[VertexBufferLayout {
+                    stride: std::mem::size_of::<Vertex>() as u32,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &attributes,
+                }])
+                .with_color_targets(&[ColorTarget::new(
+                    output_format,
+                    Some(BlendMode::PremultipliedAlpha),
+                )]),
+        )?;
         let mut samplers = Vec::new();
         for filter in [Filter::Linear, Filter::Nearest] {
             for address_mode in [
@@ -161,12 +156,7 @@ impl EguiRenderer {
                 AddressMode::Repeat,
                 AddressMode::MirroredRepeat,
             ] {
-                let desc = SamplerDesc {
-                    mag_filter: filter,
-                    min_filter: filter,
-                    mip_filter: filter,
-                    address_mode,
-                };
+                let desc = SamplerDesc::new(filter, address_mode);
                 match device.create_sampler(&desc) {
                     Ok(sampler) => samplers.push(sampler),
                     Err(err) => {
@@ -266,13 +256,12 @@ impl EguiRenderer {
         }
         // A new texture each time, since the old one may still be in use.
         let texture = device.create_texture(
-            &TextureDesc {
-                width: size[0] as u32,
-                height: size[1] as u32,
-                mip_levels: 1,
-                format: Format::Rgba8Unorm,
-                usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-            },
+            &TextureDesc::new_2d(
+                size[0] as u32,
+                size[1] as u32,
+                Format::Rgba8Unorm,
+                TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+            ),
             "egui texture",
         )?;
         if let Err(err) = device.upload_texture(texture, &pixels, Access::ShaderRead) {
@@ -473,11 +462,7 @@ fn ensure_buffer<D: Device>(
             *slot = None;
             let capacity = needed.next_power_of_two().max(4096);
             let buffer = device.create_buffer(
-                &BufferDesc {
-                    size: capacity,
-                    usage,
-                    memory: MemoryLocation::CpuToGpu,
-                },
+                &BufferDesc::new(capacity, usage, MemoryLocation::CpuToGpu),
                 label,
             )?;
             *slot = Some((buffer, capacity));

@@ -592,12 +592,11 @@ impl D3d12Device {
         let (allocator, list) = create_list(&device)?;
 
         Ok(Self {
-            info: DeviceInfo {
-                name,
-                backend: "Direct3D 12",
-                frames_in_flight: FRAMES_IN_FLIGHT,
-                supports_bc: true,
-                supports_astc: false,
+            info: {
+                let mut info = DeviceInfo::new(name, "Direct3D 12", FRAMES_IN_FLIGHT);
+                info.supports_bc = true;
+                info.supports_astc = false;
+                info
             },
             device,
             queue,
@@ -1498,11 +1497,11 @@ impl tessaly_rhi::Device for D3d12Device {
             return Ok(());
         }
         let staging = self.create_buffer(
-            &BufferDesc {
-                size: data.len() as u64,
-                usage: BufferUsage::TRANSFER_SRC,
-                memory: MemoryLocation::CpuToGpu,
-            },
+            &BufferDesc::new(
+                data.len() as u64,
+                BufferUsage::TRANSFER_SRC,
+                MemoryLocation::CpuToGpu,
+            ),
             "upload staging",
         )?;
         let result = self.write_buffer(staging, 0, data).and_then(|()| {
@@ -1548,11 +1547,11 @@ impl tessaly_rhi::Device for D3d12Device {
             footprints.push(footprint);
         }
         let staging = self.create_buffer(
-            &BufferDesc {
-                size: staging_size,
-                usage: BufferUsage::TRANSFER_SRC,
-                memory: MemoryLocation::CpuToGpu,
-            },
+            &BufferDesc::new(
+                staging_size,
+                BufferUsage::TRANSFER_SRC,
+                MemoryLocation::CpuToGpu,
+            ),
             "texture staging",
         )?;
         {
@@ -1603,11 +1602,11 @@ impl tessaly_rhi::Device for D3d12Device {
         let resource_desc = unsafe { entry.resource.GetDesc() };
         let footprint = self.footprint(&resource_desc, 0, 0);
         let readback = self.create_buffer(
-            &BufferDesc {
-                size: footprint.total,
-                usage: BufferUsage::TRANSFER_DST,
-                memory: MemoryLocation::GpuToCpu,
-            },
+            &BufferDesc::new(
+                footprint.total,
+                BufferUsage::TRANSFER_DST,
+                MemoryLocation::GpuToCpu,
+            ),
             "texture read-back",
         )?;
         let layout = footprint.layout;
@@ -1660,11 +1659,11 @@ impl tessaly_rhi::Device for D3d12Device {
             )));
         }
         let readback = self.create_buffer(
-            &BufferDesc {
-                size: size.max(4),
-                usage: BufferUsage::TRANSFER_DST,
-                memory: MemoryLocation::GpuToCpu,
-            },
+            &BufferDesc::new(
+                size.max(4),
+                BufferUsage::TRANSFER_DST,
+                MemoryLocation::GpuToCpu,
+            ),
             "buffer read-back",
         )?;
         let result = self.immediate(|cmd| {

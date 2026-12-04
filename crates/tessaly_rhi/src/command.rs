@@ -27,6 +27,7 @@ pub enum StoreOp {
 
 /// A color attachment of a rendering pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ColorAttachment {
     /// The texture, in [`Access::ColorAttachment`](crate::Access::ColorAttachment).
     pub texture: Texture,
@@ -38,6 +39,7 @@ pub struct ColorAttachment {
 
 /// The depth attachment of a rendering pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct DepthAttachment {
     /// The texture, in [`Access::DepthAttachment`](crate::Access::DepthAttachment)
     /// or [`Access::DepthRead`](crate::Access::DepthRead).
@@ -52,11 +54,41 @@ pub struct DepthAttachment {
 ///
 /// The render area, viewport and scissor cover the whole first attachment.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct RenderingDesc<'a> {
     /// Color attachments, in pipeline output order.
     pub color: &'a [ColorAttachment],
     /// Optional depth attachment.
     pub depth: Option<DepthAttachment>,
+}
+
+impl ColorAttachment {
+    /// Renders to `texture`, loading and storing as given.
+    pub const fn new(texture: Texture, load: LoadOp<[f32; 4]>, store: StoreOp) -> Self {
+        Self {
+            texture,
+            load,
+            store,
+        }
+    }
+}
+
+impl DepthAttachment {
+    /// Tests depth against `texture`, loading and storing as given.
+    pub const fn new(texture: Texture, load: LoadOp<f32>, store: StoreOp) -> Self {
+        Self {
+            texture,
+            load,
+            store,
+        }
+    }
+}
+
+impl<'a> RenderingDesc<'a> {
+    /// A pass that renders to `color` and tests against `depth`.
+    pub const fn new(color: &'a [ColorAttachment], depth: Option<DepthAttachment>) -> Self {
+        Self { color, depth }
+    }
 }
 
 /// Size of the indices in an index buffer.

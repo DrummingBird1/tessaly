@@ -18,9 +18,9 @@ use tessaly_render::{
 };
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CompareOp, CullMode, DepthState, Device,
-    Format, FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
-    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    Format, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, Result, Sampler,
+    SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 
 const TRIANGLE: ShaderModule<'static> =
@@ -44,11 +44,11 @@ fn create_static_buffer<D: Device>(
     label: &str,
 ) -> Result<Buffer> {
     let buffer = device.create_buffer(
-        &BufferDesc {
-            size: data.len() as u64,
-            usage: usage | BufferUsage::TRANSFER_DST,
-            memory: MemoryLocation::GpuOnly,
-        },
+        &BufferDesc::new(
+            data.len() as u64,
+            usage | BufferUsage::TRANSFER_DST,
+            MemoryLocation::GpuOnly,
+        ),
         label,
     )?;
     device.upload_buffer(buffer, 0, data)?;
@@ -85,24 +85,17 @@ impl TriangleScene {
                 offset: 8,
             },
         ];
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            label: "triangle",
-            vertex: ShaderCode::new(TRIANGLE, "vs_main"),
-            fragment: Some(ShaderCode::new(TRIANGLE, "fs_main")),
-            vertex_buffers: &[VertexBufferLayout {
-                stride: 20,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            }],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::Back,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[ColorTarget {
-                format: color_format,
-                blend: None,
-            }],
-            depth: None,
-        })?;
+        let pipeline = device.create_graphics_pipeline(
+            &GraphicsPipelineDesc::new("triangle", ShaderCode::new(TRIANGLE, "vs_main"))
+                .with_fragment(ShaderCode::new(TRIANGLE, "fs_main"))
+                .with_vertex_buffers(&[VertexBufferLayout {
+                    stride: 20,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &attributes,
+                }])
+                .with_cull_mode(CullMode::Back)
+                .with_color_targets(&[ColorTarget::new(color_format, None)]),
+        )?;
         Ok(Self { pipeline, vertices })
     }
 
@@ -216,13 +209,13 @@ fn checker_texture() -> (TextureDesc, Vec<u8>) {
             }
         }
     }
-    let desc = TextureDesc {
-        width: SIZE,
-        height: SIZE,
-        mip_levels,
-        format: Format::Rgba8Srgb,
-        usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-    };
+    let desc = TextureDesc::new_2d(
+        SIZE,
+        SIZE,
+        Format::Rgba8Srgb,
+        TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+    )
+    .with_mip_levels(mip_levels);
     (desc, data)
 }
 
@@ -262,28 +255,18 @@ impl MeshScene {
                 offset: 24,
             },
         ];
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            label: "textured mesh",
-            vertex: ShaderCode::new(MESH, "vs_main"),
-            fragment: Some(ShaderCode::new(MESH, "fs_main")),
-            vertex_buffers: &[VertexBufferLayout {
-                stride: std::mem::size_of::<MeshVertex>() as u32,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            }],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::Back,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[ColorTarget {
-                format: color_format,
-                blend: None,
-            }],
-            depth: Some(DepthState {
-                format: DEPTH_FORMAT,
-                write: true,
-                compare: CompareOp::Less,
-            }),
-        })?;
+        let pipeline = device.create_graphics_pipeline(
+            &GraphicsPipelineDesc::new("textured mesh", ShaderCode::new(MESH, "vs_main"))
+                .with_fragment(ShaderCode::new(MESH, "fs_main"))
+                .with_vertex_buffers(&[VertexBufferLayout {
+                    stride: std::mem::size_of::<MeshVertex>() as u32,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &attributes,
+                }])
+                .with_cull_mode(CullMode::Back)
+                .with_color_targets(&[ColorTarget::new(color_format, None)])
+                .with_depth(DepthState::new(DEPTH_FORMAT, true, CompareOp::Less)),
+        )?;
 
         Ok(Self {
             pipeline,

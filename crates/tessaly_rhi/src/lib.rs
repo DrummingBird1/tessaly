@@ -30,11 +30,11 @@
 //! /// Copies vertex positions into a new GPU buffer.
 //! fn upload_vertices<D: Device>(device: &mut D, positions: &[[f32; 3]]) -> Result<Buffer> {
 //!     let bytes: Vec<u8> = positions.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
-//!     let desc = BufferDesc {
-//!         size: bytes.len() as u64,
-//!         usage: BufferUsage::VERTEX | BufferUsage::TRANSFER_DST,
-//!         memory: MemoryLocation::GpuOnly,
-//!     };
+//!     let desc = BufferDesc::new(
+//!         bytes.len() as u64,
+//!         BufferUsage::VERTEX | BufferUsage::TRANSFER_DST,
+//!         MemoryLocation::GpuOnly,
+//!     );
 //!     let buffer = device.create_buffer(&desc, "vertices")?;
 //!     device.upload_buffer(buffer, 0, &bytes)?;
 //!     Ok(buffer)

@@ -30,9 +30,8 @@ use tessaly_math::Vec3;
 use tessaly_render::encode::{CookTarget, TextureEncoder};
 use tessaly_render::{FpsCamera, RenderGraph, SceneShaders, TextureId, TransientTextures};
 use tessaly_rhi::{
-    Access, BufferDesc, BufferUsage, ComputePipelineDesc, CullMode, Device, Format, FrontFace,
-    GraphicsPipelineDesc, LoadOp, MemoryLocation, PrimitiveTopology, ShaderCode, ShaderModule,
-    StoreOp, TextureDesc, TextureUsage,
+    Access, BufferDesc, BufferUsage, ComputePipelineDesc, Device, Format, GraphicsPipelineDesc,
+    LoadOp, MemoryLocation, ShaderCode, ShaderModule, StoreOp, TextureDesc, TextureUsage,
 };
 
 const WIDTH: u32 = 256;
@@ -397,34 +396,21 @@ fn compute() {
     );
     run_image_test("compute", |device| {
         let compute = device
-            .create_compute_pipeline(&ComputePipelineDesc {
-                label: "compute pattern",
-                shader: ShaderCode::new(PATTERN, "cs_main"),
-            })
+            .create_compute_pipeline(&ComputePipelineDesc::new(
+                "compute pattern",
+                ShaderCode::new(PATTERN, "cs_main"),
+            ))
             .unwrap();
         let draw = device
-            .create_graphics_pipeline(&GraphicsPipelineDesc {
-                label: "draw pattern",
-                vertex: ShaderCode::new(PATTERN, "vs_main"),
-                fragment: Some(ShaderCode::new(PATTERN, "fs_main")),
-                vertex_buffers: &[],
-                topology: PrimitiveTopology::TriangleList,
-                cull_mode: CullMode::None,
-                front_face: FrontFace::CounterClockwise,
-                color_targets: &[tessaly_rhi::ColorTarget {
-                    format: FORMAT,
-                    blend: None,
-                }],
-                depth: None,
-            })
+            .create_graphics_pipeline(
+                &GraphicsPipelineDesc::new("draw pattern", ShaderCode::new(PATTERN, "vs_main"))
+                    .with_fragment(ShaderCode::new(PATTERN, "fs_main"))
+                    .with_color_targets(&[tessaly_rhi::ColorTarget::new(FORMAT, None)]),
+            )
             .unwrap();
         let buffer = device
             .create_buffer(
-                &BufferDesc {
-                    size: 16 * 16 * 16,
-                    usage: BufferUsage::STORAGE,
-                    memory: MemoryLocation::GpuOnly,
-                },
+                &BufferDesc::new(16 * 16 * 16, BufferUsage::STORAGE, MemoryLocation::GpuOnly),
                 "pattern",
             )
             .unwrap();
@@ -472,20 +458,11 @@ fn decode_on_gpu(
     const BLIT: ShaderModule<'static> =
         tessaly_render::include_shader!("shaders", "blit", ["vs_main", "fs_main"]);
     let pipeline = device
-        .create_graphics_pipeline(&GraphicsPipelineDesc {
-            label: "blit",
-            vertex: ShaderCode::new(BLIT, "vs_main"),
-            fragment: Some(ShaderCode::new(BLIT, "fs_main")),
-            vertex_buffers: &[],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::None,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[tessaly_rhi::ColorTarget {
-                format: Format::Rgba8Unorm,
-                blend: None,
-            }],
-            depth: None,
-        })
+        .create_graphics_pipeline(
+            &GraphicsPipelineDesc::new("blit", ShaderCode::new(BLIT, "vs_main"))
+                .with_fragment(ShaderCode::new(BLIT, "fs_main"))
+                .with_color_targets(&[tessaly_rhi::ColorTarget::new(Format::Rgba8Unorm, None)]),
+        )
         .unwrap();
     let sampler = device
         .create_sampler(&tessaly_rhi::SamplerDesc::NEAREST_CLAMP)
@@ -536,13 +513,13 @@ fn decode_on_gpu(
 fn upload(device: &mut AnyDevice, texture: &TextureData) -> tessaly_rhi::Texture {
     let handle = device
         .create_texture(
-            &TextureDesc {
-                width: texture.width,
-                height: texture.height,
-                mip_levels: texture.mips.len() as u32,
-                format: tessaly_render::scene::rhi_format(texture.format),
-                usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-            },
+            &TextureDesc::new_2d(
+                texture.width,
+                texture.height,
+                tessaly_render::scene::rhi_format(texture.format),
+                TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+            )
+            .with_mip_levels(texture.mips.len() as u32),
             "test texture",
         )
         .unwrap();

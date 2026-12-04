@@ -1,10 +1,10 @@
 //! Drawing in-game UI built with `tessaly_ui`.
 
 use tessaly_rhi::{
-    Access, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, CullMode, Device, Format,
-    FrontFace, GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline,
-    PrimitiveTopology, Result, Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture,
-    TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    Access, BlendMode, Buffer, BufferDesc, BufferUsage, ColorTarget, Device, Format,
+    GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, Result, Sampler,
+    SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
 };
 use tessaly_ui::{ATLAS_SIZE, GlyphAtlas, UiOutput, UiVertex};
 
@@ -50,24 +50,19 @@ impl UiRenderer {
             format,
             offset,
         });
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            label: "ui",
-            vertex: ShaderCode::new(UI, "vs_main"),
-            fragment: Some(ShaderCode::new(UI, "fs_main")),
-            vertex_buffers: &[VertexBufferLayout {
-                stride: UiVertex::SIZE as u32,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            }],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::None,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[ColorTarget {
-                format: output_format,
-                blend: Some(BlendMode::PremultipliedAlpha),
-            }],
-            depth: None,
-        })?;
+        let pipeline = device.create_graphics_pipeline(
+            &GraphicsPipelineDesc::new("ui", ShaderCode::new(UI, "vs_main"))
+                .with_fragment(ShaderCode::new(UI, "fs_main"))
+                .with_vertex_buffers(&[VertexBufferLayout {
+                    stride: UiVertex::SIZE as u32,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &attributes,
+                }])
+                .with_color_targets(&[ColorTarget::new(
+                    output_format,
+                    Some(BlendMode::PremultipliedAlpha),
+                )]),
+        )?;
         // Glyphs are placed on whole pixels, so nearest filtering is exact.
         let sampler = match device.create_sampler(&SamplerDesc::NEAREST_CLAMP) {
             Ok(sampler) => sampler,
@@ -204,11 +199,7 @@ fn ensure_buffer<D: Device>(
             *slot = None;
             let capacity = needed.next_power_of_two().max(4096);
             let buffer = device.create_buffer(
-                &BufferDesc {
-                    size: capacity,
-                    usage,
-                    memory: MemoryLocation::CpuToGpu,
-                },
+                &BufferDesc::new(capacity, usage, MemoryLocation::CpuToGpu),
                 label,
             )?;
             *slot = Some((buffer, capacity));
