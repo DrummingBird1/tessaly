@@ -83,9 +83,9 @@ gameplay.
   compute pass skins `GpuScene::skinned` instances on the GPU before the
   shadow and scene passes draw them. `Models` animates skinned models.
 - `tessaly_ui` (RFC 0012): in-game UI. Text is laid out with the Unicode
-  bidirectional algorithm, shaped with harfrust and wrapped at spaces,
-  with font fallback; glyphs go into an atlas; areas, rows, labels,
-  buttons and progress bars build one mesh per frame, mirrored for
+  bidirectional algorithm, shaped with harfrust and wrapped by the Unicode
+  line breaking algorithm, with font fallback; glyphs go into an atlas;
+  areas, rows, labels, buttons, text fields and progress bars build one mesh per frame, mirrored for
   right-to-left UIs. `tessaly_render::UiRenderer` draws it. The built-in
   font is Hack. The `tessaly` crate re-exports it as `ui`.
 
@@ -94,6 +94,12 @@ gameplay.
 - Sponza is the standard test scene. It is downloaded into the ignored
   `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
   seconds and draws in 0.5 ms on a desktop GPU.
+- `tessaly_ui`: `Ui::text_edit` is a one-line text field with keyboard
+  focus, fed by `Ui::text` and `Ui::key`. Words wider than a line are
+  split. `Fonts::with_system_fallbacks` adds the operating system's fonts
+  for Hebrew, Arabic and other scripts after the built-in one.
+  `PlacedGlyph` has `advance` and `rtl`; `Style` has `field` and
+  `field_focused`.
 - Skinned normals stay correct when a joint scales non-uniformly: the
   skinning pass transforms them with the inverse transpose of the blended
   matrix, as the PBR shader does for model matrices.

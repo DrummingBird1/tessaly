@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use unicode_bidi::{BidiInfo, Level};
+use unicode_linebreak::{BreakClass, BreakOpportunity, break_property, linebreaks};
 
 use crate::font::Fonts;
 
@@ -32,6 +33,11 @@ pub struct PlacedGlyph {
     pub position: [f32; 2],
     /// Byte index in the text of the first character the glyph shows.
     pub cluster: usize,
+    /// How far the glyph moves the pen, in pixels.
+    pub advance: f32,
+    /// Whether the glyph is in a right-to-left run: its text starts at its
+    /// right edge.
+    pub rtl: bool,
 }
 
 /// One line of a layout.
@@ -65,7 +71,10 @@ pub struct TextLayout {
 pub struct TextStyle {
     /// Size in pixels from the highest ascender to the lowest descender.
     pub size: f32,
-    /// Lines wrap at spaces to fit this width; `None` never wraps.
+    /// Lines wrap to fit this width where the Unicode line breaking
+    /// algorithm allows (after spaces and hyphens, between ideographs), and
+    /// words wider than a line are split between characters; `None` never
+    /// wraps.
     pub wrap_width: Option<f32>,
     /// Alignment of each line.
     pub align: Align,
@@ -152,8 +161,8 @@ fn measure(fonts: &Fonts, text: &str, rtl: bool, size: f32) -> f32 {
         .sum()
 }
 
-/// Lays out `text`: paragraphs split at line breaks, each line wrapped at
-/// spaces and reordered for display by the Unicode bidirectional
+/// Lays out `text`: paragraphs split at line breaks, each line wrapped where
+/// the line breaking algorithm allows and reordered for display by the Unicode bidirectional
 /// algorithm, then shaped run by run.
 pub fn layout(fonts: &Fonts, text: &str, style: &TextStyle) -> TextLayout {
     let size = style.size;
@@ -172,20 +181,32 @@ pub fn layout(fonts: &Fonts, text: &str, style: &TextStyle) -> TextLayout {
         while text[range.clone()].ends_with(['\n', '\r']) {
             range.end -= 1;
         }
-        let words = word_ends(text, range.clone());
-        let mut start = range.start;
-        let mut end = start;
-        for &word_end in &words {
-            let candidate = trim_end(text, start..word_end);
-            let fits = style
+        let fits = |r: Range<usize>| {
+            style
                 .wrap_width
-                .is_none_or(|w| measure(fonts, &text[candidate.clone()], rtl, size) <= w);
-            if fits || end == start {
-                end = word_end;
-            } else {
+                .is_none_or(|w| measure(fonts, &text[r], rtl, size) <= w)
+        };
+        let mut start = range.start;
+        // The end of the text that fits on the line so far.
+        let mut end = start;
+        for (break_at, mandatory) in break_points(text, range.clone()) {
+            if !fits(trim_end(text, start..break_at)) {
+                if end > start {
+                    lines.push((paragraph, trim_end(text, start..end), rtl));
+                    start = end;
+                }
+                // A word wider than a whole line is split between
+                // characters.
+                while !fits(trim_end(text, start..break_at)) {
+                    let split = longest_fitting(text, start..break_at, fits);
+                    lines.push((paragraph, start..split, rtl));
+                    start = split;
+                }
+            }
+            end = break_at;
+            if mandatory && break_at < range.end {
                 lines.push((paragraph, trim_end(text, start..end), rtl));
                 start = end;
-                end = word_end;
             }
         }
         lines.push((paragraph, trim_end(text, start..end.max(start)), rtl));
@@ -208,6 +229,8 @@ pub fn layout(fonts: &Fonts, text: &str, style: &TextStyle) -> TextLayout {
                         glyph: g.glyph,
                         position: [x + g.offset[0], baseline + g.offset[1]],
                         cluster: g.cluster,
+                        advance: g.advance,
+                        rtl: run_rtl,
                     });
                     x += g.advance;
                 }
@@ -247,24 +270,47 @@ pub fn layout(fonts: &Fonts, text: &str, style: &TextStyle) -> TextLayout {
     }
 }
 
-/// Byte offsets just after each space-separated word of `range`, the last
-/// one being `range.end`.
-fn word_ends(text: &str, range: Range<usize>) -> Vec<usize> {
-    let mut ends = Vec::new();
-    let mut in_space = false;
-    for (i, c) in text[range.clone()].char_indices() {
-        let space = c == ' ' || c == '\t';
-        if in_space && !space {
-            ends.push(range.start + i);
-        }
-        in_space = space;
-    }
-    ends.push(range.end);
-    ends
+/// Where lines of `range` may break, by the Unicode line breaking algorithm
+/// (UAX #14): byte offsets where the next line would start, and whether the
+/// break is mandatory. The last one is `range.end`.
+fn break_points(text: &str, range: Range<usize>) -> Vec<(usize, bool)> {
+    let slice = &text[range.clone()];
+    let mut points: Vec<(usize, bool)> = linebreaks(slice)
+        .filter(|&(i, _)| i < slice.len())
+        .map(|(i, kind)| (range.start + i, kind == BreakOpportunity::Mandatory))
+        .collect();
+    points.push((range.end, false));
+    points
 }
 
-/// `range` without trailing spaces.
+/// The end of the longest start of `range` that `fits`, splitting between
+/// characters but never before a combining mark or joiner. At least one
+/// character, so that a line never stays empty.
+fn longest_fitting(text: &str, range: Range<usize>, fits: impl Fn(Range<usize>) -> bool) -> usize {
+    let slice = &text[range.clone()];
+    let mut ends = Vec::new();
+    let mut chars = slice.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let end = i + c.len_utf8();
+        let next_attaches = chars.peek().is_some_and(|&(_, next)| {
+            matches!(
+                break_property(next as u32),
+                BreakClass::CombiningMark | BreakClass::ZeroWidthJoiner
+            )
+        });
+        if !next_attaches {
+            ends.push(range.start + end);
+        }
+    }
+    let first = ends.first().copied().unwrap_or(range.end);
+    ends.into_iter()
+        .take_while(|&end| fits(range.start..end))
+        .last()
+        .unwrap_or(first)
+}
+
+/// `range` without trailing whitespace.
 fn trim_end(text: &str, range: Range<usize>) -> Range<usize> {
-    let trimmed = text[range.clone()].trim_end_matches([' ', '\t']);
+    let trimmed = text[range.clone()].trim_end_matches(char::is_whitespace);
     range.start..range.start + trimmed.len()
 }

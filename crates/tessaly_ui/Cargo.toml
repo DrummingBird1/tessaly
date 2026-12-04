@@ -15,6 +15,7 @@ ab_glyph = "0.2"
 harfrust = "0.5"
 log = "0.4"
 unicode-bidi = "0.3"
+unicode-linebreak = "0.1"
 
 [lints]
 workspace = true

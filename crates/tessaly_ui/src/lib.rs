@@ -2,12 +2,13 @@
 //!
 //! - [`text`]: paragraphs laid out with the Unicode bidirectional
 //!   algorithm (`unicode-bidi`), shaped with `harfrust` (the HarfBuzz
-//!   project's Rust port) so that Arabic joins and Hebrew marks stack, and wrapped at
-//!   spaces. Characters a font lacks fall back to the next font in
+//!   project's Rust port) so that Arabic joins and Hebrew marks stack, and wrapped
+//!   by the Unicode line breaking algorithm. Characters a font lacks fall back to the next font in
 //!   [`Fonts`].
 //! - [`GlyphAtlas`]: glyphs rasterized with `ab_glyph` on first use into a
 //!   single-channel texture.
-//! - [`Ui`]: immediate-mode areas, rows, labels, buttons and progress bars
+//! - [`Ui`]: immediate-mode areas, rows, labels, buttons, text fields and
+//!   progress bars
 //!   that build one triangle mesh per frame. A right-to-left UI mirrors
 //!   anchors, rows and alignment.
 //!
@@ -22,4 +23,4 @@ mod ui;
 pub use atlas::{ATLAS_SIZE, AtlasGlyph, GlyphAtlas};
 pub use font::{DEFAULT_FONT, Font, FontError, Fonts};
 pub use text::{Align, PlacedGlyph, TextLayout, TextStyle, layout};
-pub use ui::{Anchor, Color, Style, Ui, UiInput, UiOutput, UiVertex};
+pub use ui::{Anchor, Color, Style, TextEditResponse, Ui, UiInput, UiKey, UiOutput, UiVertex};
