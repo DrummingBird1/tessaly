@@ -17,6 +17,8 @@ pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
 /// The Direct3D 12 backend of [`rhi`], on Windows.
 pub use tessaly_rhi_d3d12 as d3d12;
+/// The Metal backend of [`rhi`], on macOS and iOS.
+pub use tessaly_rhi_metal as metal;
 /// The Vulkan 1.3 backend of [`rhi`].
 pub use tessaly_rhi_vulkan as vulkan;
 /// WebAssembly scripting, with the `script` feature.

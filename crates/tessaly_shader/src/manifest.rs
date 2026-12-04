@@ -173,6 +173,23 @@ pub fn check(dir: &Path) -> Result<Vec<String>> {
     Ok(stale)
 }
 
+/// The comment that records a compute entry point's threads per workgroup
+/// in Metal source, which Metal takes from the API instead of the shader.
+pub const MSL_THREADS_PREFIX: &str = "// tessaly:threads ";
+
+/// Prepends one [`MSL_THREADS_PREFIX`] line per compute entry point, such as
+/// `// tessaly:threads cs_main 8 8 1`.
+fn with_thread_group_sizes(reflection: &crate::Reflection, code: &str) -> String {
+    let mut out = String::new();
+    for entry in &reflection.entry_points {
+        if let Some([x, y, z]) = entry.thread_group_size {
+            out.push_str(&format!("{MSL_THREADS_PREFIX}{} {x} {y} {z}\n", entry.name));
+        }
+    }
+    out.push_str(code);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,21 +218,4 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// The comment that records a compute entry point's threads per workgroup
-/// in Metal source, which Metal takes from the API instead of the shader.
-pub const MSL_THREADS_PREFIX: &str = "// tessaly:threads ";
-
-/// Prepends one [`MSL_THREADS_PREFIX`] line per compute entry point, such as
-/// `// tessaly:threads cs_main 8 8 1`.
-fn with_thread_group_sizes(reflection: &crate::Reflection, code: &str) -> String {
-    let mut out = String::new();
-    for entry in &reflection.entry_points {
-        if let Some([x, y, z]) = entry.thread_group_size {
-            out.push_str(&format!("{MSL_THREADS_PREFIX}{} {x} {y} {z}\n", entry.name));
-        }
-    }
-    out.push_str(code);
-    out
 }

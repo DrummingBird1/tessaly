@@ -216,6 +216,19 @@ jobs:
             xcrun -sdk iphoneos metal -std=metal3.0 -c "$source" -o "$out/$name-ios.air"
             echo "::endgroup::"
           done
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: Lint the Metal backend for iOS
+        run: |
+          for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+            cargo clippy -p tessaly_rhi_metal --all-targets --target "$target" --locked -- -D warnings
+          done
+      # The image tests skip when the runner has no Metal 3 device; the
+      # output says which device they found or why they skipped.
+      - name: Image tests on Metal
+        env:
+          TESSALY_BACKEND: metal
+        run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture --test-threads 1
 
   android:
     name: Android build (aarch64)

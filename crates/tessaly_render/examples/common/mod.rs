@@ -435,7 +435,7 @@ struct Args {
     frames: Option<u64>,
     /// `--screenshot out.png`: draw offscreen and save the last frame.
     screenshot: Option<std::path::PathBuf>,
-    /// `--backend vulkan|d3d12`: the graphics API.
+    /// `--backend vulkan|d3d12|metal`: the graphics API.
     backend: Option<Backend>,
     /// Everything else, for examples with [`Example::ARGUMENTS`].
     extra: Vec<String>,

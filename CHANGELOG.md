@@ -22,6 +22,9 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `shaders/msl/*.metal`, for the coming Metal backend (RFC 0014).
   `tessaly-shaderc build --no-msl` skips them. Shaders now write
   `NONUNIFORM(i)` instead of `NonUniformResourceIndex(i)`.
+- A Metal backend, `tessaly_rhi_metal` (RFC 0014), for macOS and iOS.
+  `AnyDevice` picks it by default on Apple platforms; `--backend metal` and
+  `TESSALY_BACKEND=metal` select it.
 
 ### World
 
