@@ -4,6 +4,15 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: API breaks reported in CI (M6, RFC 0015)
+
+- A CI job runs `cargo-semver-checks` on every pull request against the
+  base branch and writes the breaking changes it finds to the job summary.
+  Nothing is published yet, so the base branch stands in for the last
+  release. Until 1.0 the job reports without failing; it checks as for a
+  patch release, because at 0.x a minor release may break and would hide
+  every break.
+
 ## 2026-12-04: Vulkan stays the default on Windows (M6, RFC 0013)
 
 - RFC 0013 lets Direct3D 12 become the default on Windows only if its GPU
