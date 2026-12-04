@@ -220,6 +220,10 @@ jobs:
             cargo run -p tessaly_render --example "$example" --locked -- --frames 120
             echo "::endgroup::"
           done
+      - name: Editor
+        run: |
+          cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
+          cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
       - name: Upload image-test output
         if: failure()
         uses: actions/upload-artifact@v4

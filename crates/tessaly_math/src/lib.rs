@@ -3,6 +3,19 @@
 //! Conventions shared with the renderer (see RFC 0001): right-handed
 //! coordinates with +Y up, clip-space depth in `[0, 1]`, and
 //! counter-clockwise front faces.
+//!
+//! ```
+//! use tessaly_math::{Aabb, Quat, Transform, Vec3};
+//!
+//! // A child one unit in front of a parent that is turned a quarter left.
+//! let parent = Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+//! let child = Transform::from_translation(Vec3::new(0.0, 0.0, -1.0));
+//! let world = parent.mul_transform(&child);
+//! assert!(world.translation.abs_diff_eq(Vec3::new(-1.0, 0.0, 0.0), 1e-6));
+//!
+//! let bounds = Aabb::from_points([Vec3::ZERO, Vec3::ONE]);
+//! assert_eq!(bounds.center(), Vec3::splat(0.5));
+//! ```
 
 pub use glam::{self, Affine3A, EulerRot, Mat3, Mat4, Quat, Vec2, Vec3, Vec3A, Vec4};
 
