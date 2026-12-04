@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Audio checked at the sound card, and validation restored locally (polish)
+
+- Audio had only been tested by mixing in memory; nobody had listened to
+  it. The `loopback_check` example now listens instead: it plays a 440 Hz
+  tone on the left and a 660 Hz tone on the right through `Audio`, records
+  the default output device with WASAPI loopback, and measures the
+  recording. On the development machine both tones came out on their own
+  side at the exact pitch, with the other side 90 dB below.
+- The recorded tones were 1.6 times louder than the engine played them.
+  The engine's own output, mixed headlessly, was exactly the level asked
+  for, so the gain comes from processing after it in Windows or the
+  driver. The check prints the level but does not fail on it.
+- The development machine's Vulkan layer registry now points at the SDK
+  where it is, so debug builds load the validation layer without
+  `VK_ADD_LAYER_PATH`, and the loader no longer reports missing layer
+  files.
+
 ## 2026-12-04: Tracy, connected for the first time (polish)
 
 - The Tracy integration from M2 had never met a real viewer. With Tracy
