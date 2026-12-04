@@ -20,10 +20,10 @@ mod app {
     use super::common::Example;
     use super::common::atrium::AtriumScene;
     use super::common::scenes::{CubeFieldScene, MeshScene, PbrScene, TriangleScene};
+    use tessaly::gpu::AnyDevice;
     use tessaly_render::encode::CookTarget;
     use tessaly_render::{CameraInput, RenderGraph, TextureId};
     use tessaly_rhi::{Device, Format, Result};
-    use tessaly_rhi_vulkan::VulkanDevice;
     use winit::platform::android::activity::AndroidApp;
 
     const SCENE_NAMES: [&str; 5] = [
@@ -46,7 +46,7 @@ mod app {
     impl Example for Scenes {
         const TITLE: &'static str = "examples";
 
-        fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+        fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
             let triangle = TriangleScene::new(device, format)?;
             let mesh = match MeshScene::new(device, format) {
                 Ok(mesh) => mesh,
@@ -109,7 +109,7 @@ mod app {
 
         fn render(
             &mut self,
-            device: &mut VulkanDevice,
+            device: &mut AnyDevice,
             graph: &mut RenderGraph<'_>,
             target: TextureId,
             width: u32,
@@ -145,7 +145,7 @@ mod app {
             }
         }
 
-        fn destroy(self, device: &mut VulkanDevice) {
+        fn destroy(self, device: &mut AnyDevice) {
             self.triangle.destroy(device);
             self.mesh.destroy(device);
             self.field.destroy(device);

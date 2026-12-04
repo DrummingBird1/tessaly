@@ -11,6 +11,35 @@ request or a group of related ones. The milestones are described in
   warnings, so nothing needed fixing; a build without `-D warnings` now
   fails too.
 
+## 2026-12-04: A Direct3D 12 backend (M6, RFC 0013)
+
+- New crate `tessaly_rhi_d3d12` implements the RHI on Direct3D 12 with
+  Shader Model 6.6 and resource binding tier 3. The bindless arrays are
+  unbounded descriptor tables, push constants are 32 root constants, and
+  the RHI's barriers become resource-state transitions, with the state of
+  each resource tracked by the device. The swapchain is a flip-model DXGI
+  swapchain. Debug builds turn on the debug layer, and its errors are
+  counted as Vulkan's validation errors are.
+- Resources are committed resources, one heap each, instead of using
+  `gpu-allocator` as RFC 0013 planned. The engine creates few, large
+  resources, and placed resources can come later if profiling asks for
+  them.
+- Direct3D 12 matches vertex attributes by semantic, not by location.
+  The backend reads the input signature from the DXIL container: the
+  `n`-th input is location `n`, and an input declared with
+  `[[vk::location(n)]]` out of order must use the semantic `LOCATIONn`, as
+  `shadow.slang` now does.
+- `tessaly::gpu::AnyDevice` holds either backend behind the `Device`
+  trait. The examples take `--backend auto|vulkan|d3d12`, and the image
+  tests and examples read `TESSALY_BACKEND`. Vulkan stays the default.
+- Checked on an RTX 4070 SUPER: the 17 image tests pass on Direct3D 12
+  against the same reference images as Vulkan, with the debug layer on.
+  The windowed examples run 300 frames on both backends. On that machine
+  the NVIDIA driver's present hook records its own work on the swapchain,
+  and the debug layer reports state errors in the first frames of
+  `triangle` and `pbr`; on WARP they are clean. CONTRIBUTING.md explains
+  how to tell the two apart. Shader hot reload stays Vulkan-only.
+
 ## 2026-12-04: Shaders for every backend (M6, RFC 0013)
 
 - The first step towards the Direct3D 12 backend. `tessaly-shaderc build`
@@ -39,7 +68,6 @@ request or a group of related ones. The milestones are described in
 - The project lead accepted all four on the day they were proposed,
   waiving the 7-day comment period. ADRs 0017 to 0019 record the
   decisions; the demo game needs no ADR.
-
 
 ## 2026-12-04: Documentation brought up to date (polish)
 
