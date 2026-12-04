@@ -4,6 +4,13 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Documentation and `Debug` lints denied (M6, RFC 0015)
+
+- `missing_docs` and `missing_debug_implementations` move from warn to
+  deny in the workspace lints, as RFC 0015 asks. CI already failed on
+  warnings, so nothing needed fixing; a build without `-D warnings` now
+  fails too.
+
 ## 2026-12-04: The editor on Direct3D 12 (M6, RFC 0013)
 
 - The editor runs on `tessaly::gpu::AnyDevice` and takes `--backend`, or
@@ -71,7 +78,6 @@ request or a group of related ones. The milestones are described in
 - The project lead accepted all four on the day they were proposed,
   waiving the 7-day comment period. ADRs 0017 to 0019 record the
   decisions; the demo game needs no ADR.
-
 
 ## 2026-12-04: Documentation brought up to date (polish)
 
