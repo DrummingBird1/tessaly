@@ -50,6 +50,7 @@ fn scene_registry() -> SceneRegistry {
     tessaly_render::model::register_scene_components(&mut registry);
     tessaly_script::register_scene_components(&mut registry);
     tessaly_audio::register_scene_components(&mut registry);
+    tessaly_anim::register_scene_components(&mut registry);
     registry
 }
 
@@ -533,6 +534,7 @@ impl Editor {
             if let Some(scripts) = &mut play.scripts {
                 scripts.update(&mut self.world, &play.input, dt);
             }
+            tessaly_anim::advance_animations(&mut self.world, dt);
             self.world.update_events();
         }
         tessaly_ecs::propagate_transforms(&mut self.world);
@@ -1504,6 +1506,88 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A windmill: a tower with four sails on a hub, and a "spin"
+    /// animation that turns the hub once every four seconds.
+    fn windmill() -> tessaly_assets::SceneData {
+        use tessaly_assets::{
+            AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, NodeData,
+            SceneData, shapes,
+        };
+        use tessaly_math::Quat;
+
+        let mut scene = SceneData::default();
+        for (name, color) in [
+            ("wood", [0.55, 0.38, 0.22, 1.0]),
+            ("sail", [0.92, 0.9, 0.84, 1.0]),
+        ] {
+            scene.materials.push(MaterialData {
+                name: name.to_owned(),
+                base_color: color,
+                metallic: 0.0,
+                roughness: 0.7,
+                ..MaterialData::default()
+            });
+        }
+        scene.meshes.push(shapes::cylinder(0.35, 3.0, 24, 1.0, 0));
+        scene
+            .meshes
+            .push(shapes::cuboid(Vec3::new(0.15, 0.15, 0.2), 1.0, 0));
+        scene
+            .meshes
+            .push(shapes::cuboid(Vec3::new(0.16, 0.95, 0.02), 1.0, 1));
+        let node =
+            |name: &str, parent: Option<u32>, transform: Transform, mesh: Option<u32>| NodeData {
+                name: name.to_owned(),
+                parent,
+                transform,
+                mesh,
+            };
+        scene.nodes.push(node(
+            "tower",
+            None,
+            Transform::from_translation(Vec3::new(0.0, 1.5, 0.0)),
+            Some(0),
+        ));
+        scene.nodes.push(node(
+            "hub",
+            Some(0),
+            Transform::from_translation(Vec3::new(0.0, 1.3, 0.45)),
+            Some(1),
+        ));
+        for i in 0..4 {
+            let angle = i as f32 * std::f32::consts::FRAC_PI_2;
+            let rotation = Quat::from_rotation_z(angle);
+            scene.nodes.push(node(
+                &format!("sail {}", i + 1),
+                Some(1),
+                Transform {
+                    translation: rotation * Vec3::new(0.0, 1.1, 0.1),
+                    rotation,
+                    scale: Vec3::ONE,
+                },
+                Some(2),
+            ));
+        }
+        // A quarter turn per second: keys less than half a turn apart.
+        let times: Vec<f32> = (0..=4).map(|k| k as f32).collect();
+        let values = times
+            .iter()
+            .map(|&t| Quat::from_rotation_z(-t * std::f32::consts::FRAC_PI_2).to_array())
+            .collect();
+        scene.animations.push(AnimationData {
+            name: "spin".to_owned(),
+            duration: 4.0,
+            channels: vec![ChannelData {
+                node: 1,
+                property: AnimatedProperty::Rotation,
+                interpolation: Interpolation::Linear,
+                times,
+                values,
+            }],
+        });
+        scene
+    }
+
     /// The demo project in `apps/editor/demo`.
     fn demo_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("demo")
@@ -1533,6 +1617,13 @@ mod tests {
         std::fs::create_dir_all(&sounds).unwrap();
         let wav = tessaly_audio::Sound::from_samples(rate, 1, samples).to_wav();
         std::fs::write(sounds.join("hum.wav"), wav).unwrap();
+        let models = demo_dir().join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        std::fs::write(
+            models.join("windmill.tscene"),
+            tessaly_assets::write_scene(&windmill()),
+        )
+        .unwrap();
 
         let mut editor = Editor::new(demo_dir());
         let ground = editor.create("Ground", Some("builtin:plane"), None);
@@ -1550,65 +1641,79 @@ mod tests {
         let ball = editor.create("Ball", Some("builtin:sphere"), None);
         let pillar = editor.create("Pillar", Some("builtin:cylinder"), None);
         let lamp = editor.create("Lamp", Some("builtin:sphere"), Some(pillar));
-        editor.change("set up", &[ground, ball, pillar, lamp], None, |world, _| {
-            let set = |world: &mut World, id: u64, transform: Transform| {
-                let entity = history::find(world, id).unwrap();
-                world.insert(entity, transform).unwrap();
-                entity
-            };
-            let ground = set(
-                world,
-                ground,
-                placed(Vec3::ZERO, Vec3::new(10.0, 1.0, 10.0)),
-            );
-            world.insert(ground, RigidBody::fixed()).unwrap();
-            world
-                .insert(ground, Collider::cuboid(0.5, 0.01, 0.5))
-                .unwrap();
-            let ball = set(
-                world,
-                ball,
-                Transform::from_translation(Vec3::new(-1.5, 4.0, 0.3)).with_scale(0.8),
-            );
-            world
-                .insert(ball, RigidBody::dynamic().with_restitution(0.5))
-                .unwrap();
-            world.insert(ball, Collider::sphere(0.5)).unwrap();
-            world
-                .insert(ball, Script::new("scripts/bouncer.wasm"))
-                .unwrap();
-            let pillar = set(
-                world,
-                pillar,
-                placed(Vec3::new(3.0, 1.0, -1.0), Vec3::new(0.6, 2.0, 0.6)),
-            );
-            world.insert(pillar, RigidBody::fixed()).unwrap();
-            world
-                .insert(
+        let windmill = editor.create("Windmill", Some("models/windmill.tscene"), None);
+        editor.change(
+            "set up",
+            &[ground, ball, pillar, lamp, windmill],
+            None,
+            |world, _| {
+                let set = |world: &mut World, id: u64, transform: Transform| {
+                    let entity = history::find(world, id).unwrap();
+                    world.insert(entity, transform).unwrap();
+                    entity
+                };
+                let ground = set(
+                    world,
+                    ground,
+                    placed(Vec3::ZERO, Vec3::new(10.0, 1.0, 10.0)),
+                );
+                world.insert(ground, RigidBody::fixed()).unwrap();
+                world
+                    .insert(ground, Collider::cuboid(0.5, 0.01, 0.5))
+                    .unwrap();
+                let ball = set(
+                    world,
+                    ball,
+                    Transform::from_translation(Vec3::new(-1.5, 4.0, 0.3)).with_scale(0.8),
+                );
+                world
+                    .insert(ball, RigidBody::dynamic().with_restitution(0.5))
+                    .unwrap();
+                world.insert(ball, Collider::sphere(0.5)).unwrap();
+                world
+                    .insert(ball, Script::new("scripts/bouncer.wasm"))
+                    .unwrap();
+                let pillar = set(
+                    world,
                     pillar,
-                    Collider::Cylinder {
-                        half_height: 0.5,
-                        radius: 0.5,
-                    },
-                )
-                .unwrap();
-            let lamp = set(
-                world,
-                lamp,
-                placed(Vec3::new(0.0, 0.65, 0.0), Vec3::new(1.2, 0.3, 1.2)),
-            );
-            world
-                .insert(lamp, Script::new("scripts/spinner.wasm"))
-                .unwrap();
-            let hum = AudioSource {
-                min_distance: 2.0,
-                max_distance: 30.0,
-                ..AudioSource::new("sounds/hum.wav")
-                    .looping()
-                    .with_volume(0.5)
-            };
-            world.insert(lamp, hum).unwrap();
-        });
+                    placed(Vec3::new(3.0, 1.0, -1.0), Vec3::new(0.6, 2.0, 0.6)),
+                );
+                world.insert(pillar, RigidBody::fixed()).unwrap();
+                world
+                    .insert(
+                        pillar,
+                        Collider::Cylinder {
+                            half_height: 0.5,
+                            radius: 0.5,
+                        },
+                    )
+                    .unwrap();
+                let lamp = set(
+                    world,
+                    lamp,
+                    placed(Vec3::new(0.0, 0.65, 0.0), Vec3::new(1.2, 0.3, 1.2)),
+                );
+                world
+                    .insert(lamp, Script::new("scripts/spinner.wasm"))
+                    .unwrap();
+                let hum = AudioSource {
+                    min_distance: 2.0,
+                    max_distance: 30.0,
+                    ..AudioSource::new("sounds/hum.wav")
+                        .looping()
+                        .with_volume(0.5)
+                };
+                world.insert(lamp, hum).unwrap();
+                let windmill = set(
+                    world,
+                    windmill,
+                    Transform::from_translation(Vec3::new(0.5, 0.0, -4.0)),
+                );
+                world
+                    .insert(windmill, tessaly_anim::AnimationPlayer::new("spin"))
+                    .unwrap();
+            },
+        );
         let ids: Vec<u64> = boxes.iter().map(|b| b.0).collect();
         editor.change("crates", &ids, None, |world, _| {
             for &(id, x, y) in &boxes {
@@ -1630,7 +1735,7 @@ mod tests {
         let mut editor = Editor::new(demo_dir());
         editor.audio_device = false;
         editor.open("scenes/demo.scene.ron");
-        assert_eq!(editor.world.len(), 7, "the demo scene has seven entities");
+        assert_eq!(editor.world.len(), 8, "the demo scene has eight entities");
         let id = |editor: &Editor, name: &str| {
             editor
                 .world
@@ -1672,6 +1777,13 @@ mod tests {
             heights[at..].iter().any(|&y| y > lowest + 0.3),
             "the ball bounces: {heights:?}"
         );
+        // The windmill turns.
+        let windmill = history::find(&editor.world, id(&editor, "Windmill")).unwrap();
+        let player = editor
+            .world
+            .get::<tessaly_anim::AnimationPlayer>(windmill)
+            .unwrap();
+        assert!((player.time - 3.0).abs() < 1e-3, "{}", player.time);
         // The lamp's script spins it.
         assert_ne!(
             transform(&editor, lamp).rotation,

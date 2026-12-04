@@ -3,6 +3,7 @@
 //! This crate re-exports the engine's public crates. Most users depend on it
 //! instead of the individual `tessaly_*` crates.
 
+pub use tessaly_anim as anim;
 pub use tessaly_assets as assets;
 pub use tessaly_audio as audio;
 pub use tessaly_core as core;

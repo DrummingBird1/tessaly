@@ -39,6 +39,7 @@ fn scene() -> SceneData {
         materials: vec![MaterialData::default()],
         textures: Vec::new(),
         nodes,
+        animations: Vec::new(),
     }
 }
 

@@ -7,8 +7,8 @@ use gltf::image::Format;
 use tessaly_math::{Aabb, Quat, Transform, Vec3};
 
 use crate::data::{
-    AlphaMode, MaterialData, MeshData, NodeData, SceneData, Submesh, TextureData, TextureFormat,
-    Vertex,
+    AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
+    NodeData, SceneData, Submesh, TextureData, TextureFormat, Vertex,
 };
 use crate::error::{AssetError, Result};
 use crate::process::{generate_mips, generate_normals, generate_tangents};
@@ -39,6 +39,8 @@ struct Importer<'a> {
     materials: HashMap<Option<usize>, u32>,
     /// glTF mesh to mesh index.
     meshes: HashMap<usize, u32>,
+    /// glTF node to node index.
+    nodes: HashMap<usize, u32>,
 }
 
 impl<'a> Importer<'a> {
@@ -55,6 +57,7 @@ impl<'a> Importer<'a> {
             textures: HashMap::new(),
             materials: HashMap::new(),
             meshes: HashMap::new(),
+            nodes: HashMap::new(),
         }
     }
 
@@ -70,7 +73,78 @@ impl<'a> Importer<'a> {
         for node in roots {
             self.node(&node, None)?;
         }
+        for animation in document.animations() {
+            self.animation(&animation);
+        }
         Ok(self.scene)
+    }
+
+    /// Imports the channels of an animation that drive imported nodes'
+    /// transforms. Morph target weights are not supported and skipped.
+    fn animation(&mut self, animation: &gltf::Animation<'_>) {
+        use gltf::animation::util::ReadOutputs;
+
+        let mut channels = Vec::new();
+        for channel in animation.channels() {
+            let Some(&node) = self.nodes.get(&channel.target().node().index()) else {
+                continue;
+            };
+            let reader = channel.reader(|buffer| Some(&self.buffers[buffer.index()]));
+            let (Some(times), Some(outputs)) = (reader.read_inputs(), reader.read_outputs()) else {
+                continue;
+            };
+            let (property, values): (AnimatedProperty, Vec<[f32; 4]>) = match outputs {
+                ReadOutputs::Translations(v) => (
+                    AnimatedProperty::Translation,
+                    v.map(|[x, y, z]| [x, y, z, 0.0]).collect(),
+                ),
+                ReadOutputs::Rotations(v) => (AnimatedProperty::Rotation, v.into_f32().collect()),
+                ReadOutputs::Scales(v) => (
+                    AnimatedProperty::Scale,
+                    v.map(|[x, y, z]| [x, y, z, 0.0]).collect(),
+                ),
+                ReadOutputs::MorphTargetWeights(_) => continue,
+            };
+            let interpolation = match channel.sampler().interpolation() {
+                gltf::animation::Interpolation::Step => Interpolation::Step,
+                gltf::animation::Interpolation::Linear => Interpolation::Linear,
+                gltf::animation::Interpolation::CubicSpline => Interpolation::CubicSpline,
+            };
+            let times: Vec<f32> = times.collect();
+            let per_key = if interpolation == Interpolation::CubicSpline {
+                3
+            } else {
+                1
+            };
+            if times.is_empty() || values.len() != times.len() * per_key {
+                log::warn!(
+                    "skipping an animation channel of {:?} with {} keyframes and {} values",
+                    animation.name().unwrap_or_default(),
+                    times.len(),
+                    values.len()
+                );
+                continue;
+            }
+            channels.push(ChannelData {
+                node,
+                property,
+                interpolation,
+                times,
+                values,
+            });
+        }
+        if channels.is_empty() {
+            return;
+        }
+        let duration = channels
+            .iter()
+            .filter_map(|c| c.times.last().copied())
+            .fold(0.0_f32, f32::max);
+        self.scene.animations.push(AnimationData {
+            name: animation.name().unwrap_or_default().to_owned(),
+            duration,
+            channels,
+        });
     }
 
     fn node(&mut self, node: &gltf::Node<'_>, parent: Option<u32>) -> Result<()> {
@@ -80,6 +154,7 @@ impl<'a> Importer<'a> {
             None => None,
         };
         let index = u32::try_from(self.scene.nodes.len()).expect("fewer than 2^32 nodes");
+        self.nodes.insert(node.index(), index);
         self.scene.nodes.push(NodeData {
             name: node.name().unwrap_or_default().to_owned(),
             parent,

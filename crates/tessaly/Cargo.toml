@@ -18,6 +18,7 @@ tracy = ["tessaly_render/tracy"]
 script = ["dep:tessaly_script"]
 
 [dependencies]
+tessaly_anim.workspace = true
 tessaly_assets.workspace = true
 tessaly_audio.workspace = true
 tessaly_core.workspace = true

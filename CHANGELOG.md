@@ -70,6 +70,14 @@ gameplay.
   with distance attenuation and equal-power panning. Without a device,
   sounds play silently. The editor plays sound in Play, hearing from its
   camera; the demo's lamp hums.
+- Animation (RFC 0010): glTF animations of node translation, rotation and
+  scale are imported into `SceneData::animations` with step, linear and
+  cubic-spline keys. `tessaly_anim` samples them, and an `AnimationPlayer`
+  component (`tessaly::AnimationPlayer`) plays one on a model entity, with
+  speed, looping and crossfades; `advance_animations` moves the players and
+  `Models` draws each animated entity in its pose. The `tessaly` crate
+  re-exports it as `anim`. The editor plays animations in Play; the demo
+  has a windmill.
 
 ### Rendering
 
@@ -80,6 +88,8 @@ gameplay.
 ### Breaking changes
 
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
+- Cooked scenes are format version 3, with animations; cook older
+  `.tscene` files again. `SceneData` has an `animations` field.
 - Mutable queries yield `Mut<T>` instead of `&mut T`.
 - Building the engine needs CMake 3.20 and a C++17 compiler, for Jolt.
 - RHI backends must implement `CommandList::set_scissor`.

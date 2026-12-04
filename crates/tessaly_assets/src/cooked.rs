@@ -2,21 +2,24 @@
 //!
 //! A little-endian binary file: the magic `TSCN`, a format version, then the
 //! textures (each a name and a KTX2 file, see [`crate::ktx2`]), materials,
-//! meshes and nodes. Strings are UTF-8 with a `u32`
+//! meshes, nodes and animations. Strings are UTF-8 with a `u32`
 //! length; optional indices use `u32::MAX` for "none". Reading validates
 //! every index and size, so corrupt files produce an error, not a panic or an
 //! out-of-bounds draw.
 
 use tessaly_math::{Aabb, Quat, Transform, Vec3};
 
-use crate::data::{AlphaMode, MaterialData, MeshData, NodeData, SceneData, Submesh, Vertex};
+use crate::data::{
+    AlphaMode, AnimatedProperty, AnimationData, ChannelData, Interpolation, MaterialData, MeshData,
+    NodeData, SceneData, Submesh, Vertex,
+};
 use crate::error::{AssetError, Result};
 use crate::ktx2::{read_ktx2, write_ktx2};
 
 const MAGIC: [u8; 4] = *b"TSCN";
 
 /// Version of the cooked format. Increase it on every incompatible change.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 const NONE: u32 = u32::MAX;
 
@@ -93,6 +96,34 @@ pub fn write_scene(scene: &SceneData) -> Vec<u8> {
         w.f32s(&n.transform.rotation.to_array());
         w.f32s(&n.transform.scale.to_array());
         w.opt(n.mesh);
+    }
+
+    w.len(scene.animations.len());
+    for a in &scene.animations {
+        w.str(&a.name);
+        w.f32(a.duration);
+        w.len(a.channels.len());
+        for c in &a.channels {
+            w.u32(c.node);
+            w.u32(match c.property {
+                AnimatedProperty::Translation => 0,
+                AnimatedProperty::Rotation => 1,
+                AnimatedProperty::Scale => 2,
+            });
+            w.u32(match c.interpolation {
+                Interpolation::Step => 0,
+                Interpolation::Linear => 1,
+                Interpolation::CubicSpline => 2,
+            });
+            w.len(c.times.len());
+            for &t in &c.times {
+                w.f32(t);
+            }
+            w.len(c.values.len());
+            for v in &c.values {
+                w.f32s(v);
+            }
+        }
     }
     w.0
 }
@@ -223,6 +254,59 @@ pub fn read_scene(bytes: &[u8]) -> Result<SceneData> {
             parent,
             transform,
             mesh,
+        });
+    }
+
+    let node_count = scene.nodes.len();
+    for _ in 0..r.count(12)? {
+        let name = r.str()?;
+        let duration = r.f32()?;
+        let mut channels = Vec::new();
+        for _ in 0..r.count(20)? {
+            let node = r.u32()?;
+            if node as usize >= node_count {
+                return Err(invalid(format!("animated node {node} out of range")));
+            }
+            let property = match r.u32()? {
+                0 => AnimatedProperty::Translation,
+                1 => AnimatedProperty::Rotation,
+                2 => AnimatedProperty::Scale,
+                other => return Err(invalid(format!("animated property {other}"))),
+            };
+            let interpolation = match r.u32()? {
+                0 => Interpolation::Step,
+                1 => Interpolation::Linear,
+                2 => Interpolation::CubicSpline,
+                other => return Err(invalid(format!("interpolation {other}"))),
+            };
+            let times = (0..r.count(4)?)
+                .map(|_| r.f32())
+                .collect::<Result<Vec<_>>>()?;
+            let values = (0..r.count(16)?)
+                .map(|_| r.f32s::<4>())
+                .collect::<Result<Vec<_>>>()?;
+            let per_key = if interpolation == Interpolation::CubicSpline {
+                3
+            } else {
+                1
+            };
+            if times.is_empty() || values.len() != times.len() * per_key {
+                return Err(invalid(
+                    "an animation channel's keyframes and values disagree",
+                ));
+            }
+            channels.push(ChannelData {
+                node,
+                property,
+                interpolation,
+                times,
+                values,
+            });
+        }
+        scene.animations.push(AnimationData {
+            name,
+            duration,
+            channels,
         });
     }
 
