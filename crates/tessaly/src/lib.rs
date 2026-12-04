@@ -18,3 +18,4 @@ pub use tessaly_rhi_vulkan as vulkan;
 /// WebAssembly scripting, with the `script` feature.
 #[cfg(feature = "script")]
 pub use tessaly_script as script;
+pub use tessaly_ui as ui;

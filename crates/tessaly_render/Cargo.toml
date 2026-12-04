@@ -26,6 +26,7 @@ tessaly_core.workspace = true
 tessaly_ecs.workspace = true
 tessaly_math.workspace = true
 tessaly_rhi.workspace = true
+tessaly_ui.workspace = true
 # Only for the `hot-reload` feature.
 tessaly_shader = { workspace = true, optional = true }
 

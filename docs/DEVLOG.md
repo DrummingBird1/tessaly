@@ -4,6 +4,29 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: In-game UI, and M5 is done (M5, PR #28)
+
+- RFC 0012 builds text layout from two small crates instead of one large
+  one: `unicode-bidi` for the bidirectional algorithm and `harfrust`, the
+  HarfBuzz project's Rust port, for shaping. `rustybuzz` was the first
+  choice, but `cargo deny` flagged it as unmaintained. Lines are broken in logical order and
+  only then reordered for display, which is the order the algorithm
+  requires.
+- The tests use Hack, the font the engine embeds, so they give the same
+  result everywhere. It has no Hebrew glyphs, but the order of glyphs
+  shows whether reordering is right, and the positions of the missing-glyph
+  boxes are enough. A second test uses a system font with Hebrew and
+  Arabic when there is one and checks that Arabic letters take their
+  joined forms.
+- The image test's line "abc אב 123" comes out as "abc 123 בא", as in a
+  browser: the number follows the Hebrew word, so it joins its
+  right-to-left run.
+- Areas are laid out at the origin and moved once their height is known.
+  Buttons hit-test against the previous frame's position, which is what
+  the player sees, so the immediate API needs no second layout pass.
+- With this, M5 (gameplay) is done: scripting, audio, animation, skinning
+  and UI. M6 (platforms and 1.0) is next.
+
 ## 2026-12-04: Skinning (M5, PR #27)
 
 - RFC 0011 skins on the GPU in a compute pass before anything is drawn.

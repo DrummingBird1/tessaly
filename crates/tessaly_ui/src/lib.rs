@@ -1,3 +1,25 @@
-//! In-game UI runtime with bidirectional (RTL) text support.
+//! In-game UI with bidirectional text.
 //!
-//! Status: placeholder. See `docs/ROADMAP.md` for when this crate is implemented.
+//! - [`text`]: paragraphs laid out with the Unicode bidirectional
+//!   algorithm (`unicode-bidi`), shaped with `harfrust` (the HarfBuzz
+//!   project's Rust port) so that Arabic joins and Hebrew marks stack, and wrapped at
+//!   spaces. Characters a font lacks fall back to the next font in
+//!   [`Fonts`].
+//! - [`GlyphAtlas`]: glyphs rasterized with `ab_glyph` on first use into a
+//!   single-channel texture.
+//! - [`Ui`]: immediate-mode areas, rows, labels, buttons and progress bars
+//!   that build one triangle mesh per frame. A right-to-left UI mirrors
+//!   anchors, rows and alignment.
+//!
+//! The mesh is drawn by `tessaly_render::UiRenderer`. See
+//! `docs/rfcs/0012-ui.md`.
+
+mod atlas;
+mod font;
+pub mod text;
+mod ui;
+
+pub use atlas::{ATLAS_SIZE, AtlasGlyph, GlyphAtlas};
+pub use font::{DEFAULT_FONT, Font, FontError, Fonts};
+pub use text::{Align, PlacedGlyph, TextLayout, TextStyle, layout};
+pub use ui::{Anchor, Color, Style, Ui, UiInput, UiOutput, UiVertex};

@@ -25,6 +25,7 @@ pub mod lights;
 pub mod model;
 pub mod scene;
 pub mod shadow;
+pub mod ui;
 
 pub use camera::{CameraInput, FpsCamera};
 #[cfg(feature = "egui")]
@@ -36,3 +37,4 @@ pub use scene::{
     Camera, GpuScene, Instance, Lighting, RenderStats, SceneRenderer, SceneShaders, SkinnedInstance,
 };
 pub use shadow::ShadowSettings;
+pub use ui::UiRenderer;
