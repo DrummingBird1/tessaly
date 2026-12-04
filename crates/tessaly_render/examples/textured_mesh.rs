@@ -12,22 +12,22 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::scenes::MeshScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_render::{RenderGraph, TextureId};
 use tessaly_rhi::{Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct TexturedMesh(MeshScene);
 
 impl Example for TexturedMesh {
     const TITLE: &'static str = "textured mesh";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         MeshScene::new(device, format).map(Self)
     }
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -38,7 +38,7 @@ impl Example for TexturedMesh {
             .add_to_graph(device, graph, target, width, height, time);
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.0.destroy(device);
     }
 }

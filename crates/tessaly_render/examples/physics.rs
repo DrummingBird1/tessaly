@@ -14,13 +14,13 @@ use std::sync::Arc;
 
 use common::Example;
 use common::scenes::MeshScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_ecs::{Entity, World};
 use tessaly_jobs::JobSystem;
 use tessaly_math::{Mat4, Quat, Transform, Vec3};
 use tessaly_physics::{Collider, Physics, PhysicsSettings, RigidBody, step_physics};
 use tessaly_render::{CameraInput, RenderGraph, TextureId};
 use tessaly_rhi::{Error, Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 /// The most cubes at once.
 const MAX_CUBES: usize = 400;
@@ -64,7 +64,7 @@ impl PhysicsExample {
 impl Example for PhysicsExample {
     const TITLE: &'static str = "physics";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         let mesh = MeshScene::new(device, format)?;
         let jobs = Arc::new(JobSystem::with_default_workers());
         let physics = Physics::with_jobs(PhysicsSettings::default(), jobs)
@@ -100,7 +100,7 @@ impl Example for PhysicsExample {
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -118,7 +118,7 @@ impl Example for PhysicsExample {
             .add_cubes(device, graph, target, (width, height), view, &models);
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.mesh.destroy(device);
     }
 }

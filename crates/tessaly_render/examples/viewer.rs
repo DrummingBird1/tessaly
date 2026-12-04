@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use common::Example;
+use tessaly::gpu::AnyDevice;
 use tessaly_assets::SceneData;
 use tessaly_math::Vec3;
 use tessaly_render::model::load_scene_file;
@@ -29,7 +30,6 @@ use tessaly_render::{
     CameraInput, FpsCamera, GpuScene, Lighting, RenderGraph, SceneRenderer, TextureId,
 };
 use tessaly_rhi::{Error, Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct Viewer {
     #[cfg_attr(not(feature = "hot-reload"), allow(dead_code))]
@@ -42,7 +42,7 @@ struct Viewer {
 }
 
 /// Reads the scene and reports what it holds.
-fn load(device: &mut VulkanDevice, path: &Path) -> Result<SceneData> {
+fn load(device: &mut AnyDevice, path: &Path) -> Result<SceneData> {
     let data = load_scene_file(device, path)?;
     log::info!(
         "{}: {} nodes, {} meshes, {} textures",
@@ -81,7 +81,7 @@ impl Example for Viewer {
     const TITLE: &'static str = "viewer";
     const ARGUMENTS: bool = true;
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         let mut path = None;
         let mut watch = false;
         let mut eye = None;
@@ -140,7 +140,7 @@ impl Example for Viewer {
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -163,7 +163,7 @@ impl Example for Viewer {
         }
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.renderer.destroy(device);
         self.scene.destroy(device);
     }
@@ -173,7 +173,7 @@ impl Example for Viewer {
 impl Viewer {
     /// Swaps in a changed scene or changed shaders. Failures keep what was
     /// there and are logged.
-    fn reload(&mut self, device: &mut VulkanDevice) {
+    fn reload(&mut self, device: &mut AnyDevice) {
         let Some(watch) = &mut self.watch else { return };
         let (scene_changed, shaders) = watch.poll();
         if scene_changed {

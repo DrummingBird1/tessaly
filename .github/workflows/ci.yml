@@ -167,6 +167,35 @@ jobs:
           name: image-test-output
           path: target/image-tests
 
+  gpu-d3d12:
+    name: GPU tests (Windows, Direct3D 12 on WARP)
+    runs-on: windows-latest
+    env:
+      TESSALY_BACKEND: d3d12
+      TESSALY_D3D12_WARP: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Image-comparison tests
+        env:
+          TESSALY_REQUIRE_GPU: "1"
+        run: cargo test -p tessaly_render --features egui --test image_compare --locked -- --nocapture
+      - name: Examples
+        shell: bash
+        run: |
+          for example in triangle textured_mesh cube_field pbr atrium; do
+            echo "::group::$example"
+            cargo run -p tessaly_render --example "$example" --locked -- --frames 120
+            echo "::endgroup::"
+          done
+      - name: Upload image-test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-test-output-d3d12
+          path: target/image-tests
+
   android:
     name: Android build (aarch64)
     runs-on: ubuntu-latest

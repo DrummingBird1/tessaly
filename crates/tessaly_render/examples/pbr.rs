@@ -13,23 +13,23 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::scenes::PbrScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_render::encode::CookTarget;
 use tessaly_render::{RenderGraph, TextureId};
 use tessaly_rhi::{Device, Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct Pbr(PbrScene);
 
 impl Example for Pbr {
     const TITLE: &'static str = "pbr";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         PbrScene::new(device, format, CookTarget::native(device.info())).map(Self)
     }
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -44,7 +44,7 @@ impl Example for Pbr {
         }
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.0.destroy(device);
     }
 }

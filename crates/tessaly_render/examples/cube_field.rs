@@ -12,16 +12,16 @@ use std::process::ExitCode;
 
 use common::Example;
 use common::scenes::CubeFieldScene;
+use tessaly::gpu::AnyDevice;
 use tessaly_render::{CameraInput, RenderGraph, TextureId};
 use tessaly_rhi::{Format, Result};
-use tessaly_rhi_vulkan::VulkanDevice;
 
 struct CubeField(CubeFieldScene);
 
 impl Example for CubeField {
     const TITLE: &'static str = "cube field";
 
-    fn new(device: &mut VulkanDevice, format: Format) -> Result<Self> {
+    fn new(device: &mut AnyDevice, format: Format) -> Result<Self> {
         CubeFieldScene::new(device, format).map(Self)
     }
 
@@ -31,7 +31,7 @@ impl Example for CubeField {
 
     fn render(
         &mut self,
-        device: &mut VulkanDevice,
+        device: &mut AnyDevice,
         graph: &mut RenderGraph<'_>,
         target: TextureId,
         width: u32,
@@ -41,7 +41,7 @@ impl Example for CubeField {
         self.0.add_to_graph(device, graph, target, width, height);
     }
 
-    fn destroy(self, device: &mut VulkanDevice) {
+    fn destroy(self, device: &mut AnyDevice) {
         self.0.destroy(device);
     }
 }

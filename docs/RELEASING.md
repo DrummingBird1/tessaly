@@ -21,7 +21,8 @@ Only the project lead publishes releases. This is the checklist.
 2. Publish the crates to crates.io in dependency order. With a recent Cargo,
    `cargo publish --workspace` orders them itself. Otherwise publish
    `tessaly_core`, `tessaly_math`, `tessaly_jobs`, `tessaly_assets`,
-   `tessaly_ecs`, `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_shader`,
+   `tessaly_ecs`, `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_rhi_d3d12`,
+   `tessaly_shader`,
    `tessaly_render`, then `tessaly`, then the placeholder crates and the
    applications.
 3. Create a GitHub release from the tag, with the changelog section as its
