@@ -28,8 +28,9 @@ pub enum Error {
 /// Result type of the RHI.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Facts about the device.
+/// Facts about the device. Backends make it with [`DeviceInfo::new`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct DeviceInfo {
     /// Name of the GPU.
     pub name: String,
@@ -58,6 +59,18 @@ pub struct GpuTiming {
 }
 
 impl DeviceInfo {
+    /// A device named `name` on `backend` that records `frames_in_flight`
+    /// frames ahead, with no compressed texture formats.
+    pub fn new(name: impl Into<String>, backend: &'static str, frames_in_flight: u32) -> Self {
+        Self {
+            name: name.into(),
+            backend,
+            frames_in_flight,
+            supports_bc: false,
+            supports_astc: false,
+        }
+    }
+
     /// Whether textures of `format` can be created and sampled.
     pub fn supports_format(&self, format: crate::Format) -> bool {
         use crate::Format;

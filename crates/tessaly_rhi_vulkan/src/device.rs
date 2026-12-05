@@ -192,12 +192,12 @@ impl VulkanDevice {
             .map_err(crate::Error::from)?;
         context.set_object_name(cmd, "immediate commands");
 
-        let info = DeviceInfo {
-            name: context.device_name().to_owned(),
-            backend: "Vulkan",
-            frames_in_flight: FRAMES_IN_FLIGHT,
-            supports_bc: context.supports_bc(),
-            supports_astc: context.supports_astc(),
+        let info = {
+            let mut info =
+                DeviceInfo::new(context.device_name().to_owned(), "Vulkan", FRAMES_IN_FLIGHT);
+            info.supports_bc = context.supports_bc();
+            info.supports_astc = context.supports_astc();
+            info
         };
 
         Ok(Self {
@@ -911,11 +911,11 @@ impl tessaly_rhi::Device for VulkanDevice {
         if data.is_empty() {
             return Ok(());
         }
-        let staging_desc = BufferDesc {
-            size: data.len() as u64,
-            usage: BufferUsage::TRANSFER_SRC,
-            memory: MemoryLocation::CpuToGpu,
-        };
+        let staging_desc = BufferDesc::new(
+            data.len() as u64,
+            BufferUsage::TRANSFER_SRC,
+            MemoryLocation::CpuToGpu,
+        );
         let staging = self.create_buffer(&staging_desc, "upload staging")?;
         let result = self.write_buffer(staging, 0, data).and_then(|()| {
             self.immediate(|cmd| {
@@ -950,11 +950,8 @@ impl tessaly_rhi::Device for VulkanDevice {
                 data.len()
             )));
         }
-        let staging_desc = BufferDesc {
-            size: total,
-            usage: BufferUsage::TRANSFER_SRC,
-            memory: MemoryLocation::CpuToGpu,
-        };
+        let staging_desc =
+            BufferDesc::new(total, BufferUsage::TRANSFER_SRC, MemoryLocation::CpuToGpu);
         let staging = self.create_buffer(&staging_desc, "texture staging")?;
         let result = self.write_buffer(staging, 0, data).and_then(|()| {
             self.immediate(|cmd| {
@@ -1006,11 +1003,8 @@ impl tessaly_rhi::Device for VulkanDevice {
             )));
         }
         let size = desc.format.level_size(desc.width, desc.height);
-        let readback_desc = BufferDesc {
-            size,
-            usage: BufferUsage::TRANSFER_DST,
-            memory: MemoryLocation::GpuToCpu,
-        };
+        let readback_desc =
+            BufferDesc::new(size, BufferUsage::TRANSFER_DST, MemoryLocation::GpuToCpu);
         let readback = self.create_buffer(&readback_desc, "texture readback")?;
         let result = self.immediate(|cmd| {
             use tessaly_rhi::CommandList;
@@ -1070,11 +1064,8 @@ impl tessaly_rhi::Device for VulkanDevice {
         if size == 0 {
             return Ok(Vec::new());
         }
-        let readback_desc = BufferDesc {
-            size,
-            usage: BufferUsage::TRANSFER_DST,
-            memory: MemoryLocation::GpuToCpu,
-        };
+        let readback_desc =
+            BufferDesc::new(size, BufferUsage::TRANSFER_DST, MemoryLocation::GpuToCpu);
         let readback = self.create_buffer(&readback_desc, "buffer readback")?;
         let result = self.immediate(|cmd| {
             use tessaly_rhi::CommandList;

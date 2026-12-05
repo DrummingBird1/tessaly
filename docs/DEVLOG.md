@@ -4,6 +4,29 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: `tessaly_rhi` descriptors are non-exhaustive (M6, RFC 0015)
+
+- The descriptors that will gain fields are `#[non_exhaustive]`:
+  `BufferDesc`, `TextureDesc`, `SamplerDesc`, `ComputePipelineDesc`,
+  `GraphicsPipelineDesc`, `ColorTarget`, `DepthState`, `ColorAttachment`,
+  `DepthAttachment`, `RenderingDesc` and `DeviceInfo`. Mip counts, stencil,
+  write masks, resolve targets or anisotropy can then come in a minor
+  release. Each has a constructor; `GraphicsPipelineDesc::new` starts
+  from a triangle list without culling, outputs or depth, and `with_*`
+  methods change the rest. The fields stay public, so code can still read
+  and set them.
+- Plain data that is complete by definition stays open: vertex
+  attributes and layouts, barriers, timings.
+- Every literal in the renderer, the backends, the examples and the tests
+  became a constructor call, which removed about 60 lines.
+- Verified on Windows (RTX 4070 SUPER): workspace clippy and tests with
+  `TESSALY_REQUIRE_GPU=1` on Vulkan and the image tests on Direct3D 12,
+  the examples on Vulkan without validation errors, and clippy of the
+  Metal backend for `aarch64-apple-darwin`.
+- Found on the way, not caused by this change: the `pbr` example on
+  Direct3D 12 reports a swapchain barrier state mismatch on each swapchain
+  image's first frame, on `main` too.
+
 ## 2026-12-04: Format fixtures (M6, RFC 0015)
 
 - `crates/tessaly/tests/formats/<version>/` keeps a release's files: a

@@ -15,10 +15,10 @@ use tessaly_math::{Aabb, Frustum, Mat4, Vec3, perspective_short_side};
 
 use tessaly_rhi::{
     Access, Buffer, BufferDesc, BufferUsage, ColorTarget, CommandList, CompareOp,
-    ComputePipelineDesc, CullMode, DepthState, Device, Error, Format, FrontFace,
-    GraphicsPipelineDesc, IndexFormat, LoadOp, MemoryLocation, Pipeline, PrimitiveTopology, Result,
-    Sampler, SamplerDesc, ShaderCode, ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage,
-    VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode,
+    ComputePipelineDesc, CullMode, DepthState, Device, Error, Format, GraphicsPipelineDesc,
+    IndexFormat, LoadOp, MemoryLocation, Pipeline, Result, Sampler, SamplerDesc, ShaderCode,
+    ShaderModule, StoreOp, Texture, TextureDesc, TextureUsage, VertexAttribute, VertexBufferLayout,
+    VertexFormat, VertexStepMode,
 };
 
 use crate::graph::{RenderGraph, TextureId};
@@ -224,13 +224,13 @@ impl GpuScene {
                 )));
             }
             let handle = device.create_texture(
-                &TextureDesc {
-                    width: texture.width,
-                    height: texture.height,
-                    mip_levels: texture.mips.len() as u32,
+                &TextureDesc::new_2d(
+                    texture.width,
+                    texture.height,
                     format,
-                    usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-                },
+                    TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+                )
+                .with_mip_levels(texture.mips.len() as u32),
                 &label("texture", i, &texture.name),
             )?;
             self.textures.push(handle);
@@ -426,11 +426,11 @@ fn static_buffer<D: Device>(
     label: &str,
 ) -> Result<Buffer> {
     let buffer = device.create_buffer(
-        &BufferDesc {
-            size: data.len() as u64,
-            usage: usage | BufferUsage::TRANSFER_DST,
-            memory: MemoryLocation::GpuOnly,
-        },
+        &BufferDesc::new(
+            data.len() as u64,
+            usage | BufferUsage::TRANSFER_DST,
+            MemoryLocation::GpuOnly,
+        ),
         label,
     )?;
     if let Err(err) = device.upload_buffer(buffer, 0, data) {
@@ -536,14 +536,8 @@ impl SceneRenderer {
             created_samplers.push(hdr_sampler);
             let slots = device.info().frames_in_flight + 1;
             let mut buffer = |size, memory, label| {
-                let buffer = device.create_buffer(
-                    &BufferDesc {
-                        size,
-                        usage: BufferUsage::STORAGE,
-                        memory,
-                    },
-                    label,
-                )?;
+                let buffer = device
+                    .create_buffer(&BufferDesc::new(size, BufferUsage::STORAGE, memory), label)?;
                 created_buffers.push(buffer);
                 Ok::<_, tessaly_rhi::Error>(buffer)
             };
@@ -965,19 +959,19 @@ impl SceneRenderer {
             let joint_capacity = joint_total.next_power_of_two().max(64);
             let slots = u64::from(self.slots);
             let vertices = device.create_buffer(
-                &BufferDesc {
-                    size: slots * vertex_capacity * tessaly_assets::Vertex::SIZE as u64,
-                    usage: BufferUsage::VERTEX | BufferUsage::STORAGE,
-                    memory: MemoryLocation::GpuOnly,
-                },
+                &BufferDesc::new(
+                    slots * vertex_capacity * tessaly_assets::Vertex::SIZE as u64,
+                    BufferUsage::VERTEX | BufferUsage::STORAGE,
+                    MemoryLocation::GpuOnly,
+                ),
                 "skinned vertices",
             )?;
             let joints = match device.create_buffer(
-                &BufferDesc {
-                    size: slots * joint_capacity * 64,
-                    usage: BufferUsage::STORAGE,
-                    memory: MemoryLocation::CpuToGpu,
-                },
+                &BufferDesc::new(
+                    slots * joint_capacity * 64,
+                    BufferUsage::STORAGE,
+                    MemoryLocation::CpuToGpu,
+                ),
                 "joint matrices",
             ) {
                 Ok(joints) => joints,
@@ -1183,56 +1177,34 @@ impl Pipelines {
             attributes: &[attributes[0], attributes[3]],
             ..vertex_buffers[0]
         }];
-        let hdr_target = [ColorTarget {
-            format: HDR_FORMAT,
-            blend: None,
-        }];
-        let scene_pipeline = |cull_mode, label| GraphicsPipelineDesc {
-            label,
-            vertex: ShaderCode::new(shaders.pbr.module(), "vs_main"),
-            fragment: Some(ShaderCode::new(shaders.pbr.module(), "fs_main")),
-            vertex_buffers: &vertex_buffers,
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &hdr_target,
-            depth: Some(DepthState {
-                format: DEPTH_FORMAT,
-                write: true,
-                compare: CompareOp::Less,
-            }),
+        let hdr_target = [ColorTarget::new(HDR_FORMAT, None)];
+        let scene_pipeline = |cull_mode, label| {
+            GraphicsPipelineDesc::new(label, ShaderCode::new(shaders.pbr.module(), "vs_main"))
+                .with_fragment(ShaderCode::new(shaders.pbr.module(), "fs_main"))
+                .with_vertex_buffers(&vertex_buffers)
+                .with_cull_mode(cull_mode)
+                .with_color_targets(&hdr_target)
+                .with_depth(DepthState::new(DEPTH_FORMAT, true, CompareOp::Less))
         };
-        let shadow_pipeline = |fragment, label| GraphicsPipelineDesc {
-            label,
-            vertex: ShaderCode::new(shaders.shadow.module(), "vs_main"),
-            fragment,
-            vertex_buffers: &shadow_vertex_buffers,
-            topology: PrimitiveTopology::TriangleList,
-            // Both faces cast shadows, so open and double-sided meshes do
-            // too.
-            cull_mode: CullMode::None,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[],
-            depth: Some(DepthState {
-                format: SHADOW_FORMAT,
-                write: true,
-                compare: CompareOp::Less,
-            }),
+        // Both faces cast shadows, so open and double-sided meshes do too:
+        // the pipeline culls nothing.
+        let shadow_pipeline = |fragment, label| {
+            let mut desc = GraphicsPipelineDesc::new(
+                label,
+                ShaderCode::new(shaders.shadow.module(), "vs_main"),
+            )
+            .with_vertex_buffers(&shadow_vertex_buffers)
+            .with_depth(DepthState::new(SHADOW_FORMAT, true, CompareOp::Less));
+            desc.fragment = fragment;
+            desc
         };
-        let tonemap = GraphicsPipelineDesc {
-            label: "tonemap",
-            vertex: ShaderCode::new(shaders.tonemap.module(), "vs_main"),
-            fragment: Some(ShaderCode::new(shaders.tonemap.module(), "fs_main")),
-            vertex_buffers: &[],
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: CullMode::None,
-            front_face: FrontFace::CounterClockwise,
-            color_targets: &[ColorTarget {
-                format: output_format,
-                blend: None,
-            }],
-            depth: None,
-        };
+        let output_target = [ColorTarget::new(output_format, None)];
+        let tonemap = GraphicsPipelineDesc::new(
+            "tonemap",
+            ShaderCode::new(shaders.tonemap.module(), "vs_main"),
+        )
+        .with_fragment(ShaderCode::new(shaders.tonemap.module(), "fs_main"))
+        .with_color_targets(&output_target);
 
         // Every pipeline made so far, destroyed if a later one fails.
         let created = std::cell::RefCell::new(Vec::new());
@@ -1261,17 +1233,17 @@ impl Pipelines {
             let tonemap = graphics(device, &tonemap)?;
             let light_culling = compute(
                 device,
-                &ComputePipelineDesc {
-                    label: "light culling",
-                    shader: ShaderCode::new(shaders.light_culling.module(), "cs_main"),
-                },
+                &ComputePipelineDesc::new(
+                    "light culling",
+                    ShaderCode::new(shaders.light_culling.module(), "cs_main"),
+                ),
             )?;
             let skinning = compute(
                 device,
-                &ComputePipelineDesc {
-                    label: "skinning",
-                    shader: ShaderCode::new(shaders.skinning.module(), "cs_main"),
-                },
+                &ComputePipelineDesc::new(
+                    "skinning",
+                    ShaderCode::new(shaders.skinning.module(), "cs_main"),
+                ),
             )?;
             Ok(Self {
                 scene,

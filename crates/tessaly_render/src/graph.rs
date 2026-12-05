@@ -392,21 +392,14 @@ impl<'a> RenderGraph<'a> {
                 let color: Vec<ColorAttachment> = pass
                     .color
                     .iter()
-                    .map(|&(id, load, store)| ColorAttachment {
-                        texture: context.texture(id),
-                        load,
-                        store,
+                    .map(|&(id, load, store)| {
+                        ColorAttachment::new(context.texture(id), load, store)
                     })
                     .collect();
-                let depth = pass.depth.map(|(id, load, store, _)| DepthAttachment {
-                    texture: context.texture(id),
-                    load,
-                    store,
+                let depth = pass.depth.map(|(id, load, store, _)| {
+                    DepthAttachment::new(context.texture(id), load, store)
                 });
-                cmd.begin_rendering(&RenderingDesc {
-                    color: &color,
-                    depth,
-                });
+                cmd.begin_rendering(&RenderingDesc::new(&color, depth));
             }
             if let Some(execute) = pass.execute.take() {
                 execute(cmd, &context);

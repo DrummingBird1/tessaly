@@ -183,10 +183,10 @@ impl TextureEncoder {
     pub fn new<D: Device>(device: &mut D) -> Result<Self> {
         let mut created = Vec::new();
         let mut create = |module, entry_point| -> Result<Pipeline> {
-            let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
-                label: entry_point,
-                shader: ShaderCode::new(module, entry_point),
-            })?;
+            let pipeline = device.create_compute_pipeline(&ComputePipelineDesc::new(
+                entry_point,
+                ShaderCode::new(module, entry_point),
+            ))?;
             created.push(pipeline);
             Ok(pipeline)
         };
@@ -243,13 +243,13 @@ impl TextureEncoder {
         // Read the source as unorm, so values are compressed as stored.
         let levels = texture.mips.len() as u32;
         let source = device.create_texture(
-            &TextureDesc {
-                width: texture.width,
-                height: texture.height,
-                mip_levels: levels,
-                format: Format::Rgba8Unorm,
-                usage: TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
-            },
+            &TextureDesc::new_2d(
+                texture.width,
+                texture.height,
+                Format::Rgba8Unorm,
+                TextureUsage::SAMPLED | TextureUsage::TRANSFER_DST,
+            )
+            .with_mip_levels(levels),
             "encoder source",
         )?;
         let mut offsets = Vec::with_capacity(texture.mips.len());
@@ -262,11 +262,11 @@ impl TextureEncoder {
             ) as u64;
         }
         let output = match device.create_buffer(
-            &BufferDesc {
-                size: total,
-                usage: BufferUsage::STORAGE | BufferUsage::TRANSFER_SRC,
-                memory: MemoryLocation::GpuOnly,
-            },
+            &BufferDesc::new(
+                total,
+                BufferUsage::STORAGE | BufferUsage::TRANSFER_SRC,
+                MemoryLocation::GpuOnly,
+            ),
             "encoder output",
         ) {
             Ok(output) => output,
