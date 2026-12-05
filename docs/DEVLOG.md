@@ -4,6 +4,27 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Beacons plays itself in CI (M6, RFC 0016)
+
+- `tessaly_demo --replay walkthrough.ron` plays recorded input with a
+  fixed step of 1/60 s, without a window or a GPU, and exits with code 1
+  unless it lit the beacons the recording expects. A walkthrough is RON:
+  each step is one input held for some frames.
+- `apps/demo/tests/walkthrough.ron` plays the whole game: it lights all
+  five beacons in 46 seconds of play, pushing both crates against their
+  ledges and jumping up, and replays in 0.4 s. A test plays it on every
+  platform in the test matrix, and the GPU jobs run the binary too, so a
+  change to physics, scripts, the scene or the robot that breaks the game
+  breaks the build.
+- The walkthrough is input, not a list of positions, but nobody played it
+  by hand: an autopilot in the tests steers the robot through waypoints
+  and records what it pressed (`cargo test -p tessaly_demo -- --ignored
+  record`), so it can be written again after the island changes.
+  `--record file.ron` records a person playing, from the start of a game.
+- Crate 2 moved next to its ledge, so one push sets it against it.
+- Whether physics gives the same result on every platform decides whether
+  one recording passes everywhere; CI's three systems are the first check.
+
 ## 2026-12-04: Beacons' menus, HUD and three languages (M6, RFC 0016)
 
 - The game has a title screen over the slowly turning island, a pause

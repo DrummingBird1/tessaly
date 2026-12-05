@@ -194,6 +194,7 @@ jobs:
       - name: Demo game, validation-clean
         run: |
           xvfb-run -a cargo run -p tessaly_demo --locked -- --frames 120
+          cargo run -p tessaly_demo --locked -- --replay apps/demo/tests/walkthrough.ron
           cargo run -p tessaly_demo --locked -- --screenshot target/image-tests/demo.png
       - name: Upload image-test output
         if: failure()
@@ -231,6 +232,7 @@ jobs:
       - name: Demo game
         run: |
           cargo run -p tessaly_demo --locked -- --frames 120
+          cargo run -p tessaly_demo --locked -- --replay apps/demo/tests/walkthrough.ron
           cargo run -p tessaly_demo --locked -- --screenshot target/image-tests/demo.png
       - name: Upload image-test output
         if: failure()

@@ -25,6 +25,17 @@ and `--screenshot out.png` walks to the first beacon without a window,
 lights it and saves the last frame, with the HUD or the menu that
 `--screen title|paused|settings` names.
 
+## Playing as a test
+
+`--replay tests/walkthrough.ron` plays recorded input without a window
+and exits with code 1 unless the beacons the recording expects were lit;
+the tests and CI play the whole game this way. `--record file.ron` records
+your own game. After changing the island, write the walkthrough again:
+
+```sh
+cargo test -p tessaly_demo -- --ignored record
+```
+
 ## Assets
 
 Every model, sound and the island are written by code, in
