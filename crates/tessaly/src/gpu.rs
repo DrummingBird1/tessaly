@@ -148,6 +148,9 @@ fn unavailable(backend: Backend) -> Error {
 }
 
 /// A device of any backend built for this platform.
+///
+/// Its variants hold the backends' own devices, which are unstable
+/// (RFC 0015): use it through [`Device`].
 #[derive(Debug)]
 // One device lives for the whole application; boxing it would only add an
 // indirection to every call.

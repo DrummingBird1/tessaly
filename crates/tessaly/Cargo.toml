@@ -16,6 +16,8 @@ categories = ["game-engines", "rendering"]
 tracy = ["tessaly_render/tracy"]
 # WebAssembly scripting with wasmtime (RFC 0008); adds to build time.
 script = ["dep:tessaly_script"]
+# The parts outside the semver promise (RFC 0015): the backend crates.
+unstable = []
 
 [dependencies]
 log = "0.4"

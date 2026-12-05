@@ -60,6 +60,8 @@ jobs:
           cargo clippy -p tessaly_core -p tessaly_shader -p tessaly_render --features tessaly_shader/hot-reload,tessaly_render/hot-reload,tessaly_render/egui --all-targets --locked -- -D warnings
           cargo test -p tessaly_core -p tessaly_shader --features hot-reload --locked
           cargo test -p tessaly_render --features egui --lib --locked
+      - name: Unstable feature
+        run: cargo clippy -p tessaly --features unstable --all-targets --locked -- -D warnings
 
   miri:
     name: Miri (unsafe code)

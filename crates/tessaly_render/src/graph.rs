@@ -180,6 +180,8 @@ impl<'a> RenderGraph<'a> {
     }
 
     /// Adds a pass. Passes execute in the order they are added.
+    ///
+    /// Unstable: the pass API may change in a minor release (RFC 0015).
     pub fn add_pass(&mut self, name: &str) -> PassBuilder<'_, 'a> {
         self.passes.push(PassNode {
             name: name.to_owned(),
@@ -453,6 +455,8 @@ struct Plan {
 }
 
 /// Declares the resources of one pass. Created by [`RenderGraph::add_pass`].
+///
+/// Unstable: the pass API may change in a minor release (RFC 0015).
 pub struct PassBuilder<'g, 'a> {
     graph: &'g mut RenderGraph<'a>,
     index: usize,
@@ -554,6 +558,8 @@ impl<'a> PassBuilder<'_, 'a> {
 }
 
 /// Resolves graph resources while a pass is recorded.
+///
+/// Unstable: the pass API may change in a minor release (RFC 0015).
 pub struct PassContext {
     names: Vec<String>,
     textures: Vec<Option<Texture>>,

@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: The `unstable` feature (M6, RFC 0015)
+
+- RFC 0015 left the exact list of unstable items to the audit. It is: the
+  backend crates, the backend-specific variants of `AnyDevice` and
+  `AnyCommandList`, and the render graph's pass API (`add_pass`,
+  `PassBuilder`, `PassContext`). The editor's plugin points were the third
+  candidate, but the editor is an application, which the promise does not
+  cover anyway.
+- `tessaly` re-exports `vulkan`, `d3d12` and `metal` only with the new
+  `unstable` feature. Nothing in the workspace used them through the
+  facade; games open devices through `AnyDevice`.
+- The pass API stays available without the feature: games that draw
+  through `SceneRenderer` still build a `RenderGraph`, and a custom pass is
+  the documented way to add effects. Its docs and the facade's new
+  "Stability" section say it may change in a minor release.
+- CI runs clippy on `tessaly` with `unstable`.
+
 ## 2026-12-05: Naming audit (M6, RFC 0015)
 
 - The public items were checked against RFC 0015's fourth convention:
