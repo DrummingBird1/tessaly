@@ -14,6 +14,8 @@ request or a group of related ones. The milestones are described in
   releases that change the package add their own folder (RELEASING.md),
   so the promise that 1.x scripts run on later 1.x is tested.
 - `*.wasm` files are binary in `.gitattributes`.
+- The editor's demo project keeps copies of two of the test scripts,
+  updated with them.
 - Checked: the scripting tests and the demo's replay (5 of 5 beacons).
 
 ## 2026-12-05: The `unstable` feature (M6, RFC 0015)
