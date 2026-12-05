@@ -33,22 +33,24 @@ Only the project lead publishes releases. This is the checklist.
    test that scripts built against it still run. Within 1.x the package
    only gains interfaces with new versions; it never changes or drops one.
 
+6. For 1.0 only: remove the deprecated error aliases that RFC 0015 kept
+   until 1.0 (`AssetError`, `DecodeError`, `WatchError`, `HierarchyError`,
+   `ReflectError`, `SceneError`, `PhysicsError`, `ScriptError` and
+   `FontError`), as the migration guide in `docs/guide/13-upgrading.md`
+   says.
+
 ## Publishing
 
 1. Tag the merge commit on `main`: `git tag -s v0.1.0` and push the tag.
-2. Publish the crates to crates.io in dependency order. With a recent Cargo,
-   `cargo publish --workspace` orders them itself. Otherwise publish
-   `tessaly_core`, `tessaly_math`, `tessaly_jobs`, `tessaly_assets`,
-   `tessaly_ecs`, `tessaly_rhi`, `tessaly_rhi_vulkan`, `tessaly_rhi_d3d12`,
-   `tessaly_rhi_metal`, `tessaly_shader`,
-   `tessaly_render`, then `tessaly`, then the placeholder crates and the
-   applications.
+2. Publish the crates to crates.io with `cargo publish --workspace`, which
+   publishes them in dependency order, ending with `tessaly`. The
+   applications in `apps/` set `publish = false` and are not published.
 3. Create a GitHub release from the tag, with the changelog section as its
    notes.
 
-Placeholder crates (such as `tessaly_physics`) contain only documentation.
-Publishing them reserves their names; leave them out to publish only working
-code.
+`tessaly_platform` is still a placeholder that contains only
+documentation. Publishing it reserves its name; leave it out (`--exclude
+tessaly_platform`) to publish only working code.
 
 ## After the release
 

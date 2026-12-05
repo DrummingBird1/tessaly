@@ -3403,8 +3403,10 @@ dependencies = [
 name = "tessaly"
 version = "0.1.0"
 dependencies = [
+ "env_logger",
  "log",
  "raw-window-handle",
+ "serde",
  "tessaly_anim",
  "tessaly_assets",
  "tessaly_audio",
@@ -3420,6 +3422,7 @@ dependencies = [
  "tessaly_rhi_vulkan",
  "tessaly_script",
  "tessaly_ui",
+ "winit",
 ]
 
 [[package]]

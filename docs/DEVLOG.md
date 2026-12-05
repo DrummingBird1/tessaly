@@ -4,6 +4,43 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: M6 done
+
+- The roadmap marks M6 done. What it could not finish is written there:
+  iOS builds wait for `oxijolt-sys` to support iOS, and the Metal backend
+  has not run on a Mac yet. Tagging and publishing 1.0 follow
+  RELEASING.md and are the project lead's decision.
+- The README's status now names the platforms and the guide.
+
+## 2026-12-05: The guide (M6, RFC 0015)
+
+- `docs/guide` is the guide that RFC 0015 asks for, in Markdown that reads
+  on GitHub: getting started, a first game, the ECS, scenes and assets,
+  rendering and materials, physics, scripting, audio, animation, UI and
+  right-to-left text, each platform's build and packaging, profiling, and
+  upgrading, with the migration guide from 0.1 that the changelog links.
+- Chapter 2 walks through a new example, `crates/tessaly/examples/first_game.rs`:
+  a ball rolled into crates, with built-in models, physics and the scene
+  renderer, using only the `tessaly` crate. A test checks that the chapter
+  quotes the example exactly, and that every link in the guide leads to a
+  file.
+- The other chapters' Rust examples run as doc tests of the `tessaly`
+  crate, through `#[cfg(doctest)]` items that include the chapters. Those
+  that need a GPU, a window or a sound card compile (`no_run`); the rest
+  run, including their assertions on physics, events, change detection and
+  crossfades. The script example, which is built for WebAssembly, was
+  compiled separately for `wasm32-unknown-unknown`.
+- Writing the guide found stale text in `RELEASING.md`, which called
+  `tessaly_physics` a placeholder and listed half the crates in its publish
+  order, and a missing release step: 1.0 removes the deprecated error
+  aliases. Both are fixed. The README and CONTRIBUTING.md point to the
+  guide.
+- Checked: `first_game` runs 300 frames on Vulkan and on Direct3D 12 with no
+  validation errors, and an offscreen run of it pushed a crate as intended.
+  The offscreen rendering example of chapter 5 also ran on both. Not
+  checked: the macOS, Android and iOS instructions of chapter 11 beyond
+  what CI and the earlier Android work cover.
+
 ## 2026-12-05: Beacons on Android (M6, RFC 0016)
 
 - `cargo apk run -p tessaly_demo --example android_app` packages the game
