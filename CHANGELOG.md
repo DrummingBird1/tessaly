@@ -14,6 +14,13 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 - `tessaly::Error`, which every crate's error converts into, and
   `tessaly::prelude` (RFC 0015).
+- `tessaly::scene_registry()`, a scene registry with the components of
+  every engine crate, and `Physics::cast_ray_excluding`.
+
+### Demo
+
+- Beacons, a small game made with the public API (RFC 0016), begins in
+  `apps/demo`: the island, the robot, crates and the follow camera.
 
 ### Platforms
 
