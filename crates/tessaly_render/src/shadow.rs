@@ -18,6 +18,7 @@ pub const CASCADES: usize = 4;
 
 /// How the sun's shadows are rendered.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ShadowSettings {
     /// Whether the sun casts shadows.
     pub enabled: bool,

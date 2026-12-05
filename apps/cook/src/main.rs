@@ -58,10 +58,7 @@ fn main() -> ExitCode {
         }
     };
     if target != CookTarget::Uncompressed {
-        let desc = ContextDesc {
-            app_name: "tessaly-cook".to_owned(),
-            ..ContextDesc::default()
-        };
+        let desc = ContextDesc::new("tessaly-cook");
         let mut device = match VulkanDevice::new_headless(&desc) {
             Ok(device) => device,
             Err(err) => {

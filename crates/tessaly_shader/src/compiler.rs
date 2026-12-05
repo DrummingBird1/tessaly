@@ -8,6 +8,7 @@ use crate::{Error, Result, io_error};
 
 /// Options for compiling a shader.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct CompileOptions {
     /// Directories searched by `#include` and `import`.
     pub include_dirs: Vec<PathBuf>,

@@ -4,6 +4,16 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: Settings structs are non-exhaustive (M6, RFC 0015)
+
+- `PhysicsSettings`, `ShadowSettings`, `tessaly_shader::CompileOptions`,
+  `tessaly_rhi_vulkan::ContextDesc` and the backends' `DeviceDesc` are
+  `#[non_exhaustive]`, like `tessaly::gpu::DeviceOptions` already was.
+  They all implement `Default`; code starts from it and sets fields.
+  `ContextDesc::new(app_name)` is new, like `DeviceOptions::new`.
+- The call sites in the facade, the cook tool, the `clear_screen` example
+  and a doc test changed.
+
 ## 2026-12-05: `tessaly_rhi` descriptors are non-exhaustive (M6, RFC 0015)
 
 - The descriptors that will gain fields are `#[non_exhaustive]`:
@@ -26,6 +36,8 @@ request or a group of related ones. The milestones are described in
 - Found on the way, not caused by this change: the `pbr` example on
   Direct3D 12 reports a swapchain barrier state mismatch on each swapchain
   image's first frame, on `main` too.
+
+
 
 ## 2026-12-04: Format fixtures (M6, RFC 0015)
 

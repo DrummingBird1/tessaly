@@ -20,10 +20,7 @@
 //! use tessaly_rhi::Device;
 //! use tessaly_rhi_vulkan::{ContextDesc, VulkanDevice};
 //!
-//! let desc = ContextDesc {
-//!     app_name: "my tool".to_owned(),
-//!     ..ContextDesc::default()
-//! };
+//! let desc = ContextDesc::new("my tool");
 //! let device = VulkanDevice::new_headless(&desc)?;
 //! println!("rendering on {}", device.info().name);
 //! # Ok::<(), tessaly_rhi::Error>(())

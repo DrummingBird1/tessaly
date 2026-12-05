@@ -49,6 +49,7 @@ impl<T: HasDisplayHandle + HasWindowHandle + Send + Sync> SurfaceTarget for T {}
 
 /// Options for creating a [`D3d12Device`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct DeviceDesc {
     /// Enables the Direct3D 12 debug layer when it is installed.
     ///

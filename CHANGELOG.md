@@ -183,6 +183,10 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `GraphicsPipelineDesc::new` and its `with_*` methods, `ColorTarget::new`,
   `DepthState::new`, `ColorAttachment::new`, `DepthAttachment::new`,
   `RenderingDesc::new` and `DeviceInfo::new`. Their fields stay public.
+- `PhysicsSettings`, `ShadowSettings`, `CompileOptions`, Vulkan's
+  `ContextDesc` and the `DeviceDesc` of Direct3D 12 and Metal are
+  `#[non_exhaustive]`: start from `Default` (or `ContextDesc::new`, which
+  is new) and set fields.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,

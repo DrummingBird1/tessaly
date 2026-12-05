@@ -43,10 +43,7 @@ struct Renderer {
 impl Renderer {
     fn new(window: Arc<Window>) -> tessaly_rhi_vulkan::Result<Self> {
         let size = window.inner_size();
-        let desc = ContextDesc {
-            app_name: "clear_screen".to_owned(),
-            ..ContextDesc::default()
-        };
+        let desc = ContextDesc::new("clear_screen");
         let context = Arc::new(Context::new(window, &desc)?);
         let swapchain = Swapchain::new(
             Arc::clone(&context),

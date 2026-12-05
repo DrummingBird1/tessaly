@@ -113,10 +113,9 @@ impl DeviceOptions {
     }
 
     fn vulkan(&self) -> tessaly_rhi_vulkan::ContextDesc {
-        tessaly_rhi_vulkan::ContextDesc {
-            app_name: self.app_name.clone(),
-            validation: self.validation,
-        }
+        let mut desc = tessaly_rhi_vulkan::ContextDesc::new(self.app_name.clone());
+        desc.validation = self.validation;
+        desc
     }
 
     #[cfg(target_vendor = "apple")]
@@ -126,10 +125,9 @@ impl DeviceOptions {
 
     #[cfg(windows)]
     fn d3d12(&self) -> tessaly_rhi_d3d12::DeviceDesc {
-        tessaly_rhi_d3d12::DeviceDesc {
-            debug_layer: self.validation,
-            ..tessaly_rhi_d3d12::DeviceDesc::default()
-        }
+        let mut desc = tessaly_rhi_d3d12::DeviceDesc::default();
+        desc.debug_layer = self.validation;
+        desc
     }
 }
 
