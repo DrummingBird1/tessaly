@@ -234,7 +234,7 @@ fn a_sensor_reports_overlaps_without_colliding() {
     let (mut world, _) = world();
     let sensor = world.spawn((
         Transform::from_translation(Vec3::new(0.0, 3.0, 0.0)),
-        RigidBody::fixed().as_sensor(),
+        RigidBody::fixed().with_sensor(true),
         Collider::cuboid(2.0, 0.5, 2.0),
     ));
     let ball = ball(&mut world, Vec3::new(0.0, 6.0, 0.0));

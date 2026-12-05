@@ -4,6 +4,22 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: Naming audit (M6, RFC 0015)
+
+- The public items were checked against RFC 0015's fourth convention:
+  `new` and `with_*` constructors, `try_*`, `as_`/`to_`/`into_`, and
+  units in names that do not make them obvious.
+- Two names changed. `RigidBody::as_sensor()` is a builder, so it is
+  `with_sensor(bool)` like `with_friction` and the rest. `Sound::duration`
+  is `duration_secs`, the RFC's own example.
+- Kept: `get_mut` (as in the standard library), `SceneRegistry::get_value`
+  and `get_ron`, which look a component up by name like `HashMap::get`
+  and pair with `set_value`; `to_bits`, `to_matrix` and `to_wav`, which
+  take a `Copy` value or produce a new one. Times in components and asset
+  data are seconds everywhere and their docs say so (`Fade::time` now
+  does); renaming those serialized fields would break saved scenes for no
+  gain.
+
 ## 2026-12-05: Enums that will grow are non-exhaustive (M6, RFC 0015)
 
 - The audit of public enums against RFC 0015's second convention. Those

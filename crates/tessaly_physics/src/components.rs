@@ -108,10 +108,10 @@ impl RigidBody {
         self
     }
 
-    /// Makes the body a [`sensor`](Self::sensor).
+    /// Sets [`sensor`](Self::sensor).
     #[must_use]
-    pub fn as_sensor(mut self) -> Self {
-        self.sensor = true;
+    pub fn with_sensor(mut self, sensor: bool) -> Self {
+        self.sensor = sensor;
         self
     }
 }

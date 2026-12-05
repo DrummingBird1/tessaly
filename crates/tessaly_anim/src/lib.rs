@@ -62,7 +62,7 @@ pub struct AnimationPlayer {
 pub struct Fade {
     /// The name of the animation fading out.
     pub animation: String,
-    /// Its playback position.
+    /// Its playback position in seconds.
     pub time: f32,
     /// Whether it loops.
     pub looping: bool,

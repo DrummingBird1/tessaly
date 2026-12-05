@@ -192,6 +192,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `CookTarget`, `PathStep`, `tessaly_shader::Stage`, `UiKey`, `Anchor`, and
   in `tessaly_rhi` `AddressMode`, `VertexFormat`, `PrimitiveTopology` and
   `BlendMode`.
+- Names follow RFC 0015: `RigidBody::as_sensor()` is
+  `with_sensor(true)`, and `Sound::duration` is `duration_secs`.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,
