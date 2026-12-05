@@ -2,8 +2,8 @@
 
 wit_bindgen::generate!({ path: "../../wit", world: "script" });
 
-use tessaly::engine::types::Vec3;
-use tessaly::engine::{physics, scene};
+use tessaly::script::types::Vec3;
+use tessaly::script::{physics, scene};
 
 struct Bouncer;
 

@@ -26,6 +26,13 @@ Only the project lead publishes releases. This is the checklist.
    delete an earlier release's folder: a change that breaks one is a
    breaking change.
 
+   If the release changes the version of the WIT package
+   (`crates/tessaly_script/wit/tessaly.wit`), copy
+   `crates/tessaly_script/scripts/compiled/test_script.wasm` into
+   `crates/tessaly_script/tests/interface/<WIT version>/`, so later releases
+   test that scripts built against it still run. Within 1.x the package
+   only gains interfaces with new versions; it never changes or drops one.
+
 ## Publishing
 
 1. Tag the merge commit on `main`: `git tag -s v0.1.0` and push the tag.

@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: The script interface is `tessaly:script@1.0.0` (M6, RFC 0015)
+
+- The WIT package was `tessaly:engine@0.1.0`; RFC 0015 names it
+  `tessaly:script@1.0.0`. The interfaces are unchanged. The engine's test
+  scripts and the demo's beacon script were rebuilt.
+- `tests/interface/1.0.0/test_script.wasm` in `tessaly_script` keeps a
+  script built against 1.0.0, and a test runs every folder there. Later
+  releases that change the package add their own folder (RELEASING.md),
+  so the promise that 1.x scripts run on later 1.x is tested.
+- `*.wasm` files are binary in `.gitattributes`.
+- The editor's demo project keeps copies of two of the test scripts,
+  updated with them.
+- Checked: the scripting tests and the demo's replay (5 of 5 beacons).
+
 ## 2026-12-05: The `unstable` feature (M6, RFC 0015)
 
 - RFC 0015 left the exact list of unstable items to the audit. It is: the

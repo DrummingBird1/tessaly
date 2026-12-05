@@ -2,8 +2,8 @@
 
 wit_bindgen::generate!({ path: "../../wit", world: "script" });
 
-use tessaly::engine::types::Quat;
-use tessaly::engine::{input, scene};
+use tessaly::script::types::Quat;
+use tessaly::script::{input, scene};
 
 struct Spinner;
 

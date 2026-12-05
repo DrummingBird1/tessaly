@@ -12,8 +12,8 @@ wit_bindgen::generate!({ path: "../../../../crates/tessaly_script/wit", world: "
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use tessaly::engine::types::{Transform, Vec3};
-use tessaly::engine::{input, scene};
+use tessaly::script::types::{Transform, Vec3};
+use tessaly::script::{input, scene};
 
 /// How close the robot's centre must be to the beacon's base, sideways and
 /// up or down, in metres.
