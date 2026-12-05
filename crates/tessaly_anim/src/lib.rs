@@ -269,6 +269,8 @@ pub fn apply(animation: &AnimationData, time: f32, locals: &mut [Transform]) {
             AnimatedProperty::Translation => local.translation = v.truncate(),
             AnimatedProperty::Rotation => local.rotation = Quat::from_vec4(v),
             AnimatedProperty::Scale => local.scale = v.truncate(),
+            // Properties added after this crate leave the transform as is.
+            _ => {}
         }
     }
 }

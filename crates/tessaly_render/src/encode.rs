@@ -22,6 +22,7 @@ const ASTC_ENCODE: ShaderModule<'static> =
 
 /// The platform a scene is cooked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum CookTarget {
     /// Uncompressed RGBA8, for any GPU.
     Uncompressed,
@@ -235,6 +236,13 @@ impl TextureEncoder {
             TextureFormat::Rgba8Srgb | TextureFormat::Rgba8Unorm => {
                 return Err(Error::InvalidUsage(format!(
                     "texture `{}`: cannot convert between RGBA8 formats",
+                    texture.name
+                )));
+            }
+            #[allow(unreachable_patterns)]
+            other => {
+                return Err(Error::InvalidUsage(format!(
+                    "texture `{}`: no encoder for {other:?}",
                     texture.name
                 )));
             }

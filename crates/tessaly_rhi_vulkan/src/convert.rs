@@ -237,6 +237,9 @@ pub(crate) fn address_mode(mode: AddressMode) -> vk::SamplerAddressMode {
         AddressMode::Repeat => vk::SamplerAddressMode::REPEAT,
         AddressMode::MirroredRepeat => vk::SamplerAddressMode::MIRRORED_REPEAT,
         AddressMode::ClampToEdge => vk::SamplerAddressMode::CLAMP_TO_EDGE,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Vulkan"),
     }
 }
 
@@ -248,6 +251,9 @@ pub(crate) fn vertex_format(format: VertexFormat) -> vk::Format {
         VertexFormat::Float32x4 => vk::Format::R32G32B32A32_SFLOAT,
         VertexFormat::Unorm8x4 => vk::Format::R8G8B8A8_UNORM,
         VertexFormat::Uint32 => vk::Format::R32_UINT,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Vulkan"),
     }
 }
 
@@ -257,6 +263,9 @@ pub(crate) fn topology(topology: PrimitiveTopology) -> vk::PrimitiveTopology {
         PrimitiveTopology::TriangleStrip => vk::PrimitiveTopology::TRIANGLE_STRIP,
         PrimitiveTopology::LineList => vk::PrimitiveTopology::LINE_LIST,
         PrimitiveTopology::PointList => vk::PrimitiveTopology::POINT_LIST,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Vulkan"),
     }
 }
 
@@ -303,6 +312,9 @@ pub(crate) fn blend(mode: Option<BlendMode>) -> vk::PipelineColorBlendAttachment
             (vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
         }
         BlendMode::Additive => (vk::BlendFactor::ONE, vk::BlendFactor::ONE),
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Vulkan"),
     };
     let dst_alpha = if mode == BlendMode::Additive {
         vk::BlendFactor::ONE

@@ -6,6 +6,7 @@ use crate::{Error, Result};
 
 /// A shader stage.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Stage {
     /// Vertex shader.
     Vertex,

@@ -1291,6 +1291,9 @@ pub fn rhi_format(format: TextureFormat) -> Format {
         TextureFormat::Bc5Unorm => Format::Bc5Unorm,
         TextureFormat::Astc4x4Srgb => Format::Astc4x4Srgb,
         TextureFormat::Astc4x4Unorm => Format::Astc4x4Unorm,
+        // Non-exhaustive for users of the assets crate, not for the engine.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} has no RHI format"),
     }
 }
 

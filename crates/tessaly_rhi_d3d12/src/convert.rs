@@ -81,6 +81,9 @@ pub(crate) fn vertex_format(format: VertexFormat) -> DXGI_FORMAT {
         VertexFormat::Float32x4 => DXGI_FORMAT_R32G32B32A32_FLOAT,
         VertexFormat::Unorm8x4 => DXGI_FORMAT_R8G8B8A8_UNORM,
         VertexFormat::Uint32 => DXGI_FORMAT_R32_UINT,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Direct3D 12"),
     }
 }
 
@@ -91,6 +94,9 @@ pub(crate) fn topology_type(topology: PrimitiveTopology) -> D3D12_PRIMITIVE_TOPO
         }
         PrimitiveTopology::LineList => D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE,
         PrimitiveTopology::PointList => D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Direct3D 12"),
     }
 }
 
@@ -100,6 +106,9 @@ pub(crate) fn topology(topology: PrimitiveTopology) -> D3D_PRIMITIVE_TOPOLOGY {
         PrimitiveTopology::TriangleStrip => D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
         PrimitiveTopology::LineList => D3D_PRIMITIVE_TOPOLOGY_LINELIST,
         PrimitiveTopology::PointList => D3D_PRIMITIVE_TOPOLOGY_POINTLIST,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Direct3D 12"),
     }
 }
 
@@ -145,6 +154,9 @@ pub(crate) fn blend(mode: Option<BlendMode>) -> D3D12_RENDER_TARGET_BLEND_DESC {
         BlendMode::Alpha => (D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_INV_SRC_ALPHA),
         BlendMode::PremultipliedAlpha => (D3D12_BLEND_ONE, D3D12_BLEND_INV_SRC_ALPHA),
         BlendMode::Additive => (D3D12_BLEND_ONE, D3D12_BLEND_ONE),
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Direct3D 12"),
     };
     desc.BlendEnable = true.into();
     desc.SrcBlend = src;
@@ -177,6 +189,9 @@ pub(crate) fn sampler(desc: &SamplerDesc) -> D3D12_SAMPLER_DESC {
         AddressMode::Repeat => D3D12_TEXTURE_ADDRESS_MODE_WRAP,
         AddressMode::MirroredRepeat => D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
         AddressMode::ClampToEdge => D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Direct3D 12"),
     };
     D3D12_SAMPLER_DESC {
         Filter: filter,

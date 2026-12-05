@@ -187,6 +187,11 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `ContextDesc` and the `DeviceDesc` of Direct3D 12 and Metal are
   `#[non_exhaustive]`: start from `Default` (or `ContextDesc::new`, which
   is new) and set fields.
+- Enums that will gain variants are `#[non_exhaustive]`; a `match` on them
+  needs a `_` arm: `TextureFormat`, `AnimatedProperty`, `Collider`,
+  `CookTarget`, `PathStep`, `tessaly_shader::Stage`, `UiKey`, `Anchor`, and
+  in `tessaly_rhi` `AddressMode`, `VertexFormat`, `PrimitiveTopology` and
+  `BlendMode`.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,

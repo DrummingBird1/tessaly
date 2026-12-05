@@ -123,6 +123,7 @@ pub enum Filter {
 
 /// What happens to texture coordinates outside `[0, 1]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum AddressMode {
     /// Tile the texture.
     Repeat,
@@ -251,6 +252,7 @@ impl<'a> ComputePipelineDesc<'a> {
 
 /// Format of one vertex attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum VertexFormat {
     /// One `f32`.
     Float32,
@@ -311,6 +313,7 @@ pub struct VertexBufferLayout<'a> {
 
 /// How primitives are assembled from vertices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PrimitiveTopology {
     /// Every three vertices form a triangle.
     TriangleList,
@@ -365,6 +368,7 @@ pub enum CompareOp {
 
 /// Color blending.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BlendMode {
     /// `src * src.a + dst * (1 - src.a)`.
     Alpha,

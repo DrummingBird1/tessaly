@@ -162,6 +162,7 @@ pub(crate) fn deserializer<'v, 'f>(
 
 /// A step from a value to one inside it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PathStep {
     /// A named field.
     Field(String),
