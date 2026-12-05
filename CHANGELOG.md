@@ -166,6 +166,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Fixes
 
+- `tessaly_script` needs wasmtime 51.0.1, for eleven security advisories
+  against 51.0.0 (RUSTSEC-2026-0633 to -0643).
 - `HandlePool::drain` keeps its slots with new generations, so handles
   from before it no longer resolve to values inserted afterwards.
 - `tessaly_anim::apply` skips animation channels without keyframes instead
