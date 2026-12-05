@@ -55,7 +55,7 @@ impl Sound {
     }
 
     /// The length in seconds.
-    pub fn duration(&self) -> f64 {
+    pub fn duration_secs(&self) -> f64 {
         let frames = self.0.samples.len() / usize::from(self.0.channels);
         frames as f64 / f64::from(self.0.sample_rate)
     }
@@ -148,7 +148,7 @@ mod tests {
         for (a, b) in decoded.data().samples.iter().zip(&samples) {
             assert!((a - b).abs() < 1e-4);
         }
-        assert!((decoded.duration() - 100.0 / 22_050.0).abs() < 1e-9);
+        assert!((decoded.duration_secs() - 100.0 / 22_050.0).abs() < 1e-9);
     }
 
     #[test]

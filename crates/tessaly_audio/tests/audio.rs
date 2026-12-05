@@ -194,9 +194,9 @@ fn ogg_vorbis_decodes() {
     assert_eq!(sound.data().sample_rate, 22_050);
     assert_eq!(sound.data().channels, 2);
     assert!(
-        (sound.duration() - 0.25).abs() < 0.01,
+        (sound.duration_secs() - 0.25).abs() < 0.01,
         "{}",
-        sound.duration()
+        sound.duration_secs()
     );
     let peak = sound
         .data()
