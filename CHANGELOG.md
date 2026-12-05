@@ -16,6 +16,7 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `tessaly::prelude` (RFC 0015).
 - `tessaly::scene_registry()`, a scene registry with the components of
   every engine crate, and `Physics::cast_ray_excluding`.
+- `Audio::volume` and `Audio::set_volume`: an overall volume.
 
 ### Demo
 
@@ -23,6 +24,7 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `apps/demo`: the island, the robot, crates and the follow camera.
 - The beacons light up through a WebAssembly script, with a light, a
   chime and a rising bridge; wind blows.
+- Menus, a HUD and settings in English, Hebrew and Arabic.
 
 ### Platforms
 

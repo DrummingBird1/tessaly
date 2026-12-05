@@ -4,6 +4,35 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Beacons' menus, HUD and three languages (M6, RFC 0016)
+
+- The game has a title screen over the slowly turning island, a pause
+  menu (Escape), settings for the volume, the camera's sensitivity and the
+  language, a HUD with the beacons lit and the time, a hint next to an
+  unlit beacon, and an end screen with the time and "play again". All of
+  it is `tessaly::ui`, rebuilt each frame and drawn over the scene by
+  `UiRenderer`.
+- English, Hebrew and Arabic. In Hebrew and Arabic the interface mirrors:
+  the HUD moves to the right, rows run from the right and text starts
+  there; numbers inside the text keep their order. `--language en|he|ar`
+  picks one at start.
+- The RFC left the Hebrew and Arabic font open. Settled: the game uses
+  `Fonts::with_system_fallbacks`, which finds them on Windows, the common
+  Linux distributions, macOS and Android, instead of shipping an OFL font.
+  Bundling one would mean downloading it into the repository, and the
+  system's fonts already cover every platform the game targets; a game
+  that must look the same everywhere should ship its own.
+- A gap the game found: `Audio` had no overall volume. `Audio::volume`
+  and `Audio::set_volume` now scale every voice, with a test.
+- The generator writes its sounds with `Sound::to_wav`, which already
+  existed, instead of its own WAV writer.
+- `--screenshot` takes `--screen title|paused|settings` and the language,
+  to look at the menus without a window.
+- Verified: 11 tests, among them every screen built in every language;
+  200 frames on Vulkan and on Direct3D 12 without validation errors; the
+  HUD in all three languages and the title and Hebrew settings screens
+  looked at. Touch controls come with the mobile builds.
+
 ## 2026-12-04: Beacons light up (M6, RFC 0016)
 
 - A beacon is a WebAssembly script, `apps/demo/scripts/beacon`. When the

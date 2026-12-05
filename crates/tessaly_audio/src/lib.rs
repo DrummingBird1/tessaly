@@ -146,6 +146,7 @@ pub struct Audio {
     root: PathBuf,
     sounds: HashMap<String, Result<Sound>>,
     playing: HashMap<Entity, Playing>,
+    volume: f32,
 }
 
 impl std::fmt::Debug for Audio {
@@ -206,12 +207,30 @@ impl Audio {
             root: root.as_ref().to_path_buf(),
             sounds: HashMap::new(),
             playing: HashMap::new(),
+            volume: 1.0,
         }
     }
 
     /// The output's sample rate.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    /// The volume every sound is multiplied by, from 0 (silent) to 1 (as
+    /// recorded): the game's volume setting.
+    pub fn volume(&self) -> f32 {
+        self.volume
+    }
+
+    /// Sets [`volume`](Self::volume), clamped to 0 to 1. Voices that are
+    /// already playing change at the next [`update_audio`] or
+    /// [`set`](Self::set).
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = if volume.is_nan() {
+            1.0
+        } else {
+            volume.clamp(0.0, 1.0)
+        };
     }
 
     /// Whether sounds reach a device.
@@ -274,15 +293,19 @@ impl Audio {
     }
 
     /// Plays a sound that belongs to no entity, such as an interface click.
-    pub fn play(&mut self, sound: &Sound, params: VoiceParams) -> VoiceId {
+    /// Its gains are multiplied by [`volume`](Self::volume).
+    pub fn play(&mut self, sound: &Sound, mut params: VoiceParams) -> VoiceId {
+        params.gains = params.gains.map(|gain| gain * self.volume);
         let id = VoiceId(self.next_voice);
         self.next_voice += 1;
         self.send(Command::Play(id, sound.clone(), params));
         id
     }
 
-    /// Changes a voice's gains (reached smoothly) and pitch.
+    /// Changes a voice's gains (reached smoothly, and multiplied by
+    /// [`volume`](Self::volume)) and pitch.
     pub fn set(&mut self, voice: VoiceId, gains: [f32; 2], pitch: f32) {
+        let gains = gains.map(|gain| gain * self.volume);
         self.send(Command::Set(voice, gains, pitch));
     }
 
