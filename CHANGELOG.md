@@ -194,6 +194,11 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `BlendMode`.
 - Names follow RFC 0015: `RigidBody::as_sensor()` is
   `with_sensor(true)`, and `Sound::duration` is `duration_secs`.
+- The script interface is the WIT package `tessaly:script@1.0.0` (it was
+  `tessaly:engine@0.1.0`), and scripts built against 1.x will run on every
+  later 1.x. Rebuild scripts against the new WIT; in Rust guests, the
+  generated modules are `tessaly::script::*` instead of
+  `tessaly::engine::*`.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,

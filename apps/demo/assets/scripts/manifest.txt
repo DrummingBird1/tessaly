@@ -1,2 +1,2 @@
 # Written by `cargo run -p tessaly_demo --bin build_scripts`.
-beacon 2fcd55213f8ebc15
+beacon 89081b9383e827f4
