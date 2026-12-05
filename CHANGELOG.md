@@ -16,6 +16,20 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   `tessaly::prelude` (RFC 0015).
 - Scene and cooked files of each release are kept as test fixtures: later
   releases must load them, or refuse an old cooked file by its version.
+- `tessaly::scene_registry()`, a scene registry with the components of
+  every engine crate, and `Physics::cast_ray_excluding`.
+- `Audio::volume` and `Audio::set_volume`: an overall volume.
+
+### Demo
+
+- Beacons, a small game made with the public API (RFC 0016), begins in
+  `apps/demo`: the island, the robot, crates and the follow camera.
+- The beacons light up through a WebAssembly script, with a light, a
+  chime and a rising bridge; wind blows.
+- Menus, a HUD and settings in English, Hebrew and Arabic.
+- `--replay` and `--record`: recorded input played back as a test; CI
+  plays the whole game.
+- The robot is a skinned rig that idles and walks.
 
 ### Platforms
 
@@ -32,6 +46,9 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - A Metal backend, `tessaly_rhi_metal` (RFC 0014), for macOS and iOS.
   `AnyDevice` picks it by default on Apple platforms; `--backend metal` and
   `TESSALY_BACKEND=metal` select it.
+- iOS: the `ios_app` example and `tools/ios/bundle.sh`, which builds it into
+  an app bundle for the simulator or, with your own signing identity, for
+  devices. Scripts run in wasmtime's Pulley interpreter on iOS.
 
   The examples and the editor take `--backend`, and `TESSALY_BACKEND`
   selects the backend for the examples, the editor and the image tests.
@@ -117,6 +134,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Rendering
 
+- Fixed: two skinned meshes drawn one after the other used the first
+  one's index buffer, which drew the wrong triangles or read past it.
 - Sponza is the standard test scene. It is downloaded into the ignored
   `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
   seconds and draws in 0.5 ms on a desktop GPU.

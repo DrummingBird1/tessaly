@@ -19,6 +19,161 @@ request or a group of related ones. The milestones are described in
   change.
 - `.tscene` files are marked binary in `.gitattributes`.
 
+## 2026-12-04: Beacons' robot walks (M6, RFC 0016)
+
+- The generator builds the robot as a rig of five joints: hips, spine,
+  head and two legs. The body and the legs are skinned meshes, so the
+  body bends between hips and spine; the head, eye, antenna and feet are
+  rigid parts parented to joints. It has two clips, `idle` (2 s) and
+  `walk` (0.7 s).
+- The game plays `walk` while the robot moves faster than 0.5 m/s, at a
+  speed that follows how fast it walks, and fades back to `idle` when it
+  stops. Everything goes through the `tessaly` facade.
+- **Engine fix:** `SceneRenderer` bound a new index buffer only when the
+  vertex buffer changed. Skinned meshes share one vertex buffer, the
+  skinning output, so the second skinned mesh was drawn with the first
+  one's indices: the validation layers reported reads past the end of the
+  buffer. The vertex and index buffers are now compared separately. The
+  demo's runs in CI, which fail on validation errors, cover it, since the
+  robot has two skinned meshes.
+
+## 2026-12-04: Beacons plays itself in CI (M6, RFC 0016)
+
+- `tessaly_demo --replay walkthrough.ron` plays recorded input with a
+  fixed step of 1/60 s, without a window or a GPU, and exits with code 1
+  unless it lit the beacons the recording expects. A walkthrough is RON:
+  each step is one input held for some frames.
+- `apps/demo/tests/walkthrough.ron` plays the whole game: it lights all
+  five beacons in 46 seconds of play, pushing both crates against their
+  ledges and jumping up, and replays in 0.4 s. A test plays it on every
+  platform in the test matrix, and the GPU jobs run the binary too, so a
+  change to physics, scripts, the scene or the robot that breaks the game
+  breaks the build.
+- The walkthrough is input, not a list of positions, but nobody played it
+  by hand: an autopilot in the tests steers the robot through waypoints
+  and records what it pressed (`cargo test -p tessaly_demo -- --ignored
+  record`), so it can be written again after the island changes.
+  `--record file.ron` records a person playing, from the start of a game.
+- Crate 2 moved next to its ledge, so one push sets it against it.
+- Whether physics gives the same result on every platform decides whether
+  one recording passes everywhere; CI's three systems are the first check.
+
+## 2026-12-04: Beacons' menus, HUD and three languages (M6, RFC 0016)
+
+- The game has a title screen over the slowly turning island, a pause
+  menu (Escape), settings for the volume, the camera's sensitivity and the
+  language, a HUD with the beacons lit and the time, a hint next to an
+  unlit beacon, and an end screen with the time and "play again". All of
+  it is `tessaly::ui`, rebuilt each frame and drawn over the scene by
+  `UiRenderer`.
+- English, Hebrew and Arabic. In Hebrew and Arabic the interface mirrors:
+  the HUD moves to the right, rows run from the right and text starts
+  there; numbers inside the text keep their order. `--language en|he|ar`
+  picks one at start.
+- The RFC left the Hebrew and Arabic font open. Settled: the game uses
+  `Fonts::with_system_fallbacks`, which finds them on Windows, the common
+  Linux distributions, macOS and Android, instead of shipping an OFL font.
+  Bundling one would mean downloading it into the repository, and the
+  system's fonts already cover every platform the game targets; a game
+  that must look the same everywhere should ship its own.
+- A gap the game found: `Audio` had no overall volume. `Audio::volume`
+  and `Audio::set_volume` now scale every voice, with a test.
+- The generator writes its sounds with `Sound::to_wav`, which already
+  existed, instead of its own WAV writer.
+- `--screenshot` takes `--screen title|paused|settings` and the language,
+  to look at the menus without a window.
+- Verified: 11 tests, among them every screen built in every language;
+  200 frames on Vulkan and on Direct3D 12 without validation errors; the
+  HUD in all three languages and the title and Hebrew settings screens
+  looked at. Touch controls come with the mobile builds.
+
+## 2026-12-04: Beacons light up (M6, RFC 0016)
+
+- A beacon is a WebAssembly script, `apps/demo/scripts/beacon`. When the
+  robot stands next to it and the player presses E, the script swaps its
+  model for the lit one, plays its chime, sets the game's own
+  `beacons::Beacon` component to lit and raises the bridge with the same
+  number over two and a half seconds. The game registers that component in
+  the registry the scripts use, so a script and the game share state
+  through a component, without a game-specific host function.
+- The game turns a point light on at each lit beacon, brings the robot
+  back to the last lit beacon after a fall, and notes the time when all
+  five are lit; until the interface exists, the window's title keeps the
+  score.
+- The chime and a looping wind are synthesized by the generator, as
+  16-bit WAV at 22.05 kHz. The RFC planned Ogg Vorbis; writing it would
+  add an encoder to the generator, and WAV keeps the two sounds at 370 KB
+  together. The levels are checked: the chime peaks at 0.64, the wind at
+  0.60, and the wind's loop has no step at its seam.
+- `cargo run -p tessaly_demo --bin build_scripts` builds the scripts into
+  `assets/scripts` with a manifest of what they were built from, and a
+  test fails when a script is older than its source, as for the engine's
+  example scripts.
+- Bridges are kinematic bodies, so a rising bridge carries what stands on
+  it. `--screenshot` now walks to the first beacon, lights it and waits
+  for the bridge.
+- Verified: 8 tests drive the game without a GPU, among them lighting a
+  beacon, the bridge rising while the others stay down, respawning there
+  and lighting all five. 200 frames on Vulkan and on Direct3D 12 without
+  validation errors with the sound card open, and the screenshot looked
+  at. The sounds were not listened to.
+
+## 2026-12-04: Beacons, the demo game, begins (M6, RFC 0016)
+
+- `apps/demo` is the crate `tessaly_demo`, which depends on `tessaly`
+  only. This first slice is the game's foundation: the island at dusk with
+  five platforms, four bridges, five beacons (two on ledges that need a
+  crate to climb), three crates to push and the robot. The robot is a
+  dynamic capsule without friction whose velocity the game writes each
+  frame, kept upright, with a model child that turns to face where it
+  walks; it jumps, and comes back to its start after a fall. The camera
+  follows behind it and moves in front of walls with a ray cast.
+- `cargo run -p tessaly_demo --bin generate` writes every model as a
+  cooked `.tscene` and the island as `scenes/island.scene.ron`, from
+  code. The RFC planned glTF cooked by `tessaly_cook`; writing cooked
+  scenes from `tessaly::assets::shapes` directly skips a step and a format
+  without losing anything, since the editor opens the RON scene either
+  way. The output is the same on every run.
+- Gaps the game found in the public API, now filled:
+  `tessaly::scene_registry()`, a registry of every engine crate's
+  components (the editor and every game wrote the same five lines), and
+  `Physics::cast_ray_excluding`, a ray cast that passes through one body,
+  which a character looking for the ground under its own collider and a
+  camera looking past its character both need.
+- `--screenshot` plays two seconds offscreen and saves a PNG, and
+  `--frames` closes the game for smoke tests; CI runs both on Lavapipe and
+  on WARP. Five tests drive the game without a GPU: landing, walking where
+  the camera looks, jumping, falling off and pushing a crate.
+- Verified: 200 frames on Vulkan and on Direct3D 12 on an RTX 4070 SUPER
+  without validation errors, and the screenshot looked at. Next: the
+  beacons with a script, lights, bridges and sound.
+
+## 2026-12-04: iOS (M6, RFC 0014)
+
+- The scenes of the Android app moved to `examples/common/mobile.rs`, and
+  a new example, `ios_app`, runs them on iOS through the same winit runner
+  as the desktop examples, which already handles touch input and the
+  surface going away in the background. RFC 0014 planned to rename
+  `android_app` to one `mobile_app`, but Android needs the example as a
+  `cdylib` and iOS as an executable, so the two stay separate examples
+  that share their code.
+- `tools/ios/bundle.sh` builds `ios_app`, writes the `Info.plist`, signs
+  the bundle (ad hoc for the simulator, with the developer's identity and
+  provisioning profile for devices) and can run it in the simulator.
+- `tessaly_script` runs scripts in Pulley on iOS, with signal handlers and
+  address-space reservations turned off. The script tests pass with these
+  settings on Windows.
+- **Blocked: the app does not build for iOS yet.** `oxijolt-sys` 1.6, the
+  Jolt binding, accepts only targets whose generated bindings it has
+  checked, and iOS is not among them; the examples, the `tessaly` facade
+  and scripting all depend on physics. The Metal backend itself lints for
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. CI keeps trying to
+  build and run the app without failing, so the step shows when the
+  binding gains iOS. Setting the `AVAudioSession` category for the silent
+  switch is also still open.
+- The macOS runners' GPU (Apple Paravirtual) lacks Metal 3, so the image
+  tests skip on Metal there: Metal rendering has not run anywhere yet.
+
 ## 2026-12-04: A Metal backend (M6, RFC 0014)
 
 - New crate `tessaly_rhi_metal` implements the RHI on Metal 3 for macOS
