@@ -58,7 +58,7 @@ uint cluster_index(FrameData frame, float2 pixel, float view_depth)
 
 Light load_light(FrameData frame, uint index)
 {
-    return g_buffers[NONUNIFORM(frame.cluster_info.x)].Load<Light>(frame.cluster_info.y + index * 64);
+    return g_buffers[frame.cluster_info.x].Load<Light>(frame.cluster_info.y + index * 64);
 }
 
 // One material (`GpuMaterial` in scene.rs).
@@ -87,12 +87,12 @@ struct Push
 
 FrameData frame_data()
 {
-    return g_buffers[NONUNIFORM(pc.frame_buffer)].Load<FrameData>(pc.frame_offset);
+    return g_buffers[pc.frame_buffer].Load<FrameData>(pc.frame_offset);
 }
 
 Material material()
 {
-    return g_buffers[NONUNIFORM(pc.material_buffer)].Load<Material>(pc.material_index * 80);
+    return g_buffers[pc.material_buffer].Load<Material>(pc.material_index * 80);
 }
 
 float4 transform(float4 columns[4], float4 v)
