@@ -199,6 +199,11 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
   later 1.x. Rebuild scripts against the new WIT; in Rust guests, the
   generated modules are `tessaly::script::*` instead of
   `tessaly::engine::*`.
+
+- The backend crates are re-exported from `tessaly` (as `vulkan`, `d3d12`
+  and `metal`) only with the new `unstable` feature. They, the backend
+  variants of `AnyDevice` and the render graph's pass API are outside the
+  semver promise; the crate's front page lists them.
 - Building on Linux needs ALSA's development files (`libasound2-dev`).
 - Cooked scenes are format version 4, with animations and skins; cook
   older `.tscene` files again. `SceneData` has `animations` and `skins`,

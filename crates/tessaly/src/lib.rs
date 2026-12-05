@@ -23,6 +23,19 @@
 //! world.spawn((Transform::from_translation(Vec3::new(0.0, 1.0, 0.0)),));
 //! # Ok::<(), tessaly::Error>(())
 //! ```
+//!
+//! # Stability
+//!
+//! From 1.0, minor releases do not break this crate's API, the formats of
+//! saved scenes or the script interface (RFC 0015). These parts are
+//! outside that promise and may change in any release:
+//!
+//! - the backend crates, `vulkan`, `d3d12` and `metal`, which exist only
+//!   with the `unstable` feature, and the backend-specific variants of
+//!   [`gpu::AnyDevice`] and [`gpu::AnyCommandList`];
+//! - the render graph's pass API: [`render::RenderGraph::add_pass`],
+//!   [`render::PassBuilder`] and [`render::PassContext`];
+//! - items marked `#[doc(hidden)]`, and anything documented as unspecified.
 
 mod error;
 pub mod gpu;
@@ -40,11 +53,17 @@ pub use tessaly_math as math;
 pub use tessaly_physics as physics;
 pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
-/// The Direct3D 12 backend of [`rhi`], on Windows.
+/// The Direct3D 12 backend of [`rhi`], on Windows. Unstable: with the
+/// `unstable` feature.
+#[cfg(feature = "unstable")]
 pub use tessaly_rhi_d3d12 as d3d12;
-/// The Metal backend of [`rhi`], on macOS and iOS.
+/// The Metal backend of [`rhi`], on macOS and iOS. Unstable: with the
+/// `unstable` feature.
+#[cfg(feature = "unstable")]
 pub use tessaly_rhi_metal as metal;
-/// The Vulkan 1.3 backend of [`rhi`].
+/// The Vulkan 1.3 backend of [`rhi`]. Unstable: with the `unstable`
+/// feature.
+#[cfg(feature = "unstable")]
 pub use tessaly_rhi_vulkan as vulkan;
 /// WebAssembly scripting, with the `script` feature.
 #[cfg(feature = "script")]
