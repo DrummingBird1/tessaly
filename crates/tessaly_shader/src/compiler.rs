@@ -194,7 +194,7 @@ impl Compiler {
         if options.debug_info {
             command.arg("-g");
         } else {
-            command.arg("-O2");
+            command.arg("-O3");
         }
         let output = command.output().map_err(io_error(&self.path))?;
         if !output.status.success() || !out.exists() {

@@ -5,7 +5,11 @@
 // `tessaly_rhi::Device::texture_index` and friends.
 
 // Marks an index into a bindless array that may differ between the
-// threads of a wave. Metal needs no marker: its argument buffers are
+// threads of a wave, such as one read per vertex or per pixel. Indices from
+// push constants, and data loaded with them, are the same for every thread
+// of a draw and must not be marked: the marker made NVIDIA's Direct3D 12
+// driver handle each index of a wave separately, which cost a third of the
+// scene pass's time on Sponza. Metal needs no marker: its argument buffers are
 // indexed the same way either way.
 #if defined(TESSALY_TARGET_METAL)
 #define NONUNIFORM(i) (i)
@@ -42,6 +46,6 @@ ParameterBlock<Bindless> g_bindless;
 /// Samples a bindless texture with a bindless sampler.
 float4 sample_texture(uint texture, uint sampler, float2 uv)
 {
-    return g_textures[NONUNIFORM(texture)]
-        .Sample(g_samplers[NONUNIFORM(sampler)], uv);
+    return g_textures[texture]
+        .Sample(g_samplers[sampler], uv);
 }
