@@ -3,19 +3,22 @@
 //! ```text
 //! tessaly_demo [--assets dir] [--frames N] [--backend auto|vulkan|d3d12]
 //!              [--language en|he|ar] [--screenshot out.png]
-//!              [--screen title|paused|settings] [--replay walkthrough.ron]
+//!              [--screen title|paused|settings|touch] [--replay walkthrough.ron]
 //!              [--record walkthrough.ron]
 //! ```
 //!
 //! Walk with W, A, S and D or the arrow keys, turn the camera with the mouse
 //! while a button is held (or with Q and R), jump with Space, light a
-//! beacon with E; Escape pauses.
+//! beacon with E; Escape pauses. On a touch screen, a stick on the left
+//! half walks, dragging on the right half turns the camera, and buttons
+//! jump, light beacons and pause (`touch.rs`).
 //!
 //! `--frames` closes the game after that many frames, for smoke tests, and
 //! the game then exits with code 1 if the graphics API's validation
 //! reported errors. `--screenshot` opens no window: it walks the robot to
 //! the first beacon offscreen, lights it, waits for its bridge and saves
-//! the last frame as a PNG, with the HUD or the `--screen` given.
+//! the last frame as a PNG, with the HUD or the `--screen` given
+//! (`touch` shows the touch controls, with a thumb on the stick).
 //! `--replay` plays a walkthrough of recorded input without a window or a
 //! GPU, with a fixed time step, and exits with code 1 unless it lit the
 //! beacons it expects; see `replay.rs`. `--record` writes one while you
@@ -28,6 +31,7 @@ mod game;
 mod lang;
 mod menu;
 mod replay;
+mod touch;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -43,8 +47,9 @@ use tessaly::math::Vec2;
 use tessaly::render::{Models, RenderGraph, SceneRenderer, TransientTextures, UiRenderer};
 use tessaly::rhi::{Access, Device, Format, Texture, TextureDesc, TextureUsage};
 use tessaly::ui::{GlyphAtlas, UiInput, UiOutput};
+use touch::{TouchControls, TouchInput};
 use winit::application::ApplicationHandler;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
@@ -194,6 +199,7 @@ struct App {
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     controls: Controls,
+    touch: TouchControls,
     last_frame: Instant,
     frames: u64,
     frame_limit: Option<u64>,
@@ -208,25 +214,51 @@ impl App {
         event_loop.exit();
     }
 
+    /// The size of the window in pixels and its scale factor.
+    fn layout(&self) -> touch::Layout {
+        self.window.as_ref().map_or(
+            touch::Layout {
+                size: [1.0, 1.0],
+                scale: 1.0,
+            },
+            |window| {
+                let size = window.inner_size();
+                touch::Layout {
+                    size: [size.width as f32, size.height as f32],
+                    scale: window.scale_factor() as f32,
+                }
+            },
+        )
+    }
+
+    /// This frame's input from the keyboard, the mouse and the touch screen.
+    fn take_input(&mut self, dt: f32) -> Input {
+        let sensitivity = self.menu.settings.sensitivity;
+        let keys = self.controls.take_input(dt, sensitivity);
+        let touch = self.touch.take_input(self.layout(), sensitivity);
+        combine(keys, touch)
+    }
+
     fn frame(&mut self) -> std::result::Result<(), String> {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(0.1);
         self.last_frame = now;
         self.game.set_volume(self.menu.settings.volume);
         if self.menu.playing() {
-            if let Some((_, walkthrough)) = &mut self.recording {
+            if self.recording.is_some() {
                 // A recording replays with a fixed step.
-                let input = self
-                    .controls
-                    .take_input(replay::DT, self.menu.settings.sensitivity);
-                walkthrough.push(&input);
+                let input = self.take_input(replay::DT);
+                if let Some((_, walkthrough)) = &mut self.recording {
+                    walkthrough.push(&input);
+                }
                 self.game.update(&input, replay::DT);
             } else {
-                let input = self.controls.take_input(dt, self.menu.settings.sensitivity);
+                let input = self.take_input(dt);
                 self.game.update(&input, dt);
             }
         } else {
             self.controls.mouse_motion = Vec2::ZERO;
+            self.touch.release();
             self.game.idle(dt, self.menu.screen == Screen::Title);
         }
         self.draw().map_err(|e| e.to_string())
@@ -253,7 +285,10 @@ impl App {
             .as_ref()
             .map_or(1.0, |w| w.scale_factor() as f32);
         let size = [desc.width as f32, desc.height as f32];
-        let (output, request) = self.menu.build(size, scale, input, &self.game);
+        let (mut output, request) = self.menu.build(size, scale, input, &self.game);
+        if self.menu.playing() {
+            self.touch.draw(touch::Layout { size, scale }, &mut output);
+        }
         renderer.draw(
             &self.game,
             (&output, self.menu.ui.atlas_mut()),
@@ -358,7 +393,30 @@ impl ApplicationHandler for App {
                 self.pointer = Some([position.x as f32, position.y as f32]);
             }
             WindowEvent::CursorLeft { .. } => self.pointer = None,
-            WindowEvent::Focused(false) => self.controls = Controls::default(),
+            WindowEvent::Touch(touch) => {
+                let point = Vec2::new(touch.location.x as f32, touch.location.y as f32);
+                let phase = match touch.phase {
+                    TouchPhase::Started => touch::Phase::Started,
+                    TouchPhase::Moved => touch::Phase::Moved,
+                    TouchPhase::Ended | TouchPhase::Cancelled => touch::Phase::Ended,
+                };
+                if self.menu.playing() {
+                    let layout = self.layout();
+                    if self.touch.touch(touch.id, phase, point, layout)
+                        == Some(touch::Button::Pause)
+                    {
+                        self.menu.back();
+                    }
+                } else {
+                    // Menus take a finger like the mouse.
+                    self.pointer = Some(point.to_array());
+                    self.controls.mouse_held = phase != touch::Phase::Ended;
+                }
+            }
+            WindowEvent::Focused(false) => {
+                self.controls = Controls::default();
+                self.touch.release();
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(err) = self.frame() {
                     return self.fail(event_loop, format!("frame failed: {err}"));
@@ -403,6 +461,16 @@ impl ApplicationHandler for App {
     }
 }
 
+/// The keyboard's and mouse's input together with the touch screen's.
+fn combine(keys: Input, touch: TouchInput) -> Input {
+    Input {
+        movement: (keys.movement + touch.movement).clamp_length_max(1.0),
+        look: keys.look + touch.look,
+        jump: keys.jump || touch.jump,
+        action: keys.action || touch.action,
+    }
+}
+
 /// The input of the screenshot's walk, by frame at 60 frames per second:
 /// forward to the first beacon's row, right to the beacon, light it, then
 /// wait for the bridge to rise.
@@ -431,7 +499,7 @@ fn screenshot(
     assets: &Path,
     path: &Path,
     backend: Backend,
-    (screen, language): (Screen, Language),
+    (screen, touch, language): (Screen, bool, Language),
 ) -> Result<(), String> {
     const WIDTH: u32 = 1280;
     const HEIGHT: u32 = 720;
@@ -456,6 +524,16 @@ fn screenshot(
     let mut menu = Menu::new();
     menu.screen = screen;
     menu.settings.language = language;
+    let layout = touch::Layout {
+        size: [WIDTH as f32, HEIGHT as f32],
+        scale: 1.0,
+    };
+    let mut controls = TouchControls::default();
+    if touch {
+        // A thumb pushing the stick forward and to the right.
+        controls.touch(0, touch::Phase::Started, Vec2::new(150.0, 560.0), layout);
+        controls.touch(0, touch::Phase::Moved, Vec2::new(180.0, 515.0), layout);
+    }
     let mut draw = || -> tessaly::Result<Vec<u8>> {
         for frame in 0..FRAMES {
             game.update(&screenshot_input(frame), 1.0 / 60.0);
@@ -464,7 +542,8 @@ fn screenshot(
                 .begin_frame()?
                 .expect("headless frames always run");
             let size = [WIDTH as f32, HEIGHT as f32];
-            let (output, _) = menu.build(size, 1.0, UiInput::default(), game);
+            let (mut output, _) = menu.build(size, 1.0, UiInput::default(), game);
+            controls.draw(layout, &mut output);
             renderer.draw(
                 game,
                 (&output, menu.ui.atlas_mut()),
@@ -528,6 +607,8 @@ struct Args {
     record: Option<PathBuf>,
     language: Language,
     screen: Screen,
+    /// Whether the screenshot shows the touch controls.
+    touch: bool,
     frames: Option<u64>,
     screenshot: Option<PathBuf>,
     backend: Backend,
@@ -541,6 +622,7 @@ fn parse_args() -> Result<Args, String> {
     let mut backend = None;
     let mut language = Language::default();
     let mut screen = Screen::Playing;
+    let mut touch = false;
     let mut replay = None;
     let mut record = None;
     while let Some(arg) = args.next() {
@@ -563,6 +645,10 @@ fn parse_args() -> Result<Args, String> {
                     "settings" => Screen::Settings {
                         from: menu::Back::Paused,
                     },
+                    "touch" => {
+                        touch = true;
+                        Screen::Playing
+                    }
                     _ => return Err(format!("unknown screen: {name}")),
                 };
             }
@@ -596,7 +682,7 @@ fn parse_args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--language en|he|ar] [--screenshot out.png] [--screen title|paused|settings] [--replay walkthrough.ron] [--record walkthrough.ron]"
+                    "usage: tessaly_demo [--assets dir] [--frames N] [--backend name] [--language en|he|ar] [--screenshot out.png] [--screen title|paused|settings|touch] [--replay walkthrough.ron] [--record walkthrough.ron]"
                         .to_owned(),
                 );
             }
@@ -609,6 +695,7 @@ fn parse_args() -> Result<Args, String> {
         record,
         language,
         screen,
+        touch,
         frames,
         screenshot,
         backend: backend.unwrap_or_else(Backend::from_env),
@@ -640,7 +727,7 @@ fn main() -> ExitCode {
             &args.assets,
             path,
             args.backend,
-            (args.screen, args.language),
+            (args.screen, args.touch, args.language),
         );
         let errors = validation_error_count();
         return match result {
@@ -683,6 +770,7 @@ fn main() -> ExitCode {
         window: None,
         renderer: None,
         controls: Controls::default(),
+        touch: TouchControls::default(),
         last_frame: Instant::now(),
         frames: 0,
         frame_limit: args.frames,

@@ -30,6 +30,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 - `--replay` and `--record`: recorded input played back as a test; CI
   plays the whole game.
 - The robot is a skinned rig that idles and walks.
+- Touch controls: a stick, camera dragging, and jump, action and pause
+  buttons, drawn once the screen is touched.
 
 ### Platforms
 
