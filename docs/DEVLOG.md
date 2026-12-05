@@ -4,6 +4,20 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: Beacons' touch controls (M6, RFC 0016)
+
+- `apps/demo/src/touch.rs`: a finger that goes down on the left half of
+  the screen becomes a floating stick, one on the right half turns the
+  camera as it drags, and round buttons at the bottom right jump and
+  light beacons. A pause button at the top pauses when tapped and
+  released on it. Several fingers work at once.
+- The controls are drawn with the interface, from the atlas's white
+  block, only once the screen has been touched, so desktops never see
+  them. Out of the game, a finger works the menus like the mouse.
+- Touch and keyboard input add up, so recordings and replays are
+  unchanged. `--screenshot --screen touch` draws the controls with a
+  thumb on the stick; unit tests cover the stick, looking and buttons.
+
 ## 2026-12-05: The `unstable` feature (M6, RFC 0015)
 
 - RFC 0015 left the exact list of unstable items to the audit. It is: the
