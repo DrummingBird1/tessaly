@@ -37,6 +37,23 @@ request or a group of related ones. The milestones are described in
   Direct3D 12 reports a swapchain barrier state mismatch on each swapchain
   image's first frame, on `main` too.
 
+
+
+## 2026-12-04: Format fixtures (M6, RFC 0015)
+
+- `crates/tessaly/tests/formats/<version>/` keeps a release's files: a
+  RON scene with every component the engine saves, and a cooked scene
+  (the editor demo's windmill) with its format version. The test loads
+  every release's files. The RON scene must load and save as the same
+  world built in code today; the cooked scene must either load and write
+  back byte for byte, or be refused with `CookedVersion` naming the
+  version it was written with. So the format promise is tested, not
+  assumed.
+- The 0.1.0 files are written now. RELEASING.md gains the step that
+  writes each release's files, with the rule that earlier ones never
+  change.
+- `.tscene` files are marked binary in `.gitattributes`.
+
 ## 2026-12-05: wasmtime 51.0.1 (security)
 
 - RustSec published eleven advisories against wasmtime and Cranelift

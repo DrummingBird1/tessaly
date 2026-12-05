@@ -4,3 +4,4 @@
 *.ktx2 binary
 *.glb binary
 *.spv binary
+*.tscene binary
