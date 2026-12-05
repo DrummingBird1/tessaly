@@ -41,6 +41,41 @@ request or a group of related ones. The milestones are described in
   checked: the macOS, Android and iOS instructions of chapter 11 beyond
   what CI and the earlier Android work cover.
 
+## 2026-12-05: Beacons on Android (M6, RFC 0016)
+
+- `cargo apk run -p tessaly_demo --example android_app` packages the game
+  as an Android app. The game's window code moved from `main.rs` to
+  `app.rs`, which the desktop binary and the Android library both use;
+  the Android example adds the entry point and copies the APK's assets to
+  the app's storage on start, since the game reads them as files. The
+  menus offer no Quit button there, and leaving the app pauses the game
+  and drops the GPU objects until it returns.
+- Found on the emulator: an app that uses physics failed to load on
+  Android (`__cxa_pure_virtual` missing). `oxijolt-sys` links the C++
+  standard library on Linux and Apple platforms only, so
+  `tessaly_physics` gains a build script that names the NDK's static
+  libc++ on Android.
+- Checked on the x86_64 emulator (API 36, Vulkan through the host GPU):
+  the title screen, Play by tap, walking with the stick, turning by
+  dragging, the pause button, and going home and back. CI runs clippy on
+  the demo for aarch64 Android. Not checked on a real phone.
+
+ (M6, RFC 0015)
+
+## 2026-12-05: Beacons' touch controls (M6, RFC 0016)
+
+- `apps/demo/src/touch.rs`: a finger that goes down on the left half of
+  the screen becomes a floating stick, one on the right half turns the
+  camera as it drags, and round buttons at the bottom right jump and
+  light beacons. A pause button at the top pauses when tapped and
+  released on it. Several fingers work at once.
+- The controls are drawn with the interface, from the atlas's white
+  block, only once the screen has been touched, so desktops never see
+  them. Out of the game, a finger works the menus like the mouse.
+- Touch and keyboard input add up, so recordings and replays are
+  unchanged. `--screenshot --screen touch` draws the controls with a
+  thumb on the stick; unit tests cover the stick, looking and buttons.
+
 ## 2026-12-05: The script interface is `tessaly:script@1.0.0` (M6, RFC 0015)
 
 - The WIT package was `tessaly:engine@0.1.0`; RFC 0015 names it
@@ -72,7 +107,41 @@ request or a group of related ones. The milestones are described in
   "Stability" section say it may change in a minor release.
 - CI runs clippy on `tessaly` with `unstable`.
 
-## 2026-12-05: Naming audit (M6, RFC 0015)
+## 2026-12-05: Direct3D 12 closes most of its gap (M6, RFC 0013)
+
+- The forward scene pass was slower on Direct3D 12 than on Vulkan (on
+  Sponza 0.79 ms against 0.32 ms). Two causes, both in the shaders:
+  - Every bindless access was marked `NonUniformResourceIndex`, though
+    every index comes from push constants and is the same for the whole
+    draw. NVIDIA's Direct3D 12 driver then handles each index of a wave
+    separately; its Vulkan driver did not care. The marker is now kept
+    for indices that really vary within a draw, and none do yet.
+    Sponza: 0.78 to 0.52 ms.
+  - Slang's `-O2` reached DXC as a lower level than DXC's own default;
+    DXIL is now built with `-O3`. Sponza: 0.52 to 0.37 ms. SPIR-V comes
+    out the same at either level and stays at `-O2`.
+- GPU time of the scene pass, release builds, RTX 4070 SUPER:
+
+  | Scene | Vulkan | Direct3D 12 before | Direct3D 12 now |
+  |---|---|---|---|
+  | Atrium | 0.32 ms | 0.47 ms | 0.32 ms |
+  | `pbr` example | 0.21 ms | 0.26 ms | 0.19 ms |
+  | Sponza | 0.31-0.33 ms | 0.79 ms | 0.37 ms |
+
+  Sponza is still about 15% slower, so by RFC 0013's rule
+  `Backend::Auto` keeps choosing Vulkan. Tried without effect: setting
+  root constants only for the bound pipeline's kind. Not tried: static
+  descriptor data flags, since skinning writes buffers that later draws
+  of the same command list read.
+- The swapchain state mismatch that `pbr --backend d3d12` reported was
+  not the engine's: the same build is clean on WARP, and the transitions
+  follow the documented PRESENT to RENDER_TARGET pattern. It is the
+  driver hook that CONTRIBUTING.md already describes.
+- Checked: the image tests on Vulkan, on Direct3D 12 and on WARP; the
+  examples on Vulkan and on WARP without validation errors; workspace
+  clippy and tests.
+
+ (M6, RFC 0015)
 
 - The public items were checked against RFC 0015's fourth convention:
   `new` and `with_*` constructors, `try_*`, `as_`/`to_`/`into_`, and

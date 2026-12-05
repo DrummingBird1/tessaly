@@ -42,9 +42,9 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     uint v = id.x;
     if (v >= pc.vertex_count)
         return;
-    ByteAddressBuffer source = g_buffers[NONUNIFORM(pc.source)];
-    ByteAddressBuffer weights = g_buffers[NONUNIFORM(pc.weights)];
-    ByteAddressBuffer joints = g_buffers[NONUNIFORM(pc.joints)];
+    ByteAddressBuffer source = g_buffers[pc.source];
+    ByteAddressBuffer weights = g_buffers[pc.weights];
+    ByteAddressBuffer joints = g_buffers[pc.joints];
 
     uint base = v * VERTEX_SIZE;
     float3 position = source.Load<float3>(base);
@@ -76,7 +76,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     float3 n = normalize(mul(cofactor, normal) * (det < 0.0 ? -1.0 : 1.0));
     float3 t = normalize(mul(m, float4(tangent.xyz, 0.0)).xyz);
 
-    RWByteAddressBuffer target = g_rw_buffers[NONUNIFORM(pc.target)];
+    RWByteAddressBuffer target = g_rw_buffers[pc.target];
     uint out_base = pc.target_offset + base;
     target.Store<float3>(out_base, p);
     target.Store<float3>(out_base + 12, n);

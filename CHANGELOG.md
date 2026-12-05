@@ -41,6 +41,9 @@ Upgrading from 0.1: see the migration guide,
 - `--replay` and `--record`: recorded input played back as a test; CI
   plays the whole game.
 - The robot is a skinned rig that idles and walks.
+- Beacons runs on Android: `cargo apk run -p tessaly_demo --example android_app`.
+- Touch controls: a stick, camera dragging, and jump, action and pause
+  buttons, drawn once the screen is touched.
 
 ### Platforms
 
@@ -177,6 +180,13 @@ Upgrading from 0.1: see the migration guide,
 
 ### Fixes
 
+- Apps that use physics load on Android: `tessaly_physics` links the
+  NDK's C++ standard library, which `oxijolt-sys` names only on Linux and
+  Apple platforms.
+
+- The scene pass on Direct3D 12 is about twice as fast on Sponza: shaders
+  no longer mark uniform bindless indices as non-uniform, and DXIL is
+  built with `-O3`.
 - `tessaly_script` needs wasmtime 51.0.1, for eleven security advisories
   against 51.0.0 (RUSTSEC-2026-0633 to -0643).
 - `HandlePool::drain` keeps its slots with new generations, so handles

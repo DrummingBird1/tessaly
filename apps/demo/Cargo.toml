@@ -34,5 +34,36 @@ path = "tools/generate.rs"
 name = "build_scripts"
 path = "tools/build_scripts.rs"
 
+# The game as an Android app; see `examples/android_app.rs`.
+[[example]]
+name = "android_app"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+winit = { version = "0.30", features = ["android-native-activity"] }
+
+[package.metadata.android]
+package = "org.tessaly.beacons"
+apk_name = "beacons"
+assets = "assets"
+build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 30
+target_sdk_version = 35
+
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.vulkan.version"
+required = true
+version = 0x00403000
+
+[package.metadata.android.application]
+label = "Beacons"
+
+[package.metadata.android.application.activity]
+orientation = "sensorLandscape"
+config_changes = "orientation|screenSize|screenLayout|keyboardHidden"
+
 [lints]
 workspace = true

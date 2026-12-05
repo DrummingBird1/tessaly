@@ -179,6 +179,6 @@ void cs_astc(uint3 id : SV_DispatchThreadID)
         for (uint j = 0; j < bits; j++)
             set_bit(words, 127 - (i * bits + j), levels[i] >> j);
 
-    g_rw_buffers[NONUNIFORM(pc.output)].Store4(
+    g_rw_buffers[pc.output].Store4(
         block_index(id) * 16, uint4(words[0], words[1], words[2], words[3]));
 }

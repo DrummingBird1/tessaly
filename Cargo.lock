@@ -3487,6 +3487,7 @@ dependencies = [
 name = "tessaly_demo"
 version = "0.1.0"
 dependencies = [
+ "android_logger",
  "env_logger",
  "log",
  "png",

@@ -33,7 +33,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     float3 box_min = float3(min(min(a0, a1), min(b0, b1)), depth0);
     float3 box_max = float3(max(max(a0, a1), max(b0, b1)), depth1);
 
-    RWByteAddressBuffer clusters = g_rw_buffers[NONUNIFORM(frame.cluster_info.w)];
+    RWByteAddressBuffer clusters = g_rw_buffers[frame.cluster_info.w];
     uint base = cluster * CLUSTER_STRIDE;
     uint count = 0;
     for (uint i = 0; i < frame.cluster_info.z && count < MAX_LIGHTS_PER_CLUSTER; i++)

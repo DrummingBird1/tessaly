@@ -23,7 +23,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     float2 cell = (float2(id.xy) + 0.5) / GRID;
     float checker = ((id.x ^ id.y) & 1) == 0 ? 1.0 : 0.6;
     float4 color = float4(cell.x * checker, cell.y * checker, (0.5 + 0.5 * sin(pc.time)) * checker, 1.0);
-    g_rw_buffers[NONUNIFORM(pc.buffer)].Store<float4>((id.y * GRID + id.x) * 16, color);
+    g_rw_buffers[pc.buffer].Store<float4>((id.y * GRID + id.x) * 16, color);
 }
 
 struct VsOut
@@ -46,5 +46,5 @@ VsOut vs_main(uint id : VERTEX_ID)
 float4 fs_main(VsOut input) : SV_Target
 {
     uint2 cell = min(uint2(input.uv * GRID), GRID - 1);
-    return g_buffers[NONUNIFORM(pc.buffer)].Load<float4>((cell.y * GRID + cell.x) * 16);
+    return g_buffers[pc.buffer].Load<float4>((cell.y * GRID + cell.x) * 16);
 }
