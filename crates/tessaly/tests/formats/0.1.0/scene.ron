@@ -1,0 +1,107 @@
+(
+    entities: [
+        (
+            id: 1,
+            components: {
+                "tessaly::Collider": Box(
+                    half_extents: (10.0, 1.0, 10.0),
+                ),
+                "tessaly::Model": (
+                    path: "models/ground.tscene",
+                ),
+                "tessaly::Name": ("Ground"),
+                "tessaly::RigidBody": (
+                    kind: Static,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Transform": (
+                    translation: (0.0, -1.0, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 2,
+            components: {
+                "tessaly::AnimationPlayer": (
+                    animation: "walk",
+                    time: 0.0,
+                    speed: 1.0,
+                    looping: true,
+                    playing: true,
+                    fade: None,
+                ),
+                "tessaly::Model": (
+                    path: "models/robot.tscene",
+                ),
+                "tessaly::Name": ("Robot model"),
+                "tessaly::Parent": 3,
+                "tessaly::Transform": (
+                    translation: (0.0, -0.75, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 3,
+            components: {
+                "tessaly::AudioListener": (),
+                "tessaly::Collider": Capsule(
+                    half_height: 0.4,
+                    radius: 0.35,
+                ),
+                "tessaly::Name": ("Robot"),
+                "tessaly::RigidBody": (
+                    kind: Dynamic,
+                    friction: 0.2,
+                    restitution: 0.0,
+                    linear_damping: 0.05,
+                    angular_damping: 0.05,
+                    gravity_scale: 1.0,
+                    mass: None,
+                    sensor: false,
+                ),
+                "tessaly::Script": (
+                    path: "scripts/robot.wasm",
+                ),
+                "tessaly::Transform": (
+                    translation: (1.0, 2.0, 3.0),
+                    rotation: (0.0, 0.24740396, 0.0, 0.9689124),
+                    scale: (1.5, 1.5, 1.5),
+                ),
+                "tessaly::Velocity": (
+                    linear: (0.0, 0.0, -2.0),
+                    angular: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        (
+            id: 4,
+            components: {
+                "tessaly::AudioSource": (
+                    sound: "sounds/wind.wav",
+                    volume: 0.35,
+                    pitch: 1.0,
+                    looping: true,
+                    spatial: false,
+                    min_distance: 1.0,
+                    max_distance: 50.0,
+                ),
+                "tessaly::Name": ("Wind"),
+                "tessaly::Transform": (
+                    translation: (0.0, 0.0, 0.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+    ],
+)

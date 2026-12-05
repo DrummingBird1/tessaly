@@ -15,6 +15,17 @@ Only the project lead publishes releases. This is the checklist.
    cargo package --workspace --locked
    ```
 
+5. The release's format fixtures are written and committed, so later
+   releases test that they still load its files (RFC 0015):
+
+   ```sh
+   cargo test -p tessaly --test formats -- --ignored write
+   ```
+
+   This writes `crates/tessaly/tests/formats/<version>/`. Never edit or
+   delete an earlier release's folder: a change that breaks one is a
+   breaking change.
+
 ## Publishing
 
 1. Tag the merge commit on `main`: `git tag -s v0.1.0` and push the tag.
