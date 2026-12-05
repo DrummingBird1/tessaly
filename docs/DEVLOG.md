@@ -18,7 +18,26 @@ request or a group of related ones. The milestones are described in
   unchanged. `--screenshot --screen touch` draws the controls with a
   thumb on the stick; unit tests cover the stick, looking and buttons.
 
-## 2026-12-05: The `unstable` feature (M6, RFC 0015)
+## 2026-12-05: Beacons on Android (M6, RFC 0016)
+
+- `cargo apk run -p tessaly_demo --example android_app` packages the game
+  as an Android app. The game's window code moved from `main.rs` to
+  `app.rs`, which the desktop binary and the Android library both use;
+  the Android example adds the entry point and copies the APK's assets to
+  the app's storage on start, since the game reads them as files. The
+  menus offer no Quit button there, and leaving the app pauses the game
+  and drops the GPU objects until it returns.
+- Found on the emulator: an app that uses physics failed to load on
+  Android (`__cxa_pure_virtual` missing). `oxijolt-sys` links the C++
+  standard library on Linux and Apple platforms only, so
+  `tessaly_physics` gains a build script that names the NDK's static
+  libc++ on Android.
+- Checked on the x86_64 emulator (API 36, Vulkan through the host GPU):
+  the title screen, Play by tap, walking with the stick, turning by
+  dragging, the pause button, and going home and back. CI runs clippy on
+  the demo for aarch64 Android. Not checked on a real phone.
+
+ (M6, RFC 0015)
 
 - RFC 0015 left the exact list of unstable items to the audit. It is: the
   backend crates, the backend-specific variants of `AnyDevice` and

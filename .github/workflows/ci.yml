@@ -316,6 +316,9 @@ jobs:
           export AR_aarch64_linux_android="$bin/llvm-ar"
           cargo build --locked --target aarch64-linux-android \
             -p tessaly_script -p tessaly --features tessaly/script --lib
+          # The demo game's Android app, `examples/android_app.rs`.
+          cargo clippy --locked --target aarch64-linux-android \
+            -p tessaly_demo --all-targets -- -D warnings
       - name: Check the Android examples app
         run: >
           cargo clippy --locked --target aarch64-linux-android

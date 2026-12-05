@@ -222,6 +222,19 @@ info gives an APK of a few megabytes:
 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=debuginfo cargo apk run -p tessaly_render --example android_app --target x86_64-linux-android
 ```
 
+The demo game, Beacons, is an Android app of its own, played with touch
+controls. Its assets are packaged into the APK and copied to the app's
+storage when it starts:
+
+```sh
+cargo apk run -p tessaly_demo --example android_app --target x86_64-linux-android   # emulator
+adb logcat -s beacons
+```
+
+With a phone connected as well as the emulator, `cargo apk run` may pick
+either; build with `cargo apk build` and install with `adb -s <serial>
+install target/debug/apk/examples/beacons.apk` to choose.
+
 The image tests also run on a device or the emulator, which is how ASTC
 decoding is checked on a desktop machine (desktop GPUs have no ASTC; the
 emulator emulates it). Build the test binary with the NDK's clang as linker,
