@@ -166,6 +166,9 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Fixes
 
+- The scene pass on Direct3D 12 is about twice as fast on Sponza: shaders
+  no longer mark uniform bindless indices as non-uniform, and DXIL is
+  built with `-O3`.
 - `tessaly_script` needs wasmtime 51.0.1, for eleven security advisories
   against 51.0.0 (RUSTSEC-2026-0633 to -0643).
 - `HandlePool::drain` keeps its slots with new generations, so handles
