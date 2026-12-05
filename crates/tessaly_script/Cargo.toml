@@ -14,11 +14,11 @@ serde = { version = "1", features = ["derive"] }
 tessaly_ecs.workspace = true
 tessaly_math.workspace = true
 tessaly_physics.workspace = true
-wasmtime = { version = "51.0.0", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+wasmtime = { version = "51.0.1", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
 
 # iOS runs scripts in Pulley, wasmtime's interpreter (RFC 0014).
 [target.'cfg(target_os = "ios")'.dependencies]
-wasmtime = { version = "51.0.0", default-features = false, features = ["pulley"] }
+wasmtime = { version = "51.0.1", default-features = false, features = ["pulley"] }
 
 [dev-dependencies]
 env_logger = "0.11"
