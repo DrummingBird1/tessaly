@@ -3,8 +3,8 @@
 
 wit_bindgen::generate!({ path: "../../wit", world: "script" });
 
-use tessaly::engine::types::Vec3;
-use tessaly::engine::{input, physics, scene};
+use tessaly::script::types::Vec3;
+use tessaly::script::{input, physics, scene};
 
 struct TestScript;
 

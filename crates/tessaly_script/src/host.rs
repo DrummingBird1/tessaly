@@ -12,7 +12,7 @@ pub mod bindings {
     wasmtime::component::bindgen!({ path: "wit", world: "script" });
 }
 
-use bindings::tessaly::engine::{input, physics, scene, types};
+use bindings::tessaly::script::{input, physics, scene, types};
 
 /// What a script's calls can reach. The world is moved in for each call
 /// and moved out afterwards.

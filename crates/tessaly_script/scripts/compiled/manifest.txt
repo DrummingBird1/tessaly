@@ -1,4 +1,4 @@
 # Written by `cargo run -p tessaly_script --example build_scripts`.
-bouncer 6afcd6a1a9245ef8
-spinner 82e035242a3fc2fd
-test_script ef5f43c1aa1f373f
+bouncer 181f261b8274c99d
+spinner b58b740cc0cf4a50
+test_script 13fc80eb02d358cc

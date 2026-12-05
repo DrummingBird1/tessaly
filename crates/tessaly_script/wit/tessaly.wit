@@ -1,7 +1,7 @@
 /// The API that Tessaly gives scripts (RFC 0008).
 ///
 /// Entities are their stable IDs, the numbers saved scenes use.
-package tessaly:engine@0.1.0;
+package tessaly:script@1.0.0;
 
 interface types {
     /// An entity's stable ID.
