@@ -4,6 +4,24 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-04: Beacons' robot walks (M6, RFC 0016)
+
+- The generator builds the robot as a rig of five joints: hips, spine,
+  head and two legs. The body and the legs are skinned meshes, so the
+  body bends between hips and spine; the head, eye, antenna and feet are
+  rigid parts parented to joints. It has two clips, `idle` (2 s) and
+  `walk` (0.7 s).
+- The game plays `walk` while the robot moves faster than 0.5 m/s, at a
+  speed that follows how fast it walks, and fades back to `idle` when it
+  stops. Everything goes through the `tessaly` facade.
+- **Engine fix:** `SceneRenderer` bound a new index buffer only when the
+  vertex buffer changed. Skinned meshes share one vertex buffer, the
+  skinning output, so the second skinned mesh was drawn with the first
+  one's indices: the validation layers reported reads past the end of the
+  buffer. The vertex and index buffers are now compared separately. The
+  demo's runs in CI, which fail on validation errors, cover it, since the
+  robot has two skinned meshes.
+
 ## 2026-12-04: Beacons plays itself in CI (M6, RFC 0016)
 
 - `tessaly_demo --replay walkthrough.ron` plays recorded input with a

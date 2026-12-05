@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use tessaly::anim::{AnimationPlayer, advance_animations};
 use tessaly::audio::{Audio, update_audio_at};
 use tessaly::ecs::{Entity, Name, World, propagate_transforms};
 use tessaly::math::{Quat, Transform, Vec2, Vec3};
@@ -187,6 +188,7 @@ impl Game {
         }
 
         step_physics(&mut self.world, dt);
+        self.animate(dt);
         let mut keys = std::collections::HashSet::new();
         if input.action {
             keys.insert("e".to_owned());
@@ -211,6 +213,33 @@ impl Game {
         let forward = self.forward();
         let right = forward.cross(Vec3::Y);
         update_audio_at(&mut self.world, dt, camera.position, right);
+    }
+
+    /// Walks when the robot moves and idles when it stands, crossfading
+    /// between the two, with the steps keeping pace with the speed.
+    fn animate(&mut self, dt: f32) {
+        let speed = self
+            .world
+            .get::<Velocity>(self.robot)
+            .map_or(0.0, |v| Vec2::new(v.linear.x, v.linear.z).length());
+        if let Some(mut player) = self.world.get_mut::<AnimationPlayer>(self.robot_model) {
+            if speed > 0.5 {
+                player.play("walk", 0.2);
+                player.speed = (speed / SPEED).clamp(0.5, 1.5);
+            } else {
+                player.play("idle", 0.3);
+                player.speed = 1.0;
+            }
+        }
+        advance_animations(&mut self.world, dt);
+    }
+
+    /// The animation the robot plays.
+    #[cfg(test)]
+    pub fn robot_animation(&self) -> Option<&str> {
+        self.world
+            .get::<AnimationPlayer>(self.robot_model)
+            .map(|player| player.animation.as_str())
     }
 
     /// How many beacons are lit.
@@ -377,6 +406,11 @@ pub(crate) mod tests {
             "walked about SPEED metres along -Z: {moved}"
         );
         assert!(moved.x.abs() < 0.2, "and not sideways: {moved}");
+        assert_eq!(game.robot_animation(), Some("walk"));
+        for _ in 0..30 {
+            game.update(&Input::default(), DT);
+        }
+        assert_eq!(game.robot_animation(), Some("idle"));
     }
 
     #[test]
