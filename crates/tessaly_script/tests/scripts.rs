@@ -204,3 +204,32 @@ fn scripts_are_saved_with_scenes() {
         .collect();
     assert_eq!(scripts, ["spinner.wasm"]);
 }
+
+/// Scripts built against each released version of the WIT package, kept in
+/// `tests/interface/<version>/`, still run: the 1.x promise of RFC 0015.
+#[test]
+fn scripts_built_against_every_released_interface_run() {
+    let mut versions = 0;
+    for dir in std::fs::read_dir(crate_dir().join("tests/interface")).unwrap() {
+        let dir = dir.unwrap().path();
+        let mut registry = SceneRegistry::new();
+        tessaly_script::register_scene_components(&mut registry);
+        tessaly_physics::register_scene_components(&mut registry);
+        let mut host = ScriptHost::new(&dir, registry).unwrap();
+
+        let mut world = World::new();
+        let mover = scripted(&mut world, 1, "mover");
+        scripted(&mut world, 2, "spawner");
+        for _ in 0..10 {
+            host.update(&mut world, &ScriptInput::default(), DT);
+        }
+        assert!(
+            (translation(&world, mover).x - 1.0).abs() < 1e-4,
+            "{} did not move its entity",
+            dir.display()
+        );
+        assert_eq!(find(&world, "spawned").len(), 1, "{}", dir.display());
+        versions += 1;
+    }
+    assert!(versions > 0);
+}

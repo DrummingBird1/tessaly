@@ -4,20 +4,6 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
-## 2026-12-05: Beacons' touch controls (M6, RFC 0016)
-
-- `apps/demo/src/touch.rs`: a finger that goes down on the left half of
-  the screen becomes a floating stick, one on the right half turns the
-  camera as it drags, and round buttons at the bottom right jump and
-  light beacons. A pause button at the top pauses when tapped and
-  released on it. Several fingers work at once.
-- The controls are drawn with the interface, from the atlas's white
-  block, only once the screen has been touched, so desktops never see
-  them. Out of the game, a finger works the menus like the mouse.
-- Touch and keyboard input add up, so recordings and replays are
-  unchanged. `--screenshot --screen touch` draws the controls with a
-  thumb on the stick; unit tests cover the stick, looking and buttons.
-
 ## 2026-12-05: Beacons on Android (M6, RFC 0016)
 
 - `cargo apk run -p tessaly_demo --example android_app` packages the game
@@ -38,6 +24,36 @@ request or a group of related ones. The milestones are described in
   the demo for aarch64 Android. Not checked on a real phone.
 
  (M6, RFC 0015)
+
+## 2026-12-05: Beacons' touch controls (M6, RFC 0016)
+
+- `apps/demo/src/touch.rs`: a finger that goes down on the left half of
+  the screen becomes a floating stick, one on the right half turns the
+  camera as it drags, and round buttons at the bottom right jump and
+  light beacons. A pause button at the top pauses when tapped and
+  released on it. Several fingers work at once.
+- The controls are drawn with the interface, from the atlas's white
+  block, only once the screen has been touched, so desktops never see
+  them. Out of the game, a finger works the menus like the mouse.
+- Touch and keyboard input add up, so recordings and replays are
+  unchanged. `--screenshot --screen touch` draws the controls with a
+  thumb on the stick; unit tests cover the stick, looking and buttons.
+
+## 2026-12-05: The script interface is `tessaly:script@1.0.0` (M6, RFC 0015)
+
+- The WIT package was `tessaly:engine@0.1.0`; RFC 0015 names it
+  `tessaly:script@1.0.0`. The interfaces are unchanged. The engine's test
+  scripts and the demo's beacon script were rebuilt.
+- `tests/interface/1.0.0/test_script.wasm` in `tessaly_script` keeps a
+  script built against 1.0.0, and a test runs every folder there. Later
+  releases that change the package add their own folder (RELEASING.md),
+  so the promise that 1.x scripts run on later 1.x is tested.
+- `*.wasm` files are binary in `.gitattributes`.
+- The editor's demo project keeps copies of two of the test scripts,
+  updated with them.
+- Checked: the scripting tests and the demo's replay (5 of 5 beacons).
+
+## 2026-12-05: The `unstable` feature (M6, RFC 0015)
 
 - RFC 0015 left the exact list of unstable items to the audit. It is: the
   backend crates, the backend-specific variants of `AnyDevice` and

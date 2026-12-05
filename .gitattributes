@@ -5,3 +5,4 @@
 *.glb binary
 *.spv binary
 *.tscene binary
+*.wasm binary
