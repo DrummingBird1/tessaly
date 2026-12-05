@@ -1,0 +1,23 @@
+# The game's scripts, built for wasm32-unknown-unknown and turned into
+# components in `assets/scripts` by `cargo run -p tessaly_demo --bin
+# build_scripts`. A workspace of its own, so the game's build never needs
+# the WebAssembly target.
+[workspace]
+resolver = "3"
+members = ["beacon"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+wit-bindgen = { version = "0.64.0", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

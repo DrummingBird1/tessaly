@@ -1415,7 +1415,10 @@ fn record_draws(
     pipeline: Pipeline,
     variant_pipeline: Pipeline,
 ) {
-    let mut bound: Option<(bool, Buffer)> = None;
+    // The pipeline variant and the vertex and index buffers bound. Skinned
+    // meshes share one vertex buffer, the skinning output, but each has its
+    // own indices, so the two buffers are compared separately.
+    let mut bound: Option<(bool, Buffer, Buffer)> = None;
     for draw in draws {
         if bound.map(|b| b.0) != Some(draw.variant) {
             cmd.bind_pipeline(if draw.variant {
@@ -1425,10 +1428,10 @@ fn record_draws(
             });
             bound = None;
         }
-        if bound != Some((draw.variant, draw.vertices)) {
+        if bound != Some((draw.variant, draw.vertices, draw.indices)) {
             cmd.bind_vertex_buffer(0, draw.vertices, 0);
             cmd.bind_index_buffer(draw.indices, 0, IndexFormat::U32);
-            bound = Some((draw.variant, draw.vertices));
+            bound = Some((draw.variant, draw.vertices, draw.indices));
         }
         cmd.push_constants(&draw.push);
         cmd.draw_indexed(
