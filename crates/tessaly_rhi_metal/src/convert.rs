@@ -45,6 +45,9 @@ pub(crate) fn vertex_format(format: VertexFormat) -> MTLVertexFormat {
         VertexFormat::Float32x4 => MTLVertexFormat::Float4,
         VertexFormat::Unorm8x4 => MTLVertexFormat::UChar4Normalized,
         VertexFormat::Uint32 => MTLVertexFormat::UInt,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Metal"),
     }
 }
 
@@ -61,6 +64,9 @@ pub(crate) fn primitive(topology: PrimitiveTopology) -> MTLPrimitiveType {
         PrimitiveTopology::TriangleStrip => MTLPrimitiveType::TriangleStrip,
         PrimitiveTopology::LineList => MTLPrimitiveType::Line,
         PrimitiveTopology::PointList => MTLPrimitiveType::Point,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Metal"),
     }
 }
 
@@ -71,6 +77,9 @@ pub(crate) fn topology_class(topology: PrimitiveTopology) -> MTLPrimitiveTopolog
         }
         PrimitiveTopology::LineList => MTLPrimitiveTopologyClass::Line,
         PrimitiveTopology::PointList => MTLPrimitiveTopologyClass::Point,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Metal"),
     }
 }
 
@@ -112,6 +121,9 @@ pub(crate) fn blend_factors(mode: BlendMode) -> [MTLBlendFactor; 4] {
         ),
         BlendMode::PremultipliedAlpha => (MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha),
         BlendMode::Additive => (MTLBlendFactor::One, MTLBlendFactor::One),
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Metal"),
     };
     let dst_alpha = if mode == BlendMode::Additive {
         MTLBlendFactor::One
@@ -140,5 +152,8 @@ pub(crate) fn address_mode(mode: AddressMode) -> MTLSamplerAddressMode {
         AddressMode::Repeat => MTLSamplerAddressMode::Repeat,
         AddressMode::MirroredRepeat => MTLSamplerAddressMode::MirrorRepeat,
         AddressMode::ClampToEdge => MTLSamplerAddressMode::ClampToEdge,
+        // Non-exhaustive for users of the RHI, not for this crate.
+        #[allow(unreachable_patterns)]
+        other => unimplemented!("{other:?} on Metal"),
     }
 }

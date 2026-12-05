@@ -4,6 +4,26 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: Enums that will grow are non-exhaustive (M6, RFC 0015)
+
+- The audit of public enums against RFC 0015's second convention. Those
+  that will gain variants are `#[non_exhaustive]`: `TextureFormat` (more
+  block formats), `AnimatedProperty` (morph weights), `Collider`
+  (heightfields), `CookTarget`, `PathStep` (map keys), the shader `Stage`
+  (mesh shaders), `UiKey` and `Anchor` (the middle edges), and in the RHI
+  `AddressMode` (border), `VertexFormat`, `PrimitiveTopology` and
+  `BlendMode`.
+- Left open, because they are complete by definition or a new variant
+  would change every user anyway: `AlphaMode` and `Interpolation` (glTF's
+  own lists), `BodyKind`, `CollisionEvent`, `LoadOp`, `StoreOp`,
+  `IndexFormat`, `CullMode`, `FrontFace`, `CompareOp`, `Filter`,
+  `MemoryLocation`, `VertexStepMode`, `Align`, `Priority`, the reflection
+  `Value` and `Fields` (serde's data model) and the handle marker types.
+- The backends and the engine crates match them with an arm that names the
+  unhandled value: `unimplemented!` in the backends' conversions, an error
+  from the texture encoder, and no change to the transform for an
+  unknown animated property.
+
 ## 2026-12-05: Settings structs are non-exhaustive (M6, RFC 0015)
 
 - `PhysicsSettings`, `ShadowSettings`, `tessaly_shader::CompileOptions`,

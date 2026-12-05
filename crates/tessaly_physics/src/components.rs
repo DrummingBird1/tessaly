@@ -121,6 +121,7 @@ impl RigidBody {
 ///
 /// Changing it rebuilds the body on the next step.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum Collider {
     /// A box with the given half extents.
     Box {

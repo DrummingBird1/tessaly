@@ -107,6 +107,7 @@ pub struct UiInput {
 
 /// A key that edits text, for [`Ui::key`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UiKey {
     /// Deletes the character before the caret.
     Backspace,
@@ -147,6 +148,7 @@ enum TextEvent {
 /// Where an area sits on the screen. `Start` and `End` follow the UI's
 /// reading direction, so a right-to-left UI mirrors them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Anchor {
     /// The top corner where reading starts.
     TopStart,

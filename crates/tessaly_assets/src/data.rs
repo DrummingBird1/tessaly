@@ -198,6 +198,7 @@ impl Default for MaterialData {
 /// Import produces 8-bit RGBA; cooking for a platform compresses it into
 /// blocks of 4x4 pixels: BC formats for desktop GPUs, ASTC for mobile ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum TextureFormat {
     /// 8-bit RGBA, sRGB-encoded color.
     Rgba8Srgb,
@@ -329,6 +330,7 @@ pub struct NodeData {
 
 /// The property of a node an animation channel drives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum AnimatedProperty {
     /// `Transform::translation`; values are `[x, y, z, 0]`.
     Translation,
