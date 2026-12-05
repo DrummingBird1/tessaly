@@ -20,6 +20,7 @@ members = [
     "crates/tessaly_ui",
     "crates/tessaly",
     "apps/cook",
+    "apps/demo",
     "apps/editor",
     "apps/runtime",
 ]

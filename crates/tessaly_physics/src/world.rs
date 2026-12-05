@@ -179,15 +179,41 @@ impl Physics {
     /// The closest body hit by a ray from `origin` along `direction`, at
     /// most `max_distance` away. Sees the bodies as of the last step.
     pub fn cast_ray(&self, origin: Vec3, direction: Vec3, max_distance: f32) -> Option<RayHit> {
+        self.cast_ray_filtered(origin, direction, max_distance, None)
+    }
+
+    /// Like [`cast_ray`](Self::cast_ray), but passes through the body of
+    /// `excluded`: for example a character looking for the ground under its
+    /// own collider, or a camera looking for walls between it and the
+    /// character it follows.
+    pub fn cast_ray_excluding(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        max_distance: f32,
+        excluded: Entity,
+    ) -> Option<RayHit> {
+        let excluded = self.bodies.get(&excluded).map(|body| body.id);
+        self.cast_ray_filtered(origin, direction, max_distance, excluded)
+    }
+
+    fn cast_ray_filtered(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        max_distance: f32,
+        excluded: Option<jolt::BodyId>,
+    ) -> Option<RayHit> {
         let direction = direction.normalize_or_zero();
         if direction == Vec3::ZERO || max_distance.is_nan() || max_distance <= 0.0 {
             return None;
         }
         let ray = jolt::RayCast::new(to_jolt_r(origin), to_jolt(direction * max_distance));
-        let hit = self
-            .world
-            .cast_ray(&ray, &jolt::QueryFilter::new())
-            .ok()??;
+        let mut filter = jolt::QueryFilter::new();
+        if let Some(id) = excluded {
+            filter = filter.exclude_body(id);
+        }
+        let hit = self.world.cast_ray(&ray, &filter).ok()??;
         let entity = *self.entities.get(&hit.body)?;
         Some(RayHit {
             entity,

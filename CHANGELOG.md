@@ -14,6 +14,20 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 - `tessaly::Error`, which every crate's error converts into, and
   `tessaly::prelude` (RFC 0015).
+- `tessaly::scene_registry()`, a scene registry with the components of
+  every engine crate, and `Physics::cast_ray_excluding`.
+- `Audio::volume` and `Audio::set_volume`: an overall volume.
+
+### Demo
+
+- Beacons, a small game made with the public API (RFC 0016), begins in
+  `apps/demo`: the island, the robot, crates and the follow camera.
+- The beacons light up through a WebAssembly script, with a light, a
+  chime and a rising bridge; wind blows.
+- Menus, a HUD and settings in English, Hebrew and Arabic.
+- `--replay` and `--record`: recorded input played back as a test; CI
+  plays the whole game.
+- The robot is a skinned rig that idles and walks.
 
 ### Platforms
 
@@ -118,6 +132,8 @@ polish rounds before M6, and M6, platforms and 1.0, in progress.
 
 ### Rendering
 
+- Fixed: two skinned meshes drawn one after the other used the first
+  one's index buffer, which drew the wrong triangles or read past it.
 - Sponza is the standard test scene. It is downloaded into the ignored
   `assets/` directory; CONTRIBUTING.md has the commands. It cooks in five
   seconds and draws in 0.5 ms on a desktop GPU.
