@@ -1,12 +1,17 @@
-//! The game itself, without a window or a GPU: the world, the robot and the
-//! camera. `main.rs` feeds it input and draws what it holds.
+//! The game itself, without a window or a GPU: the world, the robot, the
+//! beacons and the camera. `main.rs` feeds it input and draws what it
+//! holds. The beacons' own logic is a script, `scripts/beacon`.
 
 use std::path::Path;
 
+use tessaly::audio::{Audio, update_audio_at};
 use tessaly::ecs::{Entity, Name, World, propagate_transforms};
 use tessaly::math::{Quat, Transform, Vec2, Vec3};
 use tessaly::physics::{Physics, PhysicsSettings, Velocity, step_physics};
-use tessaly::render::{Camera, Lighting};
+use tessaly::render::{Camera, Light, Lighting};
+use tessaly::script::{ScriptHost, ScriptInput};
+
+use crate::components::{self, Beacon};
 
 /// What the player asks for in one frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -18,6 +23,8 @@ pub struct Input {
     pub look: Vec2,
     /// Jump, when on the ground.
     pub jump: bool,
+    /// The action button: lights a beacon next to the robot.
+    pub action: bool,
 }
 
 /// Walking speed, in metres per second.
@@ -46,6 +53,13 @@ pub struct Game {
     /// The direction the robot's model faces, in radians around +Y.
     facing: f32,
     grounded: bool,
+    scripts: ScriptHost,
+    /// The beacons, in order.
+    beacons: Vec<Entity>,
+    /// Seconds played.
+    elapsed: f32,
+    /// The seconds it took to light every beacon, once they are.
+    finished: Option<f32>,
 }
 
 fn find(world: &World, name: &str) -> Result<Entity, String> {
@@ -58,18 +72,29 @@ fn find(world: &World, name: &str) -> Result<Entity, String> {
 }
 
 impl Game {
-    /// Loads the island from `assets/scenes/island.scene.ron`.
-    pub fn new(assets: &Path) -> Result<Self, String> {
+    /// Loads the island from `assets/scenes/island.scene.ron`. Without
+    /// `sound`, the game plays no sound and needs no sound card, for tests.
+    pub fn new(assets: &Path, sound: bool) -> Result<Self, String> {
         let path = assets.join("scenes").join("island.scene.ron");
         let text =
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut world = World::new();
         world
-            .load_scene(&tessaly::scene_registry(), &text)
+            .load_scene(&components::registry(), &text)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let physics =
             Physics::new(PhysicsSettings::default()).map_err(|e| format!("physics: {e}"))?;
         world.insert_resource(physics);
+        world.insert_resource(if sound {
+            Audio::new(assets)
+        } else {
+            Audio::silent(assets)
+        });
+        let scripts =
+            ScriptHost::new(assets, components::registry()).map_err(|e| format!("scripts: {e}"))?;
+        let beacons = (1..=5)
+            .map(|number| find(&world, &format!("Beacon {number}")))
+            .collect::<Result<_, _>>()?;
 
         let robot = find(&world, "Robot")?;
         let robot_model = find(&world, "Robot model")?;
@@ -88,6 +113,10 @@ impl Game {
             pitch: 0.35,
             facing: 0.0,
             grounded: false,
+            scripts,
+            beacons,
+            elapsed: 0.0,
+            finished: None,
         };
         propagate_transforms(&mut game.world);
         Ok(game)
@@ -106,8 +135,8 @@ impl Game {
         self.pitch = (self.pitch + input.look.y).clamp(-0.1, 1.2);
 
         // Walking is relative to the camera.
-        let forward = Vec3::new(-self.yaw.sin(), 0.0, -self.yaw.cos());
-        let right = Vec3::new(self.yaw.cos(), 0.0, -self.yaw.sin());
+        let forward = self.forward();
+        let right = forward.cross(Vec3::Y);
         let mut wish = right * input.movement.x + forward * input.movement.y;
         if wish.length() > 1.0 {
             wish = wish.normalize();
@@ -158,17 +187,68 @@ impl Game {
         }
 
         step_physics(&mut self.world, dt);
+        let mut keys = std::collections::HashSet::new();
+        if input.action {
+            keys.insert("e".to_owned());
+        }
+        self.scripts
+            .update(&mut self.world, &ScriptInput { keys }, dt);
+        for (path, err) in self.scripts.errors() {
+            log::error!("script {path}: {err}");
+        }
 
+        self.elapsed += dt;
+        if self.finished.is_none() && self.lit_count() == self.beacons.len() {
+            self.finished = Some(self.elapsed);
+            log::info!("every beacon lit in {:.1} s", self.elapsed);
+        }
         if self.robot_position().y < FALL_LIMIT {
             self.respawn();
         }
         propagate_transforms(&mut self.world);
+
+        let camera = self.camera();
+        let forward = self.forward();
+        let right = forward.cross(Vec3::Y);
+        update_audio_at(&mut self.world, dt, camera.position, right);
     }
 
-    /// Puts the robot back where it started.
+    /// How many beacons are lit.
+    pub fn lit_count(&self) -> usize {
+        self.lit_beacons().count()
+    }
+
+    /// The seconds it took to light every beacon, once they are.
+    pub fn finished(&self) -> Option<f32> {
+        self.finished
+    }
+
+    fn lit_beacons(&self) -> impl Iterator<Item = (usize, Vec3)> + '_ {
+        self.beacons
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &entity)| {
+                self.world
+                    .get::<Beacon>(entity)
+                    .filter(|beacon| beacon.lit)
+                    .and(self.world.get::<Transform>(entity))
+                    .map(|transform| (index, transform.translation))
+            })
+    }
+
+    /// The horizontal direction the camera looks.
+    fn forward(&self) -> Vec3 {
+        Vec3::new(-self.yaw.sin(), 0.0, -self.yaw.cos())
+    }
+
+    /// Puts the robot back next to the last beacon it lit, or where it
+    /// started.
     fn respawn(&mut self) {
+        let spawn = self.lit_beacons().last().map_or(self.spawn, |(_, base)| {
+            base + Vec3::new(0.0, FEET + 0.3, 1.3)
+        });
         if let Some(mut transform) = self.world.get_mut::<Transform>(self.robot) {
-            transform.translation = self.spawn;
+            transform.translation = spawn;
             transform.rotation = Quat::IDENTITY;
         }
         if let Some(mut velocity) = self.world.get_mut::<Velocity>(self.robot) {
@@ -203,7 +283,17 @@ impl Game {
             sky: Vec3::new(0.26, 0.24, 0.38),
             ground: Vec3::new(0.09, 0.07, 0.07),
             exposure: 1.0,
-            lights: Vec::new(),
+            lights: self
+                .lit_beacons()
+                .map(|(_, base)| {
+                    Light::point(
+                        base + Vec3::new(0.0, 1.42, 0.0),
+                        Vec3::new(1.0, 0.7, 0.35),
+                        12.0,
+                        14.0,
+                    )
+                })
+                .collect(),
         }
     }
 }
@@ -213,7 +303,7 @@ mod tests {
     use super::*;
 
     fn game() -> Game {
-        Game::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")).unwrap()
+        Game::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"), false).unwrap()
     }
 
     const DT: f32 = 1.0 / 60.0;
@@ -316,5 +406,104 @@ mod tests {
         }
         let moved = game.world.get::<Transform>(crate_1).unwrap().translation - start;
         assert!(moved.x < -0.5, "the crate moved {moved}");
+    }
+
+    include!("source_hash.rs");
+
+    #[test]
+    fn compiled_scripts_are_up_to_date() {
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest = std::fs::read_to_string(demo.join("assets/scripts/manifest.txt")).unwrap();
+        for script in SCRIPTS {
+            let expected = format!("{script} {:016x}", source_hash(demo, script));
+            assert!(
+                manifest.lines().any(|line| line == expected),
+                "assets/scripts/{script}.wasm is older than its source: run                  `cargo run -p tessaly_demo --bin build_scripts`"
+            );
+        }
+    }
+
+    fn teleport(game: &mut Game, position: Vec3) {
+        let mut transform = game.world.get_mut::<Transform>(game.robot).unwrap();
+        transform.translation = position;
+    }
+
+    fn bridge_height(game: &Game, number: u32) -> f32 {
+        let bridge = find(&game.world, &format!("Bridge {number}")).unwrap();
+        game.world.get::<Transform>(bridge).unwrap().translation.y
+    }
+
+    #[test]
+    fn a_beacon_lights_and_raises_its_bridge() {
+        let mut game = game();
+        let lowered = bridge_height(&game, 1);
+        assert!(lowered < -3.0, "bridge 1 starts lowered: {lowered}");
+
+        // Too far away: nothing happens.
+        let action = Input {
+            action: true,
+            ..Input::default()
+        };
+        game.update(&action, DT);
+        assert_eq!(game.lit_count(), 0);
+        assert!(game.lighting().lights.is_empty());
+
+        // Next to beacon 1, at (4, 0, -4).
+        teleport(&mut game, Vec3::new(4.0, FEET, -2.8));
+        for _ in 0..10 {
+            game.update(&Input::default(), DT);
+        }
+        game.update(&action, DT);
+        assert_eq!(game.lit_count(), 1);
+        assert_eq!(game.lighting().lights.len(), 1);
+        let beacon = game.beacons[0];
+        assert_eq!(
+            game.world
+                .get::<tessaly::render::Model>(beacon)
+                .unwrap()
+                .path,
+            "models/beacon_lit.tscene"
+        );
+        for _ in 0..200 {
+            game.update(&Input::default(), DT);
+        }
+        let raised = bridge_height(&game, 1);
+        assert!(
+            (raised - (lowered + 4.0)).abs() < 1e-3,
+            "bridge 1 rose from {lowered} to {raised}"
+        );
+        assert!(bridge_height(&game, 2) < -3.0, "the others stay down");
+
+        // A fall now brings the robot back to the lit beacon.
+        teleport(&mut game, Vec3::new(30.0, -20.0, 0.0));
+        game.update(&Input::default(), DT);
+        let back = game.robot_position();
+        assert!(
+            back.distance(Vec3::new(4.0, FEET + 0.3, -2.7)) < 0.5,
+            "respawned at {back}"
+        );
+    }
+
+    #[test]
+    fn lighting_every_beacon_finishes_the_game() {
+        let mut game = game();
+        let action = Input {
+            action: true,
+            ..Input::default()
+        };
+        let beacons: Vec<Vec3> = game
+            .beacons
+            .iter()
+            .map(|&b| game.world.get::<Transform>(b).unwrap().translation)
+            .collect();
+        for base in beacons {
+            teleport(&mut game, base + Vec3::new(0.0, FEET + 0.1, 1.2));
+            for _ in 0..5 {
+                game.update(&Input::default(), DT);
+            }
+            game.update(&action, DT);
+        }
+        assert_eq!(game.lit_count(), 5);
+        assert!(game.finished().is_some());
     }
 }

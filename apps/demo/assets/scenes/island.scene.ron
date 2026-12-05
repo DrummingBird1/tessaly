@@ -200,7 +200,7 @@
                 ),
                 "tessaly::Name": ("Bridge 1"),
                 "tessaly::RigidBody": (
-                    kind: Static,
+                    kind: Kinematic,
                     friction: 0.8,
                     restitution: 0.0,
                     linear_damping: 0.05,
@@ -210,7 +210,7 @@
                     sensor: false,
                 ),
                 "tessaly::Transform": (
-                    translation: (0.0, -0.1, -12.5),
+                    translation: (0.0, -4.1, -12.5),
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (2.5, 0.2, 11.2),
                 ),
@@ -227,7 +227,7 @@
                 ),
                 "tessaly::Name": ("Bridge 2"),
                 "tessaly::RigidBody": (
-                    kind: Static,
+                    kind: Kinematic,
                     friction: 0.8,
                     restitution: 0.0,
                     linear_damping: 0.05,
@@ -237,7 +237,7 @@
                     sensor: false,
                 ),
                 "tessaly::Transform": (
-                    translation: (-12.0, -0.1, -24.0),
+                    translation: (-12.0, -4.1, -24.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (12.2, 0.2, 2.5),
                 ),
@@ -254,7 +254,7 @@
                 ),
                 "tessaly::Name": ("Bridge 3"),
                 "tessaly::RigidBody": (
-                    kind: Static,
+                    kind: Kinematic,
                     friction: 0.8,
                     restitution: 0.0,
                     linear_damping: 0.05,
@@ -264,7 +264,7 @@
                     sensor: false,
                 ),
                 "tessaly::Transform": (
-                    translation: (-24.0, -0.1, -12.0),
+                    translation: (-24.0, -4.1, -12.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (2.5, 0.2, 12.2),
                 ),
@@ -281,7 +281,7 @@
                 ),
                 "tessaly::Name": ("Bridge 4"),
                 "tessaly::RigidBody": (
-                    kind: Static,
+                    kind: Kinematic,
                     friction: 0.8,
                     restitution: 0.0,
                     linear_damping: 0.05,
@@ -291,7 +291,7 @@
                     sensor: false,
                 ),
                 "tessaly::Transform": (
-                    translation: (-24.0, -0.1, 11.0),
+                    translation: (-24.0, -4.1, 11.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (2.5, 0.2, 10.2),
                 ),
@@ -609,10 +609,16 @@
         (
             id: 27,
             components: {
+                "beacons::Beacon": (
+                    lit: false,
+                ),
                 "tessaly::Model": (
                     path: "models/beacon.tscene",
                 ),
                 "tessaly::Name": ("Beacon 1"),
+                "tessaly::Script": (
+                    path: "scripts/beacon.wasm",
+                ),
                 "tessaly::Transform": (
                     translation: (4.0, 0.0, -4.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
@@ -623,10 +629,16 @@
         (
             id: 28,
             components: {
+                "beacons::Beacon": (
+                    lit: false,
+                ),
                 "tessaly::Model": (
                     path: "models/beacon.tscene",
                 ),
                 "tessaly::Name": ("Beacon 2"),
+                "tessaly::Script": (
+                    path: "scripts/beacon.wasm",
+                ),
                 "tessaly::Transform": (
                     translation: (3.5, 1.8, -27.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
@@ -637,10 +649,16 @@
         (
             id: 29,
             components: {
+                "beacons::Beacon": (
+                    lit: false,
+                ),
                 "tessaly::Model": (
                     path: "models/beacon.tscene",
                 ),
                 "tessaly::Name": ("Beacon 3"),
+                "tessaly::Script": (
+                    path: "scripts/beacon.wasm",
+                ),
                 "tessaly::Transform": (
                     translation: (-27.0, 0.0, -27.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
@@ -651,10 +669,16 @@
         (
             id: 30,
             components: {
+                "beacons::Beacon": (
+                    lit: false,
+                ),
                 "tessaly::Model": (
                     path: "models/beacon.tscene",
                 ),
                 "tessaly::Name": ("Beacon 4"),
+                "tessaly::Script": (
+                    path: "scripts/beacon.wasm",
+                ),
                 "tessaly::Transform": (
                     translation: (-27.5, 1.8, -2.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
@@ -665,10 +689,16 @@
         (
             id: 31,
             components: {
+                "beacons::Beacon": (
+                    lit: false,
+                ),
                 "tessaly::Model": (
                     path: "models/beacon.tscene",
                 ),
                 "tessaly::Name": ("Beacon 5"),
+                "tessaly::Script": (
+                    path: "scripts/beacon.wasm",
+                ),
                 "tessaly::Transform": (
                     translation: (-24.0, 0.0, 25.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
@@ -711,6 +741,26 @@
                 ),
                 "tessaly::Transform": (
                     translation: (0.0, 0.8, 3.0),
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                ),
+            },
+        ),
+        (
+            id: 34,
+            components: {
+                "tessaly::AudioSource": (
+                    sound: "sounds/wind.wav",
+                    volume: 0.35,
+                    pitch: 1.0,
+                    looping: true,
+                    spatial: false,
+                    min_distance: 1.0,
+                    max_distance: 50.0,
+                ),
+                "tessaly::Name": ("Wind"),
+                "tessaly::Transform": (
+                    translation: (0.0, 0.0, 0.0),
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
                 ),
