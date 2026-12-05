@@ -37,6 +37,14 @@ request or a group of related ones. The milestones are described in
   Direct3D 12 reports a swapchain barrier state mismatch on each swapchain
   image's first frame, on `main` too.
 
+## 2026-12-05: wasmtime 51.0.1 (security)
+
+- RustSec published eleven advisories against wasmtime and Cranelift
+  51.0.0 (RUSTSEC-2026-0633 to -0643), among them memory corruption and
+  guests that can crash the host. `cargo deny` failed on every pull
+  request. `tessaly_script` now needs wasmtime 51.0.1, which fixes all of
+  them; nothing else changed.
+
 ## 2026-12-04: Beacons' robot walks (M6, RFC 0016)
 
 - The generator builds the robot as a rig of five joints: hips, spine,
