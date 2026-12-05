@@ -4,6 +4,14 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-05: M6 done
+
+- The roadmap marks M6 done. What it could not finish is written there:
+  iOS builds wait for `oxijolt-sys` to support iOS, and the Metal backend
+  has not run on a Mac yet. Tagging and publishing 1.0 follow
+  RELEASING.md and are the project lead's decision.
+- The README's status now names the platforms and the guide.
+
 ## 2026-12-05: The guide (M6, RFC 0015)
 
 - `docs/guide` is the guide that RFC 0015 asks for, in Markdown that reads

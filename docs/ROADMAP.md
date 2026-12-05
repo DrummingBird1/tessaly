@@ -120,13 +120,37 @@ right-to-left languages.
 - `tessaly_ui`: in-game UI with bidirectional text (right-to-left languages)
   (done).
 
-## M6: Platforms and 1.0 (current)
+## M6: Platforms and 1.0 (done)
 
-Status: started. The project lead accepted the M6 RFCs on 2026-12-04:
-the D3D12 backend ([RFC 0013](rfcs/0013-d3d12-backend.md)), Metal with
-macOS and iOS ([RFC 0014](rfcs/0014-metal-macos-ios.md)), a stable API
-under semantic versioning ([RFC 0015](rfcs/0015-api-stabilization.md))
-and the demo game ([RFC 0016](rfcs/0016-demo-game.md)).
+Status: done, with the exceptions below; releasing 1.0 is the project
+lead's decision ([RELEASING.md](RELEASING.md)). The project lead accepted
+the M6 RFCs on 2026-12-04.
+
+- Direct3D 12 is a second backend on Windows
+  ([RFC 0013](rfcs/0013-d3d12-backend.md)), and `AnyDevice` picks the
+  graphics API at run time. Vulkan stays the default there.
+- Metal renders on macOS and iOS ([RFC 0014](rfcs/0014-metal-macos-ios.md)):
+  shaders in Metal Shading Language, a Metal backend and an iOS app
+  bundle. **Not done:** iOS builds are blocked because `oxijolt-sys`, the
+  physics binding, has no iOS targets, and the Metal backend has been
+  built and linted in CI but not yet run on a Mac (GitHub's macOS runners
+  lack Metal 3).
+- Performance: the Direct3D 12 scene pass, which took up to 2.5 times as
+  long as Vulkan's, is now about as fast in the test scenes and about 15%
+  slower in Sponza.
+- The public API follows [RFC 0015](rfcs/0015-api-stabilization.md): one
+  error type per crate and `tessaly::Error`, a prelude, `#[non_exhaustive]` types that
+  will grow, the API guidelines' names, an `unstable` feature for what
+  stays outside the promise, the script interface `tessaly:script@1.0.0`,
+  and format fixtures that later releases must load. The documentation is
+  complete: every public item, an example on every crate's front page, and
+  [the guide](guide/README.md).
+- Beacons, the demo game ([RFC 0016](rfcs/0016-demo-game.md)), is made
+  with the public API only. CI plays it through from recorded input on
+  Windows, Linux and macOS, and its Android build with touch controls ran
+  on the emulator.
+
+The milestone's goals:
 
 - D3D12 and Metal backends; macOS and iOS.
 - Performance work across the engine.

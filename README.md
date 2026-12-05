@@ -7,13 +7,16 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: pre-alpha (milestone M5 done, M6 in progress).** Tessaly renders
-> cooked glTF scenes with physically based shading, cascaded shadows,
-> clustered lights and GPU-compressed textures on Windows, Linux and Android,
-> driven by a job system and an ECS, with Jolt physics, hot-reload, a first
-> editor, WebAssembly scripting, 3D audio, animation with skinning, and
-> in-game UI with right-to-left text. The APIs will change until 1.0. See
-> the [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
+> **Status: milestones M1 to M6 done; 1.0 is not released yet.** Tessaly
+> renders cooked glTF scenes with physically based shading, cascaded
+> shadows, clustered lights and GPU-compressed textures on Vulkan,
+> Direct3D 12 and Metal, on Windows, Linux, macOS and Android, driven by a
+> job system and an ECS, with Jolt physics, hot-reload, an editor,
+> WebAssembly scripting, 3D audio, animation with skinning, and in-game UI
+> with right-to-left text. Its API follows the conventions that 1.0 will
+> keep stable. iOS waits for the physics binding to support it. See the
+> [roadmap](docs/ROADMAP.md), the [guide](docs/guide/README.md) and the
+> [changelog](CHANGELOG.md).
 
 ## Goals
 

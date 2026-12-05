@@ -8,7 +8,7 @@ break the API.
 ## Unreleased
 
 Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
-polish rounds before M6, and M6, platforms and 1.0, in progress.
+polish rounds before M6, and M6, platforms and 1.0.
 
 Upgrading from 0.1: see the migration guide,
 [docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
