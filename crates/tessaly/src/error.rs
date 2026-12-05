@@ -89,8 +89,8 @@ from_crate_error! {
     Ui(crate::ui::Error),
 }
 
-impl From<crate::vulkan::Error> for Error {
-    fn from(error: crate::vulkan::Error) -> Self {
+impl From<tessaly_rhi_vulkan::Error> for Error {
+    fn from(error: tessaly_rhi_vulkan::Error) -> Self {
         Self::Rhi(error.into())
     }
 }
