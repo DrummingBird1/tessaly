@@ -10,6 +10,17 @@ break the API.
 Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
 polish rounds before M6, and M6, platforms and 1.0, in progress.
 
+Upgrading from 0.1: see the migration guide,
+[docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
+
+### Documentation
+
+- The guide, `docs/guide`: thirteen chapters from getting started to
+  packaging for each platform, profiling and upgrading. Its Rust examples
+  run as doc tests of the `tessaly` crate (RFC 0015).
+- `cargo run -p tessaly --example first_game`: the guide's first game, a
+  ball rolled into crates, in one file.
+
 ### API
 
 - `tessaly::Error`, which every crate's error converts into, and

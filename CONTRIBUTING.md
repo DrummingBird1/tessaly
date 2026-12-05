@@ -72,6 +72,10 @@ In addition:
 - **Every crate's front page shows an example.** The crate documentation in
   `lib.rs` says what the crate is for and has a short example that runs as
   a doc test (or compiles, with `no_run`, when it needs a GPU or a tool).
+- **The guide stays true.** A change to something that
+  [the guide](docs/guide/README.md) shows updates the guide too. Its Rust
+  examples run as doc tests of the `tessaly` crate, and chapter 2 quotes
+  `crates/tessaly/examples/first_game.rs`, which a test compares.
 
 - **Public items are documented and debuggable.** The workspace denies
   `missing_docs` and `missing_debug_implementations` (RFC 0015), so every

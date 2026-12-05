@@ -89,6 +89,14 @@ exits. To see where time goes, read [docs/PROFILING.md](docs/PROFILING.md).
 The same examples run on Android as one app (tap to switch scenes); see
 [CONTRIBUTING.md](CONTRIBUTING.md#android) for the setup.
 
+## Learn
+
+[The guide](docs/guide/README.md) starts from an empty folder and ends with
+a packaged game: a first game in one file, the ECS, scenes and assets,
+rendering, physics, scripting, audio, animation, UI with right-to-left
+text, each platform, profiling, and upgrading between versions. The API
+reference is `cargo doc --open -p tessaly`.
+
 ## Repository layout
 
 | Path | Contents |

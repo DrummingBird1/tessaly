@@ -70,6 +70,37 @@ pub use tessaly_rhi_vulkan as vulkan;
 pub use tessaly_script as script;
 pub use tessaly_ui as ui;
 
+/// The chapters of the guide in `docs/guide`, whose Rust examples run as
+/// doc tests so that they stay in step with the API.
+#[cfg(doctest)]
+mod guide {
+    #[doc = include_str!("../../../docs/guide/01-getting-started.md")]
+    struct GettingStarted;
+    #[doc = include_str!("../../../docs/guide/03-ecs.md")]
+    struct Ecs;
+    #[doc = include_str!("../../../docs/guide/04-scenes-and-assets.md")]
+    struct ScenesAndAssets;
+    #[doc = include_str!("../../../docs/guide/05-rendering.md")]
+    struct Rendering;
+    #[doc = include_str!("../../../docs/guide/06-physics.md")]
+    struct Physics;
+    #[cfg(feature = "script")]
+    #[doc = include_str!("../../../docs/guide/07-scripting.md")]
+    struct Scripting;
+    #[doc = include_str!("../../../docs/guide/08-audio.md")]
+    struct Audio;
+    #[doc = include_str!("../../../docs/guide/09-animation.md")]
+    struct Animation;
+    #[doc = include_str!("../../../docs/guide/10-ui.md")]
+    struct Ui;
+    #[doc = include_str!("../../../docs/guide/11-platforms.md")]
+    struct Platforms;
+    #[doc = include_str!("../../../docs/guide/12-profiling.md")]
+    struct Profiling;
+    #[doc = include_str!("../../../docs/guide/13-upgrading.md")]
+    struct Upgrading;
+}
+
 /// A scene registry that knows the components of every engine crate:
 /// physics, models, audio and animation, and scripts with the `script`
 /// feature. Games add their own components to it before loading scenes
