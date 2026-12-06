@@ -64,9 +64,11 @@ and makes the CMake build produce arm64 libraries for the right SDK.
 
 There are no prebuilt archives for iOS, so iOS builds compile Jolt from
 source with CMake and Xcode's command-line tools, after the usual
-"building joltc from source" warning. Tested by building and running an
-app that steps a Jolt world in the iOS simulator on a GitHub Actions
-macOS runner (Apple silicon).
+"building joltc from source" warning. Tested on a GitHub Actions macOS
+runner (Apple silicon): a game engine's iOS app links oxijolt for both
+targets, and the engine's 17 physics tests, which build and step Jolt
+worlds through oxijolt, pass in the iOS simulator. Nothing has run on a
+physical device.
 
 ---
 diff --git a/build/bindgen_options.rs b/build/bindgen_options.rs
