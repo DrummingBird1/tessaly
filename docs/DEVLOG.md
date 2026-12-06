@@ -4,6 +4,40 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-06: Release and distribution infrastructure
+
+- `.github/workflows/release.yml`: a pushed tag `v*` builds release
+  binaries of the editor, Beacons (with its assets and a launcher that
+  passes `--assets`), the cooker and, once `apps/runtime` is no longer a
+  placeholder, the runtime, for Windows x86_64, Linux x86_64 (built on
+  Ubuntu 22.04 for an older glibc) and macOS arm64, and Beacons' APK for
+  Android arm64. Each archive has a README, the licenses and the
+  third-party notices that cargo-about writes. The workflow checks that the
+  tag matches the workspace version, writes `SHA256SUMS.txt`, attests the
+  build provenance and drafts the GitHub release with the changelog section
+  as its notes. It never publishes crates or the release. Pull requests
+  that change it or `packaging/` run it as a dry run.
+- A website: `site/` is a one-page landing page in plain HTML and CSS
+  (light and dark, no scripts, no tracking) with images rendered by the
+  engine: the atrium, Beacons in English and in Hebrew, and the editor's
+  sample project, all made by code in the repository. `book.toml` builds
+  `docs/guide` into a book with mdBook; `docs/guide/SUMMARY.md` is its
+  table of contents and a small preprocessor points links that leave the
+  guide at GitHub. `.github/workflows/pages.yml` deploys both on release
+  tags and on demand, and builds them on pull requests.
+- `packaging/` has templates for winget, Scoop, Homebrew and the AUR and a
+  script that fills them from a release's checksums. Issue forms replace
+  the Markdown issue templates, questions go to Discussions, and the pull
+  request template lists every check.
+- `cargo package --workspace --locked` fails on `apps/demo`, which depends
+  on `tessaly` by path alone; the applications are not published, so
+  RELEASING.md now excludes them. The 18 library crates package and their
+  packages build. Each crate gained `documentation`, `homepage`, `readme`,
+  `keywords` and `categories` for crates.io and docs.rs.
+- Checked on Windows: the packaged editor and Beacons run from their
+  extracted archives (they took the website's screenshots), `mdbook build`
+  and the landing page in a browser, and actionlint on both workflows.
+
 ## 2026-12-05: M6 done
 
 - The roadmap marks M6 done. What it could not finish is written there:

@@ -1,0 +1,34 @@
+{
+    "version": "@VERSION@",
+    "description": "The editor of Tessaly, an open-source game and application engine written in Rust.",
+    "homepage": "https://drummingbird1.github.io/tessaly/",
+    "license": "MIT|Apache-2.0",
+    "notes": "Open the sample project with: tessaly-editor \"$dir\\demo\" --open scenes/demo.scene.ron",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/DrummingBird1/tessaly/releases/download/v@VERSION@/tessaly-editor-@VERSION@-windows-x86_64.zip",
+            "hash": "@SHA256_WINDOWS_X86_64@",
+            "extract_dir": "tessaly-editor-@VERSION@-windows-x86_64"
+        }
+    },
+    "bin": [
+        [
+            "tessaly_editor.exe",
+            "tessaly-editor"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/DrummingBird1/tessaly"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/DrummingBird1/tessaly/releases/download/v$version/tessaly-editor-$version-windows-x86_64.zip",
+                "extract_dir": "tessaly-editor-$version-windows-x86_64"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS.txt"
+        }
+    }
+}

@@ -1,0 +1,294 @@
+name: Release
+
+# On a pushed tag `v*`, builds the editor, Beacons, the cooker and (once it
+# is implemented) the runtime for Windows, Linux and macOS, and Beacons for
+# Android, and drafts a GitHub release with them, their checksums and build
+# provenance. It never publishes crates to crates.io and never publishes the
+# release: the project lead reviews the draft and does both by hand
+# (docs/RELEASING.md).
+#
+# On pull requests that change this workflow or packaging/, and on demand,
+# it runs the same builds as a dry run and uploads the result as workflow
+# artifacts instead of drafting a release.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Version and license notices
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+      runtime: ${{ steps.runtime.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error::No version in [workspace.package] of Cargo.toml."
+            exit 1
+          fi
+          release=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+              echo "::error::The tag $GITHUB_REF_NAME does not match the workspace version $version in Cargo.toml."
+              exit 1
+            fi
+            release=true
+          fi
+          echo "Version $version, drafting a release: $release"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      # apps/runtime is a placeholder until the runtime is implemented. Its
+      # binary is released once it has a `tessaly_runtime` binary that no
+      # longer prints the placeholder message.
+      - name: Is the runtime implemented
+        id: runtime
+        run: |
+          if [ -f apps/runtime/src/main.rs ] && ! grep -q "is not implemented yet" apps/runtime/src/main.rs; then
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::apps/runtime is still a placeholder: tessaly_runtime is not released."
+            echo "runtime=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The changelog has the release's section
+        if: steps.version.outputs.release == 'true'
+        run: packaging/changelog-section.sh "${{ steps.version.outputs.version }}" > /dev/null
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - name: Third-party license notices
+        run: cargo about generate --fail --locked -c packaging/about.toml packaging/about.hbs -o packaging/THIRD-PARTY-LICENSES.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-licenses
+          path: packaging/THIRD-PARTY-LICENSES.html
+          if-no-files-found: error
+
+  desktop:
+    name: Build (${{ matrix.platform }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            os: windows-latest
+          # The oldest supported Ubuntu, so the binaries run on older glibc.
+          - platform: linux-x86_64
+            os: ubuntu-22.04
+          - platform: macos-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      # The oldest macOS the guide supports (Metal 3).
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: Install ALSA headers (audio output)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      # Release builds start from a clean cache; dry runs reuse one.
+      - uses: Swatinem/rust-cache@v2
+        if: needs.prepare.outputs.release != 'true'
+        with:
+          key: release
+      - name: Build
+        run: |
+          targets=(-p tessaly_editor --bin tessaly_editor -p tessaly_demo --bin tessaly_demo
+            -p tessaly_cook --bin tessaly-cook)
+          if [ "${{ needs.prepare.outputs.runtime }}" = true ]; then
+            targets+=(-p tessaly_runtime --bin tessaly_runtime)
+          fi
+          cargo build --release --locked "${targets[@]}"
+      # Each program starts and prints its usage, so it found the libraries
+      # it links against.
+      - name: Smoke test
+        run: |
+          exe=; [ "$RUNNER_OS" = Windows ] && exe=.exe
+          for bin in tessaly_editor tessaly_demo tessaly-cook; do
+            echo "::group::$bin"
+            output=$("target/release/$bin$exe" --help 2>&1 || true)
+            echo "$output"
+            grep -qi usage <<< "$output"
+            echo "::endgroup::"
+          done
+          if [ "$RUNNER_OS" = Linux ]; then ldd target/release/tessaly_editor; fi
+          if [ "$RUNNER_OS" = macOS ]; then otool -L target/release/tessaly_editor; vtool -show-build target/release/tessaly_editor || true; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-party-licenses
+          path: packaging
+      - name: Package
+        run: packaging/package.sh "$VERSION" "${{ matrix.platform }}" target/release dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  android:
+    name: Build (Beacons for Android)
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install && rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: needs.prepare.outputs.release != 'true'
+        with:
+          key: release-android
+      - name: Install cargo-apk and Ninja
+        run: |
+          cargo install cargo-apk --version 0.10.0 --locked
+          command -v ninja || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build; }
+      # Releases are signed with the project's key from the repository
+      # secrets. Without it, and on dry runs, a throwaway key signs the APK:
+      # it installs, but a later release cannot update it in place.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE: ${{ needs.prepare.outputs.release }}
+        run: |
+          keystore="$RUNNER_TEMP/release.keystore"
+          if [ "$RELEASE" = true ] && [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$keystore"
+            password=$KEYSTORE_PASSWORD
+          else
+            if [ "$RELEASE" = true ]; then
+              echo "::warning::The ANDROID_RELEASE_KEYSTORE secrets are not set: the APK is signed with a throwaway key."
+            fi
+            password=$(openssl rand -hex 16)
+            keytool -genkeypair -noprompt -keystore "$keystore" -storepass "$password" -keypass "$password" \
+              -alias beacons -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Beacons throwaway key"
+          fi
+          echo "::add-mask::$password"
+          echo "CARGO_APK_RELEASE_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+      # The phone build only (aarch64); the emulator's x86_64 is left out.
+      # cargo-apk has no --locked, so fetching first checks the lock file.
+      - name: Build the APK
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}}"
+          cargo fetch --locked
+          cargo apk build --release -p tessaly_demo --example android_app --target aarch64-linux-android
+          apk=$(find target -path '*/release/apk/examples/beacons.apk' | head -n 1)
+          test -n "$apk"
+          mkdir -p dist
+          cp "$apk" "dist/beacons-$VERSION-android-arm64.apk"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Checksums and draft release
+    needs: [prepare, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # draft the release
+      id-token: write # sign the provenance attestation
+      attestations: write # store it
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE: ${{ needs.prepare.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Release notes from the changelog
+        run: |
+          if [ "$RELEASE" = true ]; then
+            packaging/changelog-section.sh "$VERSION" > notes.md
+          else
+            packaging/changelog-section.sh "$VERSION" > notes.md 2> /dev/null ||
+              packaging/changelog-section.sh Unreleased > notes.md
+          fi
+          cat >> notes.md << EOF
+
+          ## Downloads
+
+          The editor, Beacons (the demo game), the cooker and, once it is
+          ready, the runtime, for Windows x86_64, Linux x86_64 and macOS on
+          Apple silicon, and Beacons for Android (arm64). \`SHA256SUMS.txt\`
+          has the checksums, and every file has a build provenance
+          attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
+          The macOS programs are not notarized yet. The crates are on
+          [crates.io](https://crates.io/crates/tessaly) and their
+          documentation on [docs.rs](https://docs.rs/tessaly).
+          EOF
+          cat notes.md
+      - name: Package-manager manifests
+        run: packaging/fill-manifests.sh "$VERSION" dist/SHA256SUMS.txt manifests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-and-manifests
+          path: |
+            notes.md
+            manifests
+            dist/SHA256SUMS.txt
+      - name: Attest build provenance
+        if: env.RELEASE == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+      # Drafts only: publishing the release is the project lead's step.
+      - name: Draft the GitHub release
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=
+          case "$VERSION" in *-*) prerelease=--prerelease ;; esac
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
+              echo "::error::The release $TAG is already published; it is not changed."
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/* --draft --verify-tag $prerelease \
+              --title "Tessaly $VERSION" --notes-file notes.md
+          fi

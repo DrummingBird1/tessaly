@@ -1,0 +1,37 @@
+# Template: packaging/fill-manifests.sh replaces the @...@ placeholders.
+# Maintainer: the person who submits this to the AUR adds their name here.
+
+pkgname=tessaly-editor-bin
+_version=@VERSION@
+pkgver=@AUR_PKGVER@
+pkgrel=1
+pkgdesc="Editor of Tessaly, an open-source game and application engine written in Rust"
+arch=('x86_64')
+url="https://drummingbird1.github.io/tessaly/"
+license=('MIT OR Apache-2.0')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'vulkan-icd-loader')
+optdepends=(
+    'vulkan-driver: a Vulkan 1.3 driver for the GPU'
+    'wayland: running on Wayland'
+    'libx11: running on X11'
+    'libxcursor: running on X11'
+    'libxi: running on X11'
+    'libxrandr: running on X11'
+)
+provides=('tessaly-editor')
+conflicts=('tessaly-editor')
+options=('!strip')
+source=("https://github.com/DrummingBird1/tessaly/releases/download/v${_version}/tessaly-editor-${_version}-linux-x86_64.tar.gz")
+sha256sums=('@SHA256_LINUX_X86_64@')
+
+package() {
+    cd "tessaly-editor-${_version}-linux-x86_64"
+    install -Dm755 tessaly_editor "$pkgdir/usr/bin/tessaly-editor"
+    install -dm755 "$pkgdir/usr/share/tessaly-editor"
+    cp -r demo "$pkgdir/usr/share/tessaly-editor/demo"
+    install -Dm644 README.md -t "$pkgdir/usr/share/doc/tessaly-editor/"
+    install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/tessaly-editor/"
+    if [ -f THIRD-PARTY-LICENSES.html ]; then
+        install -Dm644 THIRD-PARTY-LICENSES.html -t "$pkgdir/usr/share/licenses/tessaly-editor/"
+    fi
+}
