@@ -12,8 +12,9 @@ improve it and ship with it.
 > shadows, clustered lights and GPU-compressed textures on Vulkan,
 > Direct3D 12 and Metal, on Windows, Linux, macOS and Android, driven by a
 > job system and an ECS, with Jolt physics, hot-reload, an editor,
-> WebAssembly scripting, 3D audio, animation with skinning, and in-game UI
-> with right-to-left text. Its API follows the conventions that 1.0 will
+> WebAssembly scripting, 3D audio, animation with skinning, in-game UI
+> with right-to-left text, and a runtime that packages games made in the
+> editor. Its API follows the conventions that 1.0 will
 > keep stable. iOS builds with a patched physics binding and runs its
 > physics in the simulator, but has not rendered anywhere yet. See the
 > [roadmap](docs/ROADMAP.md), the [guide](docs/guide/README.md) and the
@@ -57,6 +58,7 @@ cargo run -p tessaly_render --example triangle
 cargo run -p tessaly_rhi_vulkan --example clear_screen
 cargo run -p tessaly_cook -- scene.gltf scene.tscene   # cook a glTF scene
 cargo run -p tessaly_editor -- apps/editor/demo --open scenes/demo.scene.ron
+cargo run -p tessaly_runtime -- run apps/editor/demo   # play a project without the editor
 ```
 
 The editor opens a project folder: its hierarchy, inspector and asset list
@@ -64,6 +66,17 @@ edit scenes saved as `.scene.ron` files next to the project's glTF and
 `.tscene` models, with undo and redo, and Play runs the physics without
 changing the saved scene. Right-drag in the viewport to orbit, middle-drag to
 pan, scroll to zoom and press F to frame the selection.
+
+`tessaly_runtime` makes a project into a game you can hand out: it creates
+a project, plays it as Play mode does, and packages it as a folder with the
+game's executable and its files (see
+[the guide](docs/guide/11-platforms.md#projects-games-made-in-the-editor)):
+
+```sh
+cargo run --release -p tessaly_runtime -- new my_game --template 3d-starter
+cargo run --release -p tessaly_runtime -- run my_game
+cargo run --release -p tessaly_runtime -- package my_game --out dist/my_game
+```
 
 Game logic can be written as WebAssembly scripts (see
 [RFC 0008](docs/rfcs/0008-scripting.md)): a `Script` component names a
@@ -109,7 +122,8 @@ reference is `cargo doc --open -p tessaly`.
 | `crates/tessaly_*` | Engine subsystems (core, math, jobs, ecs, rhi, render, assets, ...) |
 | `crates/tessaly_render/shaders` | Slang shaders and their compiled SPIR-V and DXIL |
 | `apps/editor` | The editor |
-| `apps/runtime` | The game launcher |
+| `apps/runtime` | `tessaly_runtime`: runs, packages and creates projects |
+| `apps/demo` | Beacons, the demo game |
 | `docs/adr` | Architecture decision records |
 | `docs/rfcs` | Proposals for larger changes |
 
@@ -120,10 +134,10 @@ in `tessaly_render`, the job system in `tessaly_jobs`, the ECS in
 `tessaly_ecs`, the math types in `tessaly_math`, glTF import and cooked
 scenes in `tessaly_assets`, physics in `tessaly_physics`, scripting in
 `tessaly_script`, audio in `tessaly_audio`, animation in `tessaly_anim`, in-game UI in
-`tessaly_ui`,
-the editor in `apps/editor`, profiling hooks in `tessaly_core`, and the
-`tessaly_cook` tool. `tessaly_platform` and `apps/runtime` are still
-placeholders. The
+`tessaly_ui`, projects and the files of packaged games in
+`tessaly_platform`, the editor in `apps/editor`, the runtime in
+`apps/runtime`, profiling hooks in `tessaly_core`, and the
+`tessaly_cook` tool. The
 [development log](docs/DEVLOG.md) lists what changed.
 
 ## Contributing

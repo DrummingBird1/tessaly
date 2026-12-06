@@ -17,6 +17,8 @@ pub enum Error {
     Ecs(crate::ecs::Error),
     /// From [`physics`](crate::physics).
     Physics(crate::physics::Error),
+    /// From [`platform`](crate::platform).
+    Platform(crate::platform::Error),
     /// From [`rhi`](crate::rhi) and the GPU backends.
     Rhi(crate::rhi::Error),
     /// From `script`, with the `script` feature.
@@ -40,6 +42,7 @@ impl std::fmt::Display for Error {
             Self::Core(e) => e.fmt(f),
             Self::Ecs(e) => e.fmt(f),
             Self::Physics(e) => e.fmt(f),
+            Self::Platform(e) => e.fmt(f),
             Self::Rhi(e) => e.fmt(f),
             #[cfg(feature = "script")]
             Self::Script(e) => e.fmt(f),
@@ -56,6 +59,7 @@ impl std::error::Error for Error {
             Self::Core(e) => Some(e),
             Self::Ecs(e) => Some(e),
             Self::Physics(e) => Some(e),
+            Self::Platform(e) => Some(e),
             Self::Rhi(e) => Some(e),
             #[cfg(feature = "script")]
             Self::Script(e) => Some(e),
@@ -83,6 +87,7 @@ from_crate_error! {
     Core(crate::core::Error),
     Ecs(crate::ecs::Error),
     Physics(crate::physics::Error),
+    Platform(crate::platform::Error),
     Rhi(crate::rhi::Error),
     #[cfg(feature = "script")]
     Script(crate::script::Error),

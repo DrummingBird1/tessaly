@@ -10,6 +10,7 @@
 //! - [`encode`]: texture compression on the GPU, for cooking.
 //! - [`model`]: entities that show model files, for worlds built in the
 //!   editor.
+//! - [`view`]: cameras and lights on entities, saved in scenes.
 //! - [`camera`]: a first-person camera controller.
 //! - [`ui`]: drawing the in-game UI of `tessaly_ui`.
 //! - `egui` (feature `egui`): drawing egui user interfaces.
@@ -47,6 +48,7 @@ pub mod model;
 pub mod scene;
 pub mod shadow;
 pub mod ui;
+pub mod view;
 
 pub use camera::{CameraInput, FpsCamera};
 #[cfg(feature = "egui")]
