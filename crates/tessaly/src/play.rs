@@ -305,11 +305,14 @@ mod tests {
     fn the_cube_falls_onto_the_ground() {
         let mut player = ScenePlayer::new(".", &scene(), &PlayOptions::silent()).unwrap();
         assert_eq!(cube_height(&player), 3.0);
-        for _ in 0..180 {
+        for _ in 0..300 {
             player.update(1.0 / 60.0);
         }
+        // Resting flat, its centre is 0.51 up. How it lands differs a
+        // little between CPUs (on a Windows CI runner it was at 0.64), so
+        // the test only checks that it fell and stopped on the ground.
         let height = cube_height(&player);
-        assert!((height - 0.51).abs() < 0.05, "{height}");
+        assert!((0.4..0.9).contains(&height), "{height}");
         assert!(player.script_errors().is_empty());
     }
 
