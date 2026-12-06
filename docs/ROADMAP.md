@@ -94,12 +94,17 @@ Status: done, following [RFC 0007](rfcs/0007-editor.md). The engine draws
 egui interfaces (`EguiRenderer`, feature `egui`), registered components can
 be read and edited generically (`tessaly_ecs::reflect`), and `apps/editor`
 edits scenes: viewport, hierarchy, inspector, asset list, undo and redo,
-and play-in-editor. Not yet: transform handles in the viewport and
-multiple selection.
+and play-in-editor. Transform handles in the viewport (move, rotate and
+scale, on axes and planes, in world or local space, with snapping) and
+multiple selection followed after M5. Not yet: checking the mouse and
+keyboard controls by hand.
 
 - Editor built with egui on top of the engine: viewport, scene hierarchy,
   inspector driven by component reflection, asset browser, undo/redo,
   play-in-editor.
+- Transform handles and multiple selection: Ctrl/Shift-click and box
+  selection, handles that move a selection around its middle, one undo step
+  per drag.
 
 ## M5: Gameplay (done)
 

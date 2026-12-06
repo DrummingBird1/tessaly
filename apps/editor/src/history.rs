@@ -125,6 +125,22 @@ impl Change {
         }
     }
 
+    /// A change from states captured before and after it happened, for
+    /// edits that span several frames, such as dragging a handle.
+    pub fn between(
+        label: impl Into<String>,
+        before: Vec<(u64, Option<EntityState>)>,
+        after: Vec<(u64, Option<EntityState>)>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            before,
+            after,
+            merge_key: None,
+            time: Instant::now(),
+        }
+    }
+
     /// Whether the change changed anything.
     pub fn is_empty(&self) -> bool {
         self.before == self.after

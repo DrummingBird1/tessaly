@@ -3,6 +3,9 @@
 //! ```text
 //! tessaly_editor [project directory] [--open path.scene.ron] [--frames N]
 //!                [--screenshot out.png] [--backend auto|vulkan|d3d12]
+//!                [--select NAME,...] [--gizmo move|rotate|scale] [--local]
+//!                [--translate X,Y,Z] [--rotate x|y|z,DEGREES] [--scale X,Y,Z]
+//!                [--save out.scene.ron]
 //! ```
 //!
 //! The project directory defaults to the current one. Models and scenes are
@@ -13,10 +16,22 @@
 //! the `TESSALY_BACKEND` environment variable does.
 //! `--screenshot` opens no window: it draws a few frames offscreen at
 //! 1600×900 and saves the last one as a PNG.
+//!
+//! The other options script an edit, for tests. `--select` selects the
+//! entities with the given names, and `--gizmo` and `--local` choose the
+//! transform handles, as a screenshot then shows them. `--translate`,
+//! `--rotate` and `--scale` change the selection around its pivot as the
+//! handles do, along the handles' axes, each as one undo step, in the order
+//! given. The editor then checks that undoing them gives back the opened
+//! scene and redoing them the edited one, and fails if not. `--save` writes
+//! the scene to a file (a path, not one in the project). With edits or
+//! `--save` but neither `--frames` nor `--screenshot`, no window opens.
 
 mod editor;
+mod gizmo;
 mod history;
 mod inspector;
+mod selection;
 mod viewport;
 
 use std::path::PathBuf;
@@ -25,8 +40,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use editor::{Editor, FrameInfo, Request, VIEWPORT_TEXTURE};
+use gizmo::{Delta, Mode, Space};
 use tessaly::gpu::{AnyDevice, Backend, DeviceOptions, validation_error_count};
 use tessaly_core::watch::FileWatcher;
+use tessaly_math::{Quat, Vec3};
 use tessaly_render::{
     EguiRenderer, Lighting, Models, RenderGraph, RenderStats, SceneRenderer, TransientTextures,
 };
@@ -423,12 +440,124 @@ fn screenshot(
     writer.write_image_data(&pixels).map_err(|e| e.to_string())
 }
 
+/// A scripted change of the selection, in the handles' axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Edit {
+    Translate(Vec3),
+    /// Around axis 0, 1 or 2, by degrees.
+    Rotate(usize, f32),
+    Scale(Vec3),
+}
+
 struct Args {
     project: PathBuf,
     open: Option<String>,
     frames: Option<u64>,
     screenshot: Option<PathBuf>,
     backend: Backend,
+    select: Option<Vec<String>>,
+    gizmo: Option<Mode>,
+    local: bool,
+    edits: Vec<Edit>,
+    save: Option<PathBuf>,
+}
+
+fn parse_vec3(text: &str) -> std::result::Result<Vec3, String> {
+    let numbers: Vec<f32> = text
+        .split(',')
+        .map(|n| n.trim().parse::<f32>())
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|_| format!("not three numbers: {text}"))?;
+    match numbers[..] {
+        [x, y, z] => Ok(Vec3::new(x, y, z)),
+        _ => Err(format!("not three numbers: {text}")),
+    }
+}
+
+fn parse_rotation(text: &str) -> std::result::Result<Edit, String> {
+    let (axis, degrees) = text
+        .split_once(',')
+        .ok_or_else(|| format!("not an axis and an angle: {text}"))?;
+    let axis = match axis.trim() {
+        "x" | "X" => 0,
+        "y" | "Y" => 1,
+        "z" | "Z" => 2,
+        other => return Err(format!("not an axis: {other}")),
+    };
+    let degrees = degrees
+        .trim()
+        .parse()
+        .map_err(|_| format!("not an angle: {degrees}"))?;
+    Ok(Edit::Rotate(axis, degrees))
+}
+
+/// Selects entities and applies the scripted edits, then checks undo and
+/// redo and saves the scene, as `args` asks.
+fn edit_scene(editor: &mut Editor, args: &Args) -> std::result::Result<(), String> {
+    if let Some(names) = &args.select {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        editor.select_names(&names)?;
+    }
+    if let Some(mode) = args.gizmo {
+        editor.gizmo.mode = mode;
+    }
+    if args.local {
+        editor.gizmo.space = Space::Local;
+    }
+    if !args.edits.is_empty() {
+        if editor.gizmo_frame(1.0).is_none() {
+            return Err("--translate, --rotate and --scale need --select with entities that have a transform".to_owned());
+        }
+        let original = editor.scene_text()?;
+        for edit in &args.edits {
+            let delta = match *edit {
+                Edit::Translate(offset) => {
+                    Delta::Translate(editor.handle_orientation(Mode::Translate) * offset)
+                }
+                Edit::Rotate(axis, degrees) => {
+                    let mut direction = Vec3::ZERO;
+                    direction[axis] = 1.0;
+                    let axis = editor.handle_orientation(Mode::Rotate) * direction;
+                    Delta::Rotate(Quat::from_axis_angle(axis, degrees.to_radians()))
+                }
+                Edit::Scale(factors) => Delta::Scale {
+                    factors,
+                    orientation: editor.handle_orientation(Mode::Scale),
+                },
+            };
+            editor.transform_selection(&delta);
+        }
+        let edited = editor.scene_text()?;
+        if edited == original {
+            return Err("the edits changed nothing".to_owned());
+        }
+        for _ in &args.edits {
+            editor.undo();
+        }
+        if editor.scene_text()? != original {
+            return Err("undoing the edits did not restore the scene".to_owned());
+        }
+        for _ in &args.edits {
+            editor.redo();
+        }
+        if editor.scene_text()? != edited {
+            return Err("redoing the edits did not repeat them".to_owned());
+        }
+        log::info!(
+            "applied {} edit(s) to {} selected entities; undo and redo work",
+            args.edits.len(),
+            editor.selection.len()
+        );
+    }
+    if let Some(path) = &args.save {
+        let text = editor.scene_text()?;
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        log::info!("saved {}", path.display());
+    }
+    Ok(())
 }
 
 fn log_device(device: &AnyDevice) {
@@ -443,8 +572,35 @@ fn parse_args() -> std::result::Result<Args, String> {
     let mut frames = None;
     let mut screenshot = None;
     let mut backend = None;
+    let mut select = None;
+    let mut gizmo = None;
+    let mut local = false;
+    let mut edits = Vec::new();
+    let mut save = None;
     while let Some(arg) = args.next() {
+        let mut value = |what: &str| args.next().ok_or_else(|| format!("{arg} needs {what}"));
         match arg.as_str() {
+            "--select" => {
+                select = Some(
+                    value("entity names")?
+                        .split(',')
+                        .map(|name| name.trim().to_owned())
+                        .collect(),
+                );
+            }
+            "--gizmo" => {
+                gizmo = Some(match value("a mode")?.as_str() {
+                    "move" => Mode::Translate,
+                    "rotate" => Mode::Rotate,
+                    "scale" => Mode::Scale,
+                    other => return Err(format!("unknown handle mode: {other}")),
+                });
+            }
+            "--local" => local = true,
+            "--translate" => edits.push(Edit::Translate(parse_vec3(&value("x,y,z")?)?)),
+            "--rotate" => edits.push(parse_rotation(&value("an axis and degrees")?)?),
+            "--scale" => edits.push(Edit::Scale(parse_vec3(&value("x,y,z")?)?)),
+            "--save" => save = Some(PathBuf::from(value("a file path")?)),
             "--open" => open = Some(args.next().ok_or("--open needs a scene path")?),
             "--frames" => {
                 let value = args.next().ok_or("--frames needs a number")?;
@@ -466,7 +622,7 @@ fn parse_args() -> std::result::Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: tessaly_editor [project] [--open scene] [--frames N] [--screenshot out.png] [--backend name]"
+                    "usage: tessaly_editor [project] [--open scene] [--frames N] [--screenshot out.png] [--backend name]\n                      [--select names] [--gizmo move|rotate|scale] [--local]\n                      [--translate x,y,z] [--rotate axis,degrees] [--scale x,y,z] [--save out.scene.ron]"
                         .to_owned(),
                 );
             }
@@ -486,6 +642,11 @@ fn parse_args() -> std::result::Result<Args, String> {
         frames,
         screenshot,
         backend: backend.unwrap_or_else(Backend::from_env),
+        select,
+        gizmo,
+        local,
+        edits,
+        save,
     })
 }
 
@@ -501,6 +662,14 @@ fn main() -> ExitCode {
     let mut editor = Editor::new(args.project.clone());
     if let Some(path) = &args.open {
         editor.open(path);
+    }
+    if let Err(err) = edit_scene(&mut editor, &args) {
+        log::error!("{err}");
+        return ExitCode::FAILURE;
+    }
+    let scripted = !args.edits.is_empty() || args.save.is_some();
+    if scripted && args.screenshot.is_none() && args.frames.is_none() {
+        return ExitCode::SUCCESS;
     }
     if let Some(path) = &args.screenshot {
         let result = screenshot(&mut editor, path, args.backend);

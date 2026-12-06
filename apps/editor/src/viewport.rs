@@ -4,6 +4,8 @@ use egui::{Key, PointerButton, Response, Ui};
 use tessaly_math::{Aabb, Vec3, Vec4};
 use tessaly_render::Camera;
 
+use crate::gizmo::{Ray, View};
+
 /// Field of view across the viewport's shorter side.
 const FOV: f32 = 60.0 * std::f32::consts::PI / 180.0;
 
@@ -104,6 +106,22 @@ impl OrbitCamera {
             self.target += motion * speed;
         }
         *self != before
+    }
+
+    /// The camera's forward, right and up directions.
+    pub fn view(&self) -> View {
+        let (forward, right) = self.axes();
+        View {
+            forward,
+            right,
+            up: right.cross(forward),
+        }
+    }
+
+    /// [`ray`](Self::ray) as a [`Ray`].
+    pub fn pointer_ray(&self, point: [f32; 2], size: [f32; 2]) -> Ray {
+        let (origin, direction) = self.ray(point, size);
+        Ray { origin, direction }
     }
 
     fn axes(&self) -> (Vec3, Vec3) {

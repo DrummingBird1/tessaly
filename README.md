@@ -75,7 +75,9 @@ The editor opens a project folder: its hierarchy, inspector and asset list
 edit scenes saved as `.scene.ron` files next to the project's glTF and
 `.tscene` models, with undo and redo, and Play runs the physics without
 changing the saved scene. Right-drag in the viewport to orbit, middle-drag to
-pan, scroll to zoom and press F to frame the selection.
+pan, scroll to zoom and press F to frame the selection. Ctrl- and
+Shift-click select several entities, and the handles in the viewport move
+(W), rotate (E) and scale (R) them, with Ctrl to snap.
 
 `tessaly_runtime` makes a project into a game you can hand out: it creates
 a project, plays it as Play mode does, and packages it as a folder with the
