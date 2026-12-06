@@ -1,0 +1,166 @@
+oxijolt-sys: build for iOS (aarch64-apple-ios, aarch64-apple-ios-sim)
+
+This file is two things: the patch that tools/ios/oxijolt-sys.sh applies at
+build time to a copy of oxijolt-sys 1.6.0+jolt-5.6.0 (Tessaly's only way to
+build its physics for iOS today), and the change proposed to oxijolt
+upstream (https://github.com/pockerhead/oxijolt). Nothing has been
+submitted upstream yet; the text below is ready for an issue and a pull
+request. `patch` and `git apply` skip this text and apply the diff at the
+end.
+
+Paths in the diff are relative to the crate (crates/oxijolt-sys in the
+upstream repository). Apply it there with
+
+    git apply --directory=crates/oxijolt-sys tools/ios/oxijolt-sys-ios.patch
+
+and regenerate with `cargo xtask bindings`, which rewrites the two policy
+fingerprints in src/bindings/inputs.txt (computed here with
+build/targets.rs's `fingerprint`) and records its own libclang version.
+
+When an oxijolt-sys release builds for iOS, update Tessaly's oxijolt
+dependency and delete this file, tools/ios/oxijolt-sys.sh and its use in
+tools/ios/bundle.sh.
+
+
+Issue: Support iOS targets (aarch64-apple-ios, aarch64-apple-ios-sim)
+=====================================================================
+
+oxijolt-sys 1.6.0 refuses to build for iOS:
+
+    aarch64-apple-ios is not supported yet: a target is added by verifying
+    its bindings in the registry in build/targets.rs
+
+The rest of the crate is nearly ready: build.rs already links libc++ for
+`target_os = "ios"`, and the cmake crate sets CMAKE_SYSTEM_NAME=iOS. We use
+oxijolt in a game engine with an iOS app and would like to build it for
+iPhone and the iOS simulator on Apple silicon.
+
+
+Pull request: Build for iOS devices and the simulator
+=====================================================
+
+Registers aarch64-apple-ios and aarch64-apple-ios-sim in the `gnu` family
+and makes the CMake build produce arm64 libraries for the right SDK.
+
+- build/targets.rs: both triples join the `gnu` family. With the
+  generator's settings (bindgen 0.73.2, `-ffreestanding`, explicit
+  `--target`), their bindings are byte-identical to those of
+  aarch64-apple-darwin, aarch64-linux-android and x86_64-unknown-linux-gnu,
+  in single and double precision (checked with libclang 23.1).
+- build/bindgen_options.rs: Clang rejects Rust's `aarch64-apple-ios-sim`
+  ("version 'sim' in target triple is invalid"), so the regenerator and the
+  `bindgen` feature would fail for it. `clang_target` passes Clang's
+  spelling, `aarch64-apple-ios-simulator`; every other registered triple is
+  passed unchanged, so their bindings do not change.
+- build.rs: for macOS the cmake crate sets CMAKE_OSX_ARCHITECTURES, for iOS
+  it does not. joltc's cached default `x86_64;arm64` would then build an
+  x86_64 slice for iOS devices, and CMake would compile simulator builds
+  against the device SDK. iOS builds now set CMAKE_OSX_ARCHITECTURES to the
+  target's architecture, CMAKE_OSX_SYSROOT to `iphoneos` or
+  `iphonesimulator`, and CMAKE_OSX_DEPLOYMENT_TARGET from
+  IPHONEOS_DEPLOYMENT_TARGET when it is set (as rustc and cc read it).
+- src/bindings/inputs.txt: the new fingerprints of the two policy files;
+  the bindings files themselves do not change.
+
+There are no prebuilt archives for iOS, so iOS builds compile Jolt from
+source with CMake and Xcode's command-line tools, after the usual
+"building joltc from source" warning. Tested on a GitHub Actions macOS
+runner (Apple silicon): a game engine's iOS app links oxijolt for both
+targets, and the engine's 17 physics tests, which build and step Jolt
+worlds through oxijolt, pass in the iOS simulator. Nothing has run on a
+physical device.
+
+---
+diff --git a/build/bindgen_options.rs b/build/bindgen_options.rs
+index 1dd7542..ed953b9 100644
+--- a/build/bindgen_options.rs
++++ b/build/bindgen_options.rs
+@@ -31,6 +31,18 @@ pub const DEBUG_RENDERER_FUNCTIONS: &[&str] = &[
+     "JPH_DebugRenderer_.*",
+ ];
+ 
++/// Clang's spelling of the Rust target triple `target`.
++///
++/// Clang names Apple simulator targets with an environment of `simulator` and refuses Rust's
++/// `-sim` suffix (`aarch64-apple-ios-sim` is `aarch64-apple-ios-simulator`); other registered
++/// triples are spelled the same.
++pub fn clang_target(target: &str) -> String {
++    match target.strip_suffix("-sim") {
++        Some(base) if base.contains("-apple-") => format!("{base}-simulator"),
++        _ => target.to_owned(),
++    }
++}
++
+ /// A bindgen builder for `header` (`joltc_ext.h`, which includes `joltc.h` from `include_dir`)
+ /// and the Rust target triple `target`.
+ ///
+@@ -53,7 +65,7 @@ pub fn builder(
+         .header(header.display().to_string())
+         .clang_arg(format!("-I{}", include_dir.display()))
+         .clang_arg("-ffreestanding")
+-        .clang_arg(format!("--target={target}"))
++        .clang_arg(format!("--target={}", clang_target(target)))
+         .clang_arg("-fvisibility=default")
+         .allowlist_item("JPH_.*")
+         .allowlist_item("JobSystemThreadPoolConfig")
+diff --git a/build/targets.rs b/build/targets.rs
+index aa6a205..13a652c 100644
+--- a/build/targets.rs
++++ b/build/targets.rs
+@@ -38,6 +38,8 @@ pub const FAMILIES: &[Family] = &[
+             "aarch64-unknown-linux-gnu",
+             "x86_64-apple-darwin",
+             "aarch64-apple-darwin",
++            "aarch64-apple-ios",
++            "aarch64-apple-ios-sim",
+             "x86_64-linux-android",
+             "aarch64-linux-android",
+             "x86_64-pc-windows-gnu",
+diff --git a/build.rs b/build.rs
+index 3a44cb8..ea7a6c5 100644
+--- a/build.rs
++++ b/build.rs
+@@ -542,6 +542,29 @@ fn build_with_cmake(cfg: &NativeConfig) -> anyhow::Result<PathBuf> {
+         config.define("CMAKE_OSX_ARCHITECTURES", "");
+     }
+ 
++    if cfg.target_os == "ios" {
++        // The cmake crate names the system (iOS) but, unlike for macOS, not the architecture or
++        // the SDK: joltc's cached `x86_64;arm64` would build both slices, and CMake would compile
++        // against the device SDK even for the simulator.
++        let arch = match cfg.target_arch.as_str() {
++            "aarch64" => "arm64",
++            other => other,
++        };
++        config.define("CMAKE_OSX_ARCHITECTURES", arch);
++        let simulator = cfg.target.ends_with("-sim") || cfg.target_arch == "x86_64";
++        let sdk = if simulator {
++            "iphonesimulator"
++        } else {
++            "iphoneos"
++        };
++        config.define("CMAKE_OSX_SYSROOT", sdk);
++        // The deployment target rustc and cc use, rather than joltc's cached 11.
++        println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
++        if let Ok(version) = env::var("IPHONEOS_DEPLOYMENT_TARGET") {
++            config.define("CMAKE_OSX_DEPLOYMENT_TARGET", version);
++        }
++    }
++
+     if cfg.target_env == "msvc" {
+         // Jolt and joltc strip `/EHsc` from their own scopes while C++
+         // exceptions are off; the layout checks in the wrapper scope need it.
+diff --git a/src/bindings/inputs.txt b/src/bindings/inputs.txt
+index d6bda69..5e873f7 100644
+--- a/src/bindings/inputs.txt
++++ b/src/bindings/inputs.txt
+@@ -1,7 +1,7 @@
+ format=1
+ joltc.h=96902d5f9aba0835
+ joltc_ext.h=793708bb5565436c
+-build/bindgen_options.rs=617fcdd9ca5e9637
+-build/targets.rs=9d2dc622d86c0da9
++build/bindgen_options.rs=0e61d35fac5df861
++build/targets.rs=aabf8edd9262309b
+ bindgen=0.73.2
+ libclang=clang version 12.0.0

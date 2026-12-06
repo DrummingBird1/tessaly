@@ -131,10 +131,12 @@ the M6 RFCs on 2026-12-04.
   graphics API at run time. Vulkan stays the default there.
 - Metal renders on macOS and iOS ([RFC 0014](rfcs/0014-metal-macos-ios.md)):
   shaders in Metal Shading Language, a Metal backend and an iOS app
-  bundle. **Not done:** iOS builds are blocked because `oxijolt-sys`, the
-  physics binding, has no iOS targets, and the Metal backend has been
-  built and linted in CI but not yet run on a Mac (GitHub's macOS runners
-  lack Metal 3).
+  bundle. iOS builds with a patched copy of `oxijolt-sys`, the physics
+  binding, which has no iOS targets (`tools/ios/oxijolt-sys.sh`, until
+  the binding supports iOS); CI builds the app and runs the physics tests
+  in the simulator. **Not done:** the Metal backend has been built and
+  linted in CI but not yet run on a Mac or an iPhone (GitHub's macOS
+  runners and the iOS simulator lack Metal 3 or argument buffers tier 2).
 - Performance: the Direct3D 12 scene pass, which took up to 2.5 times as
   long as Vulkan's, is now about 4% to 6% faster than Vulkan's in the
   test scenes and in Sponza (Sponza at 1600x900 on an RTX 4070 SUPER:
