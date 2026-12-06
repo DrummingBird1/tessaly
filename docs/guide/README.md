@@ -11,8 +11,8 @@ guide shows how they fit together.
    file.
 3. [The ECS](03-ecs.md): entities, components, queries, resources, events
    and systems.
-4. [Scenes and assets](04-scenes-and-assets.md): RON scenes, glTF models
-   and cooking them for the target platform.
+4. [Scenes and assets](04-scenes-and-assets.md): RON scenes, editing them
+   in the editor, glTF models and cooking them for the target platform.
 5. [Rendering and materials](05-rendering.md): the scene renderer, the
    camera, lights, shadows, materials and your own passes.
 6. [Physics](06-physics.md): rigid bodies, colliders, raycasts and

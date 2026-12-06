@@ -4,6 +4,47 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-06: Transform handles and multiple selection (M4, RFC 0007)
+
+- The editor's two open M4 items. `transform-gizmo-egui` was the obvious
+  crate, but its latest release needs egui 0.36 and the editor is on 0.38,
+  so the handles are drawn with egui's painter over the viewport image, as
+  the selection outline already was. No new dependency.
+- `apps/editor/src/gizmo.rs` holds everything but the input: the handles'
+  shapes on screen, which one the pointer is over, and the change a drag
+  makes, from the pointer's ray when the drag started and the ray now. A
+  drag always starts from the transforms captured when it began, so
+  rounding errors do not pile up over a long drag and snapping is exact.
+  Moving along an axis takes the point of the axis closest to the pointer's
+  ray; planes, rings and the free handles intersect the ray with a plane
+  through the pivot.
+- Several entities move, turn and scale around the middle of their world
+  positions. Only the selected entities without a selected ancestor are
+  changed; their children follow. Scaling always uses the entity's own
+  axes, as in other editors, because scaling a turned entity along the
+  world's axes would shear it.
+- A drag writes transforms straight into the world while it lasts and
+  records one undo step when it ends, from the states captured at its
+  start (`Change::between`). Esc puts everything back. Delete and
+  Duplicate take the whole selection in one step, as do reparenting by
+  dragging in the hierarchy and adding a script or sound.
+- The selection keeps its order: the entity picked last is the primary
+  one, which the inspector shows and whose axes the local handles follow.
+  Showing the fields the selected entities share was left out: components
+  are reflected values of any type, and merging them is a design of its
+  own.
+- Handles follow `Transform` up the parent chain instead of
+  `GlobalTransform`, which is only propagated after the interface ran, so
+  they stay on the entity in the frame it moved.
+- A headless test drives a real drag through egui: pointer events on the X
+  arrow's screen position move two entities by the same offset, in one undo
+  step. `--select`, `--translate`, `--rotate`, `--scale` and `--save` script
+  the same changes from the command line and check that undo and redo give
+  back the scene text exactly; CI runs that and takes a screenshot with the
+  handles showing.
+- Not checked: dragging with a real mouse. The handles were looked at in
+  screenshots, and the drag in the headless test.
+
 ## 2026-12-06: The runtime: projects run and ship without the editor
 
 - `apps/runtime` printed "not implemented". It is now `tessaly_runtime`,
