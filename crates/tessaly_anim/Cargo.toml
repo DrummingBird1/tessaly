@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_anim"
+homepage.workspace = true
+keywords = ["gamedev", "animation", "skinning", "tessaly"]
+categories = ["game-development", "graphics"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

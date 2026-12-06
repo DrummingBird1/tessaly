@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_math"
+homepage.workspace = true
+keywords = ["gamedev", "math", "simd", "tessaly"]
+categories = ["mathematics", "game-development"]
 
 [features]
 # Serialize and deserialize the math types (and glam's) with serde.

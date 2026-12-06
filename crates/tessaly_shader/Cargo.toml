@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_shader"
+homepage.workspace = true
+keywords = ["gamedev", "shader", "slang", "spirv", "tessaly"]
+categories = ["rendering", "game-development"]
 
 [[bin]]
 name = "tessaly-shaderc"

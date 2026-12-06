@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+# Template: packaging/fill-manifests.sh replaces the @...@ placeholders.
+
+PackageIdentifier: Tessaly.Editor
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: Tessaly contributors
+PublisherUrl: https://github.com/DrummingBird1/tessaly
+PublisherSupportUrl: https://github.com/DrummingBird1/tessaly/issues
+PackageName: Tessaly Editor
+PackageUrl: https://drummingbird1.github.io/tessaly/
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/DrummingBird1/tessaly/blob/main/LICENSE-APACHE
+ShortDescription: The editor of Tessaly, an open-source game and application engine written in Rust.
+Description: >-
+  The editor of Tessaly opens a project folder and edits its scenes, with a
+  hierarchy, an inspector, an asset list, undo and redo, and Play, which runs
+  physics and WebAssembly scripts without changing the saved scene. It renders
+  with Vulkan 1.3 or Direct3D 12.
+Moniker: tessaly-editor
+Tags:
+  - editor
+  - game-engine
+  - gamedev
+  - rust
+  - vulkan
+ReleaseNotesUrl: https://github.com/DrummingBird1/tessaly/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

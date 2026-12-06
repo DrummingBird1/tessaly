@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_physics"
+homepage.workspace = true
+keywords = ["gamedev", "physics", "jolt", "tessaly"]
+categories = ["game-development", "simulation"]
 
 [dependencies]
 log = "0.4"
