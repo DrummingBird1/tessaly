@@ -127,6 +127,36 @@ A component that holds an `Entity` must translate it to and from stable
 IDs. Implement `MapEntities` for it and register it with
 `register_with_entities`.
 
+## Editing scenes in the editor
+
+`cargo run -p tessaly_editor -- <project directory>` opens the editor on a
+project; `--open scenes/level.scene.ron` opens a scene in it. The
+hierarchy, the inspector and the viewport edit the same world, and every
+change can be undone with Ctrl+Z and redone with Ctrl+Y.
+
+- **Selecting.** Click an entity in the hierarchy or the viewport. Ctrl+click
+  adds or removes one entity, Shift+click adds one, and dragging with the
+  left button over empty space in the viewport selects every entity whose
+  middle is in the box. Ctrl+A selects everything. The inspector shows the
+  entity picked last.
+- **Moving, turning and scaling.** The selection gets handles in the
+  viewport. W, E and R (or the buttons over the viewport) switch between
+  moving, rotating and scaling. Drag an arrow to move along one axis, a
+  square to move in a plane, or the dot to move parallel to the screen; drag
+  a ring to turn around its axis, or the outer ring to turn around the view
+  direction; drag a box to scale along one axis, or the middle box to scale
+  evenly. Several entities move, turn and scale around their common middle,
+  and a child moves with a selected parent.
+- **Axes and snapping.** X switches the handles between the world's axes
+  and the selected entity's own; scaling always uses the entity's own axes.
+  Hold Ctrl while dragging, or turn on Snap, to snap to 0.25 units, 15° or
+  steps of 0.1 in scale. Esc cancels a drag.
+- **Duplicating and deleting.** Ctrl+D and Delete act on the whole
+  selection, with the children of each selected entity.
+
+Each drag, duplicate or delete is one undo step, however many entities it
+touches.
+
 ## Models
 
 `Model::new("models/robot.tscene")` on an entity draws a model file at the

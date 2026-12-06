@@ -11,14 +11,16 @@ use egui::{Color32, Key, KeyboardShortcut, Modifiers, PointerButton, RichText, S
 use tessaly_audio::{Audio, AudioSource};
 use tessaly_ecs::reflect::{self, Value};
 use tessaly_ecs::{Children, Entity, Name, Parent, SceneRegistry, StableId, World};
-use tessaly_math::{Aabb, Transform, Vec3};
+use tessaly_math::{Aabb, Mat4, Quat, Transform, Vec3};
 use tessaly_physics::{CollisionEvent, Physics, PhysicsSettings, step_physics};
 use tessaly_render::Models;
 use tessaly_render::model::{BUILTIN_MODELS, Model};
 use tessaly_script::{Script, ScriptHost, ScriptInput};
 
+use crate::gizmo::{self, Delta, Frame, Handle, HandleShape, Mode, Ray, Space, Start, View};
 use crate::history::{self, Change, History};
 use crate::inspector::{self, Enums};
+use crate::selection::{self, Pick, Selection};
 use crate::viewport::{self, OrbitCamera};
 
 /// The `egui::TextureId::User` value of the rendered viewport.
@@ -33,6 +35,37 @@ const REDO_SHIFT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 const DUPLICATE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::D);
+const SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::A);
+
+/// The orange of the selection's outline.
+const SELECTED: Color32 = Color32::from_rgb(255, 170, 40);
+
+/// How the viewport's transform handles behave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GizmoSettings {
+    /// Move, rotate or scale.
+    pub mode: Mode,
+    /// The world's axes or the selection's own.
+    pub space: Space,
+    /// Whether drags snap without holding Ctrl.
+    pub snap: bool,
+}
+
+/// A drag of a transform handle in progress.
+struct GizmoDrag {
+    mode: Mode,
+    handle: Handle,
+    /// The handles when the drag started.
+    frame: Frame,
+    view: View,
+    /// The pointer's ray when the drag started.
+    from: Ray,
+    starts: Vec<Start>,
+    /// The dragged entities' states before the drag, for undo.
+    before: Vec<(u64, Option<history::EntityState>)>,
+    /// The change so far.
+    delta: Option<Delta>,
+}
 
 /// A world being played: the state to return to when it stops.
 struct Play {
@@ -182,8 +215,8 @@ pub struct Editor {
     pub world: World,
     registry: SceneRegistry,
     history: History,
-    /// The stable ID of the selected entity.
-    pub selection: Option<u64>,
+    /// The selected entities by stable ID.
+    pub selection: Selection,
     /// The open scene file, relative to the project.
     scene_path: Option<String>,
     saved_version: u64,
@@ -195,10 +228,17 @@ pub struct Editor {
     save_as: Option<String>,
     /// The viewport's size in pixels in the last frame.
     pub viewport_size: [u32; 2],
+    /// Where the viewport was in the last frame, in points.
+    viewport_rect: egui::Rect,
     frame_selection: bool,
     requests: Vec<Request>,
     /// The selection in the previous frame.
-    last_selection: Option<u64>,
+    last_selection: Selection,
+    /// The transform handles' settings.
+    pub gizmo: GizmoSettings,
+    drag: Option<GizmoDrag>,
+    /// Where a box selection started, in screen points.
+    box_select: Option<egui::Pos2>,
     /// Whether Play opens the audio device; tests play silently.
     pub audio_device: bool,
 }
@@ -212,7 +252,7 @@ impl Editor {
             world: World::new(),
             registry,
             history: History::default(),
-            selection: None,
+            selection: Selection::default(),
             scene_path: None,
             saved_version: 0,
             camera: OrbitCamera::default(),
@@ -221,9 +261,13 @@ impl Editor {
             assets: AssetList::default(),
             save_as: None,
             viewport_size: [1, 1],
+            viewport_rect: egui::Rect::NOTHING,
             frame_selection: false,
             requests: Vec::new(),
-            last_selection: None,
+            last_selection: Selection::default(),
+            gizmo: GizmoSettings::default(),
+            drag: None,
+            box_select: None,
             audio_device: true,
         };
         editor.new_world();
@@ -302,7 +346,7 @@ impl Editor {
                 let _ = world.set_parent(entity, parent);
             }
         });
-        self.selection = Some(id);
+        self.selection.set(Some(id));
         id
     }
 
@@ -321,35 +365,55 @@ impl Editor {
         ids
     }
 
-    /// Deletes an entity and its children.
-    pub fn delete(&mut self, id: u64) {
-        let ids = self.subtree(id);
-        self.change("Delete", &ids, None, |world, _| {
-            if let Some(entity) = history::find(world, id) {
-                world.despawn_recursive(entity);
+    /// Deletes entities and their children, as one undo step.
+    pub fn delete(&mut self, ids: &[u64]) {
+        let roots = selection::roots(&self.world, ids);
+        let mut all: Vec<u64> = Vec::new();
+        for &root in &roots {
+            for id in self.subtree(root) {
+                if !all.contains(&id) {
+                    all.push(id);
+                }
+            }
+        }
+        if all.is_empty() {
+            return;
+        }
+        let label = match roots.len() {
+            1 => "Delete".to_owned(),
+            n => format!("Delete {n} entities"),
+        };
+        self.change(label, &all, None, |world, _| {
+            for &root in &roots {
+                if let Some(entity) = history::find(world, root) {
+                    world.despawn_recursive(entity);
+                }
             }
         });
-        if self.selection.is_some_and(|s| ids.contains(&s)) {
-            self.selection = None;
-        }
+        self.selection.retain(|id| !all.contains(id));
     }
 
-    /// Copies an entity and its children next to it, and selects the copy.
-    pub fn duplicate(&mut self, id: u64) {
-        let ids = self.subtree(id);
+    /// Copies entities and their children next to them, as one undo step,
+    /// and selects the copies.
+    pub fn duplicate(&mut self, ids: &[u64]) {
+        let roots = selection::roots(&self.world, ids);
+        let old: Vec<u64> = roots.iter().flat_map(|&root| self.subtree(root)).collect();
+        if old.is_empty() {
+            return;
+        }
         let first_new = history::next_id(&self.world);
-        let new_ids: Vec<u64> = (first_new..first_new + ids.len() as u64).collect();
-        let states: Vec<_> = ids
+        let new_ids: Vec<u64> = (first_new..first_new + old.len() as u64).collect();
+        let copy_of = |id: u64| old.iter().position(|&o| o == id).map(|i| new_ids[i]);
+        let states: Vec<_> = old
             .iter()
-            .map(|&old| history::capture(&self.world, &self.registry, old))
+            .map(|&id| history::capture(&self.world, &self.registry, id))
             .collect();
         // References inside the copied entities point to the copies.
         let remap = |value: &Value, name: &str| -> Value {
             match (name, value) {
-                ("tessaly::Parent", Value::U64(parent)) => ids
-                    .iter()
-                    .position(|old| old == parent)
-                    .map_or_else(|| value.clone(), |i| Value::U64(new_ids[i])),
+                ("tessaly::Parent", Value::U64(parent)) => {
+                    copy_of(*parent).map_or_else(|| value.clone(), Value::U64)
+                }
                 _ => value.clone(),
             }
         };
@@ -366,31 +430,237 @@ impl Editor {
                 (new, state)
             })
             .collect();
-        self.change("Duplicate", &new_ids, None, |world, registry| {
+        let label = match roots.len() {
+            1 => "Duplicate".to_owned(),
+            n => format!("Duplicate {n} entities"),
+        };
+        self.change(label, &new_ids, None, |world, registry| {
             history::apply(world, registry, &copies);
         });
-        self.selection = Some(first_new);
+        let selected: Vec<u64> = roots.iter().filter_map(|&root| copy_of(root)).collect();
+        self.selection.set_all(&selected);
     }
 
-    /// Moves `child` under `parent`, or to the top level.
-    pub fn reparent(&mut self, child: u64, parent: Option<u64>) {
-        if parent == Some(child) {
+    /// Moves entities under `parent`, or to the top level, as one undo
+    /// step.
+    pub fn reparent(&mut self, children: &[u64], parent: Option<u64>) {
+        let children: Vec<u64> = children
+            .iter()
+            .copied()
+            .filter(|&child| Some(child) != parent)
+            .collect();
+        if children.is_empty() {
             return;
         }
-        self.change("Move in hierarchy", &[child], None, |world, _| {
-            let Some(entity) = history::find(world, child) else {
-                return;
-            };
-            match parent.and_then(|p| history::find(world, p)) {
-                // A cycle is refused by the world.
-                Some(parent) => {
-                    let _ = world.set_parent(entity, parent);
-                }
-                None => {
-                    world.remove_parent(entity);
+        self.change("Move in hierarchy", &children, None, |world, _| {
+            for &child in &children {
+                let Some(entity) = history::find(world, child) else {
+                    continue;
+                };
+                match parent.and_then(|p| history::find(world, p)) {
+                    // A cycle is refused by the world.
+                    Some(parent) => {
+                        let _ = world.set_parent(entity, parent);
+                    }
+                    None => {
+                        world.remove_parent(entity);
+                    }
                 }
             }
         });
+    }
+
+    /// Selects the entities with the given names. Fails if a name matches
+    /// no entity.
+    pub fn select_names(&mut self, names: &[&str]) -> Result<(), String> {
+        let mut ids = Vec::new();
+        for name in names {
+            let mut found: Vec<u64> = self
+                .world
+                .query::<(&Name, &StableId)>()
+                .into_iter()
+                .filter(|(n, _)| n.as_str() == *name)
+                .map(|(_, id)| id.0)
+                .collect();
+            if found.is_empty() {
+                return Err(format!("no entity is named {name:?}"));
+            }
+            found.sort_unstable();
+            ids.extend(found);
+        }
+        self.selection.set_all(&ids);
+        Ok(())
+    }
+
+    /// Selects every entity.
+    pub fn select_all(&mut self) {
+        let mut ids: Vec<u64> = self
+            .world
+            .query::<&StableId>()
+            .into_iter()
+            .map(|id| id.0)
+            .collect();
+        ids.sort_unstable();
+        self.selection.set_all(&ids);
+    }
+
+    // Transform handles.
+
+    /// The selected entities that the handles move, as they are now: those
+    /// with a transform and no selected ancestor.
+    fn transform_starts(&self) -> Vec<Start> {
+        selection::roots(&self.world, self.selection.ids())
+            .into_iter()
+            .filter_map(|id| {
+                let entity = history::find(&self.world, id)?;
+                let local = *self.world.get::<Transform>(entity)?;
+                let parent = self
+                    .world
+                    .get::<Parent>(entity)
+                    .map_or(Mat4::IDENTITY, |p| {
+                        gizmo::world_matrix(&self.world, p.get())
+                    });
+                Some(Start { id, local, parent })
+            })
+            .collect()
+    }
+
+    /// The handles' frame for the selection, with axes `size` long: at the
+    /// middle of the selected entities, along the world's axes or the
+    /// primary selection's. `None` if no selected entity has a transform.
+    pub fn gizmo_frame(&self, size: f32) -> Option<Frame> {
+        let pivot = gizmo::pivot(
+            self.selection
+                .ids()
+                .iter()
+                .filter_map(|&id| self.transformed_world_matrix(id))
+                .map(|m| m.w_axis.truncate()),
+        )?;
+        let mode = self.drag.as_ref().map_or(self.gizmo.mode, |d| d.mode);
+        Some(Frame {
+            pivot,
+            orientation: self.handle_orientation(mode),
+            size,
+        })
+    }
+
+    /// The world matrix of an entity that has a transform.
+    fn transformed_world_matrix(&self, id: u64) -> Option<Mat4> {
+        let entity = history::find(&self.world, id)?;
+        self.world
+            .has::<Transform>(entity)
+            .then(|| gizmo::world_matrix(&self.world, entity))
+    }
+
+    /// The rotation of the axes that handles of `mode` follow: the world's,
+    /// or the primary selection's when the space is local or the mode
+    /// scales.
+    pub fn handle_orientation(&self, mode: Mode) -> Quat {
+        let own_axes = self.gizmo.space == Space::Local || mode == Mode::Scale;
+        self.selection
+            .primary()
+            .filter(|_| own_axes)
+            .and_then(|id| self.transformed_world_matrix(id))
+            .map_or(Quat::IDENTITY, |m| {
+                m.to_scale_rotation_translation().1.normalize()
+            })
+    }
+
+    /// Applies `delta` to the selection around its pivot, as one undo
+    /// step.
+    pub fn transform_selection(&mut self, delta: &Delta) {
+        let starts = self.transform_starts();
+        let Some(frame) = self.gizmo_frame(1.0) else {
+            return;
+        };
+        let ids: Vec<u64> = starts.iter().map(|s| s.id).collect();
+        let label = match delta {
+            Delta::Translate(_) => Mode::Translate.verb(),
+            Delta::Rotate(_) => Mode::Rotate.verb(),
+            Delta::Scale { .. } => Mode::Scale.verb(),
+        };
+        self.change(label, &ids, None, |world, _| {
+            set_transforms(world, &starts, delta, frame.pivot);
+        });
+    }
+
+    /// Whether a handle is being dragged.
+    #[cfg(test)]
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Starts dragging `handle` of the handles at `frame`, with the pointer
+    /// on `from`.
+    pub fn begin_drag(&mut self, handle: Handle, frame: Frame, view: View, from: Ray) {
+        let starts = self.transform_starts();
+        if starts.is_empty() {
+            return;
+        }
+        let before = starts
+            .iter()
+            .map(|s| (s.id, history::capture(&self.world, &self.registry, s.id)))
+            .collect();
+        self.drag = Some(GizmoDrag {
+            mode: self.gizmo.mode,
+            handle,
+            frame,
+            view,
+            from,
+            starts,
+            before,
+            delta: None,
+        });
+    }
+
+    /// Moves the dragged entities for the pointer on `to`. `snap` rounds
+    /// the change to steps.
+    pub fn continue_drag(&mut self, to: &Ray, snap: bool) {
+        let Some(drag) = &mut self.drag else {
+            return;
+        };
+        let snap = snap.then_some(&gizmo::SNAP);
+        if let Some(delta) = gizmo::drag(
+            drag.mode,
+            drag.handle,
+            &drag.frame,
+            &drag.view,
+            &drag.from,
+            to,
+            snap,
+        ) {
+            drag.delta = Some(delta);
+            set_transforms(&mut self.world, &drag.starts, &delta, drag.frame.pivot);
+        }
+    }
+
+    /// Ends the drag as one undo step.
+    pub fn end_drag(&mut self) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        if self.play.is_some() {
+            return; // Changes while playing are thrown away on Stop.
+        }
+        let after = drag
+            .starts
+            .iter()
+            .map(|s| (s.id, history::capture(&self.world, &self.registry, s.id)))
+            .collect();
+        self.history
+            .push(Change::between(drag.mode.verb(), drag.before, after));
+    }
+
+    /// Ends the drag and puts the entities back where it started.
+    pub fn cancel_drag(&mut self) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        for start in &drag.starts {
+            if let Some(entity) = history::find(&self.world, start.id) {
+                let _ = self.world.insert(entity, start.local);
+            }
+        }
     }
 
     /// Sets component `name` of an entity from a value. Quick successive
@@ -422,7 +692,8 @@ impl Editor {
         self.history.clear();
         self.saved_version = self.history.version();
         self.scene_path = None;
-        self.selection = None;
+        self.selection.set(None);
+        self.drag = None;
     }
 
     /// Opens a scene file, relative to the project.
@@ -440,9 +711,17 @@ impl Editor {
         self.history.clear();
         self.saved_version = self.history.version();
         self.scene_path = Some(path.to_owned());
-        self.selection = None;
+        self.selection.set(None);
+        self.drag = None;
         self.frame_selection = true;
         self.message(format!("opened {path}"));
+    }
+
+    /// The world as the text of a scene file.
+    pub fn scene_text(&mut self) -> Result<String, String> {
+        self.world
+            .save_scene(&self.registry)
+            .map_err(|err| err.to_string())
     }
 
     /// Saves the world to a scene file, relative to the project.
@@ -450,7 +729,7 @@ impl Editor {
         if self.play.is_some() {
             return self.error("stop playing before saving");
         }
-        let text = match self.world.save_scene(&self.registry) {
+        let text = match self.scene_text() {
             Ok(text) => text,
             Err(err) => return self.error(format!("cannot save: {err}")),
         };
@@ -478,6 +757,7 @@ impl Editor {
         if self.play.is_some() {
             return;
         }
+        self.end_drag();
         let snapshot = match self.world.save_scene(&self.registry) {
             Ok(snapshot) => snapshot,
             Err(err) => return self.error(format!("cannot play: {err}")),
@@ -516,6 +796,7 @@ impl Editor {
         let Some(play) = self.play.take() else {
             return;
         };
+        self.drag = None;
         let mut world = World::new();
         match world.load_scene(&self.registry, &play.snapshot) {
             Ok(_) => self.world = world,
@@ -619,41 +900,78 @@ impl Editor {
         if self.selection != self.last_selection {
             // Edits of another entity start a new undo step.
             self.history.seal();
-            self.last_selection = self.selection;
+            self.last_selection = self.selection.clone();
         }
     }
 
     fn shortcuts(&mut self, ui: &mut Ui) {
         let typing = ui.ctx().egui_wants_keyboard_input();
-        let (undo, redo, save, duplicate, delete, frame) = ui.input_mut(|i| {
-            (
-                i.consume_shortcut(&UNDO),
-                i.consume_shortcut(&REDO_SHIFT) || i.consume_shortcut(&REDO),
-                i.consume_shortcut(&SAVE),
-                i.consume_shortcut(&DUPLICATE),
-                !typing && i.key_pressed(Key::Delete),
-                !typing && i.key_pressed(Key::F) && i.modifiers.is_none(),
-            )
-        });
-        if undo && !typing {
-            self.undo();
+        // Keys without modifiers, unless they fly the camera (right button
+        // held) or type into a field.
+        let plain = |i: &egui::InputState, key: Key| {
+            !typing && i.modifiers.is_none() && !i.pointer.secondary_down() && i.key_pressed(key)
+        };
+        let (undo, redo, save, duplicate, delete, frame, select_all, mode, space) =
+            ui.input_mut(|i| {
+                let mode = [
+                    (Key::W, Mode::Translate),
+                    (Key::E, Mode::Rotate),
+                    (Key::R, Mode::Scale),
+                ]
+                .into_iter()
+                .find(|&(key, _)| plain(i, key))
+                .map(|(_, mode)| mode);
+                (
+                    i.consume_shortcut(&UNDO),
+                    i.consume_shortcut(&REDO_SHIFT) || i.consume_shortcut(&REDO),
+                    i.consume_shortcut(&SAVE),
+                    i.consume_shortcut(&DUPLICATE),
+                    !typing && i.key_pressed(Key::Delete),
+                    plain(i, Key::F),
+                    !typing && i.consume_shortcut(&SELECT_ALL),
+                    mode,
+                    plain(i, Key::X),
+                )
+            });
+        if let Some(mode) = mode
+            && self.drag.is_none()
+        {
+            self.gizmo.mode = mode;
         }
-        if redo && !typing {
-            self.redo();
+        if space && self.drag.is_none() {
+            self.gizmo.space = match self.gizmo.space {
+                Space::World => Space::Local,
+                Space::Local => Space::World,
+            };
+        }
+        if frame {
+            self.frame_selection = true;
         }
         if save {
             self.save_or_ask();
         }
-        if let Some(id) = self.selection {
-            if duplicate {
-                self.duplicate(id);
-            }
-            if delete {
-                self.delete(id);
-            }
+        // Nothing else changes the world while a handle is dragged.
+        if typing || self.drag.is_some() {
+            return;
         }
-        if frame {
-            self.frame_selection = true;
+        if undo {
+            self.undo();
+        }
+        if redo {
+            self.redo();
+        }
+        if select_all {
+            self.select_all();
+        }
+        if self.selection.is_empty() {
+            return;
+        }
+        let selected = self.selection.ids().to_vec();
+        if duplicate {
+            self.duplicate(&selected);
+        }
+        if delete {
+            self.delete(&selected);
         }
     }
 
@@ -741,20 +1059,28 @@ impl Editor {
                     self.redo();
                 }
                 ui.separator();
-                let selected = self.selection;
+                let selected = self.selection.ids().to_vec();
                 if ui
-                    .add_enabled(selected.is_some(), egui::Button::new("Duplicate"))
+                    .add_enabled(!selected.is_empty(), egui::Button::new("Duplicate"))
                     .clicked()
-                    && let Some(id) = selected
                 {
-                    self.duplicate(id);
+                    self.duplicate(&selected);
                 }
                 if ui
-                    .add_enabled(selected.is_some(), egui::Button::new("Delete"))
+                    .add_enabled(!selected.is_empty(), egui::Button::new("Delete"))
                     .clicked()
-                    && let Some(id) = selected
                 {
-                    self.delete(id);
+                    self.delete(&selected);
+                }
+                ui.separator();
+                if ui.button("Select all").clicked() {
+                    self.select_all();
+                }
+                if ui
+                    .add_enabled(!selected.is_empty(), egui::Button::new("Select none"))
+                    .clicked()
+                {
+                    self.selection.set(None);
                 }
             });
             ui.menu_button("Create", |ui| self.create_menu(ui, None));
@@ -919,24 +1245,26 @@ impl Editor {
                     }
                 }
                 for path in &scripts {
-                    let selected = self.selection;
+                    let selected = self.selection.ids().to_vec();
                     let response = ui
-                        .add_enabled(selected.is_some(), egui::Button::new(path.as_str()))
-                        .on_hover_text("Click to add to the selected entity")
+                        .add_enabled(!selected.is_empty(), egui::Button::new(path.as_str()))
+                        .on_hover_text("Click to add to the selected entities")
                         .on_disabled_hover_text("Select an entity to add this file to it");
-                    if response.clicked()
-                        && let Some(id) = selected
-                    {
+                    if response.clicked() {
                         let is_script = path.ends_with(".wasm");
-                        let path = path.clone();
                         let label = if is_script { "Add script" } else { "Add sound" };
-                        self.change(label, &[id], None, |world, _| {
-                            if let Some(entity) = history::find(world, id) {
-                                let _ = if is_script {
-                                    world.insert(entity, Script::new(path))
-                                } else {
-                                    world.insert(entity, AudioSource::new(path).looping())
-                                };
+                        self.change(label, &selected, None, |world, _| {
+                            for &id in &selected {
+                                if let Some(entity) = history::find(world, id) {
+                                    let _ = if is_script {
+                                        world.insert(entity, Script::new(path.clone()))
+                                    } else {
+                                        world.insert(
+                                            entity,
+                                            AudioSource::new(path.clone()).looping(),
+                                        )
+                                    };
+                                }
                             }
                         });
                     }
@@ -973,22 +1301,33 @@ impl Editor {
                 Sense::click(),
             );
             if let Some(dragged) = rest.dnd_release_payload::<u64>() {
-                actions.push(TreeAction::Reparent(*dragged, None));
+                actions.push(TreeAction::Reparent(self.acted_on(*dragged), None));
             }
             if rest.clicked() {
-                actions.push(TreeAction::Select(None));
+                let pick = Pick::from_modifiers(ui.input(|i| i.modifiers));
+                actions.push(TreeAction::Click(pick, None));
             }
         });
         for action in actions {
             match action {
-                TreeAction::Select(id) => self.selection = id,
-                TreeAction::Reparent(child, parent) => self.reparent(child, parent),
-                TreeAction::Delete(id) => self.delete(id),
-                TreeAction::Duplicate(id) => self.duplicate(id),
+                TreeAction::Click(pick, id) => self.selection.click(pick, id),
+                TreeAction::Reparent(children, parent) => self.reparent(&children, parent),
+                TreeAction::Delete(ids) => self.delete(&ids),
+                TreeAction::Duplicate(ids) => self.duplicate(&ids),
                 TreeAction::CreateChild(id) => {
                     self.create("Entity", None, Some(id));
                 }
             }
+        }
+    }
+
+    /// The entities an action on `id` in the hierarchy applies to: the
+    /// selection if `id` is part of it, and `id` alone otherwise.
+    fn acted_on(&self, id: u64) -> Vec<u64> {
+        if self.selection.contains(id) {
+            selection::roots(&self.world, self.selection.ids())
+        } else {
+            vec![id]
         }
     }
 
@@ -1002,32 +1341,45 @@ impl Editor {
             .get::<Children>(entity)
             .map(|c| c.iter().collect())
             .unwrap_or_default();
-        let selected = self.selection == Some(id);
+        let selected = self.selection.contains(id);
+        let primary = self.selection.primary() == Some(id) && self.selection.len() > 1;
         let show_label = |ui: &mut Ui, actions: &mut Vec<TreeAction>| {
+            let text = if primary {
+                RichText::new(label.as_str()).strong()
+            } else {
+                RichText::new(label.as_str())
+            };
             let response = ui
-                .selectable_label(selected, label.as_str())
+                .selectable_label(selected, text)
                 .interact(Sense::click_and_drag());
             if response.clicked() {
-                actions.push(TreeAction::Select(Some(id)));
+                let pick = Pick::from_modifiers(ui.input(|i| i.modifiers));
+                actions.push(TreeAction::Click(pick, Some(id)));
             }
             if response.drag_started() {
                 response.dnd_set_drag_payload(id);
             }
             if let Some(dragged) = response.dnd_release_payload::<u64>() {
-                actions.push(TreeAction::Reparent(*dragged, Some(id)));
+                actions.push(TreeAction::Reparent(self.acted_on(*dragged), Some(id)));
             }
             response.context_menu(|ui| {
+                let targets = self.acted_on(id);
+                let many = if targets.len() > 1 {
+                    format!(" {} entities", targets.len())
+                } else {
+                    String::new()
+                };
                 if ui.button("Add child").clicked() {
                     actions.push(TreeAction::CreateChild(id));
                 }
-                if ui.button("Duplicate").clicked() {
-                    actions.push(TreeAction::Duplicate(id));
+                if ui.button(format!("Duplicate{many}")).clicked() {
+                    actions.push(TreeAction::Duplicate(targets.clone()));
                 }
                 if ui.button("Move to top level").clicked() {
-                    actions.push(TreeAction::Reparent(id, None));
+                    actions.push(TreeAction::Reparent(targets.clone(), None));
                 }
-                if ui.button("Delete").clicked() {
-                    actions.push(TreeAction::Delete(id));
+                if ui.button(format!("Delete{many}")).clicked() {
+                    actions.push(TreeAction::Delete(targets));
                 }
             });
         };
@@ -1055,18 +1407,24 @@ impl Editor {
     fn inspector(&mut self, ui: &mut Ui) {
         ui.strong("Inspector");
         ui.separator();
-        let Some(id) = self.selection else {
+        let Some(id) = self.selection.primary() else {
             ui.weak("Select an entity in the hierarchy or the viewport.");
             return;
         };
         let Some(entity) = history::find(&self.world, id) else {
-            self.selection = None;
+            self.selection.retain(|&s| s != id);
             return;
         };
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.weak(format!("ID {id}"));
             });
+            if self.selection.len() > 1 {
+                ui.weak(format!(
+                    "{} entities selected; this is the last one picked.",
+                    self.selection.len()
+                ));
+            }
             let names = self.registry.components_of(&self.world, entity);
             let mut remove = None;
             for name in &names {
@@ -1141,6 +1499,80 @@ impl Editor {
         });
     }
 
+    /// The handles for the selection as the camera sees them now, or none.
+    fn handles(&self, camera: &OrbitCamera, rect: egui::Rect) -> (Option<Frame>, Vec<HandleShape>) {
+        let size = [rect.width(), rect.height()];
+        let to_screen = |p: Vec3| {
+            camera
+                .project(p, size)
+                .map(|[x, y]| rect.min + egui::vec2(x, y))
+        };
+        let view = camera.view();
+        let frame = self.gizmo_frame(1.0).and_then(|frame| {
+            // Axes of the same length on screen wherever the selection is.
+            let center = to_screen(frame.pivot)?;
+            let side = to_screen(frame.pivot + view.right)?;
+            let per_unit = (side - center).length();
+            (per_unit > 1e-4).then(|| Frame {
+                size: gizmo::HANDLE_POINTS / per_unit,
+                ..frame
+            })
+        });
+        let mode = self.drag.as_ref().map_or(self.gizmo.mode, |d| d.mode);
+        let handles = frame
+            .map(|frame| gizmo::layout(mode, &frame, &view, to_screen))
+            .unwrap_or_default();
+        (frame, handles)
+    }
+
+    /// The bounds of a selected entity: its model's, or a small box at its
+    /// position. The flag tells whether its model is still loading.
+    fn selected_bounds(&self, info: &FrameInfo<'_>, entity: Entity) -> (Aabb, bool) {
+        let model_bounds = info.models.entity_bounds(entity);
+        let bounds = model_bounds.unwrap_or_else(|| {
+            let center = gizmo::world_matrix(&self.world, entity).w_axis.truncate();
+            Aabb {
+                min: center - Vec3::splat(0.1),
+                max: center + Vec3::splat(0.1),
+            }
+        });
+        let loading = model_bounds.is_none()
+            && self
+                .world
+                .get::<tessaly_render::Model>(entity)
+                .is_some_and(|model| {
+                    info.models
+                        .errors()
+                        .iter()
+                        .all(|(p, _)| *p != model.path.as_str())
+                });
+        (bounds, loading)
+    }
+
+    /// The entities whose middle is inside `area` on screen.
+    fn entities_in(
+        &self,
+        area: egui::Rect,
+        info: &FrameInfo<'_>,
+        to_screen: impl Fn(Vec3) -> Option<egui::Pos2>,
+    ) -> Vec<u64> {
+        let mut ids: Vec<u64> = self
+            .world
+            .query::<(Entity, &StableId)>()
+            .into_iter()
+            .filter(|&(entity, _)| {
+                let middle = info.models.entity_bounds(entity).map_or_else(
+                    || gizmo::world_matrix(&self.world, entity).w_axis.truncate(),
+                    |bounds| bounds.center(),
+                );
+                to_screen(middle).is_some_and(|p| area.contains(p))
+            })
+            .map(|(_, id)| id.0)
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
     fn viewport(&mut self, ui: &mut Ui, info: &FrameInfo<'_>) {
         let rect = ui.available_rect_before_wrap();
         let pixels_per_point = ui.ctx().pixels_per_point();
@@ -1148,6 +1580,7 @@ impl Editor {
             (rect.width() * pixels_per_point).round().max(1.0) as u32,
             (rect.height() * pixels_per_point).round().max(1.0) as u32,
         ];
+        self.viewport_rect = rect;
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
         ui.painter().image(
             egui::TextureId::User(VIEWPORT_TEXTURE),
@@ -1166,85 +1599,207 @@ impl Editor {
         if self.camera.handle_input(ui, &response, info.dt) {
             ui.ctx().request_repaint();
         }
+        let camera = self.camera.clone();
+        let to_screen = |p: Vec3| {
+            camera
+                .project(p, size)
+                .map(|[x, y]| rect.min + egui::vec2(x, y))
+        };
+        let ray_at = |pos: egui::Pos2| {
+            let local = pos - rect.min;
+            camera.pointer_ray([local.x, local.y], size)
+        };
+        let (modifiers, escape, primary_down, latest) = ui.input(|i| {
+            (
+                i.modifiers,
+                i.key_pressed(Key::Escape),
+                i.pointer.primary_down(),
+                i.pointer.latest_pos(),
+            )
+        });
+
+        // Dragging a handle, or a box to select with.
+        let (frame, handles) = self.handles(&camera, rect);
+        if response.drag_started_by(PointerButton::Primary)
+            && let Some(origin) = ui
+                .input(|i| i.pointer.press_origin())
+                .or(response.interact_pointer_pos())
+        {
+            match (frame, gizmo::hit(&handles, origin)) {
+                (Some(frame), Some(handle)) => {
+                    self.begin_drag(handle, frame, camera.view(), ray_at(origin));
+                }
+                _ => self.box_select = Some(origin),
+            }
+        }
+        let released = response.drag_stopped() || !primary_down;
+        if self.drag.is_some() {
+            if escape {
+                self.cancel_drag();
+            } else {
+                if let Some(pointer) = latest {
+                    let snap = self.gizmo.snap || modifiers.command || modifiers.ctrl;
+                    self.continue_drag(&ray_at(pointer), snap);
+                }
+                if released {
+                    self.end_drag();
+                }
+            }
+        }
+        if let Some(start) = self.box_select {
+            let area = egui::Rect::from_two_pos(start, latest.unwrap_or(start));
+            if escape {
+                self.box_select = None;
+            } else if released {
+                self.box_select = None;
+                let ids = self.entities_in(area, info, to_screen);
+                self.selection
+                    .pick_many(Pick::from_modifiers(modifiers), &ids);
+            } else {
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(area, 0.0, Color32::from_white_alpha(20));
+                painter.rect_stroke(
+                    area,
+                    0.0,
+                    egui::Stroke::new(1.0, Color32::from_gray(220)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+
+        // Clicking picks; Ctrl toggles and Shift adds.
         if response.clicked_by(PointerButton::Primary)
             && let Some(pointer) = response.interact_pointer_pos()
+            && gizmo::hit(&handles, pointer).is_none()
         {
-            let local = pointer - rect.min;
-            let (origin, direction) = self.camera.ray([local.x, local.y], size);
-            self.selection = info
+            let (origin, direction) = {
+                let ray = ray_at(pointer);
+                (ray.origin, ray.direction)
+            };
+            let picked = info
                 .models
                 .pick(origin, direction)
                 .and_then(|(entity, _)| self.world.get::<StableId>(entity))
                 .map(|id| id.0);
+            self.selection
+                .click(Pick::from_modifiers(modifiers), picked);
         }
-        // Model files dropped from the asset list are not supported yet;
-        // the outline of the selection is drawn over the image.
-        if let Some(id) = self.selection
-            && let Some(entity) = history::find(&self.world, id)
-        {
-            let model_bounds = info.models.entity_bounds(entity);
-            let bounds = model_bounds.unwrap_or_else(|| {
-                let center = self
-                    .world
-                    .get::<tessaly_ecs::GlobalTransform>(entity)
-                    .map_or(Vec3::ZERO, |g| g.0.w_axis.truncate());
-                Aabb {
-                    min: center - Vec3::splat(0.1),
-                    max: center + Vec3::splat(0.1),
-                }
-            });
-            // A model that is still loading has no bounds yet: wait for it.
-            let loading = model_bounds.is_none()
-                && self
-                    .world
-                    .get::<tessaly_render::Model>(entity)
-                    .is_some_and(|model| {
-                        info.models
-                            .errors()
-                            .iter()
-                            .all(|(p, _)| *p != model.path.as_str())
-                    });
-            if self.frame_selection && !loading {
-                self.camera.frame(&bounds);
-                self.frame_selection = false;
-            }
-            let stroke = egui::Stroke::new(1.5, Color32::from_rgb(255, 170, 40));
-            let painter = ui.painter_at(rect);
-            for (a, b) in viewport::box_edges(&bounds) {
-                if let (Some(a), Some(b)) =
-                    (self.camera.project(a, size), self.camera.project(b, size))
-                {
-                    painter.line_segment(
-                        [
-                            rect.min + egui::vec2(a[0], a[1]),
-                            rect.min + egui::vec2(b[0], b[1]),
-                        ],
-                        stroke,
-                    );
-                }
-            }
-        } else if self.frame_selection {
-            // Models load during the first frames: wait until they have bounds.
-            let bounds = info.models.bounds();
-            if !bounds.is_empty() {
-                self.camera.frame(&bounds);
-                self.frame_selection = false;
-            }
-        }
+
+        // The outline of each selected entity, the primary one brightest.
         let painter = ui.painter_at(rect);
+        let mut framed: Option<Aabb> = None;
+        let mut loading = false;
+        let primary = self.selection.primary();
+        for &id in self.selection.ids().iter().rev().take(256) {
+            let Some(entity) = history::find(&self.world, id) else {
+                continue;
+            };
+            let (bounds, still_loading) = self.selected_bounds(info, entity);
+            loading |= still_loading;
+            framed = Some(framed.map_or(bounds, |f| f.union(bounds)));
+            let stroke = if Some(id) == primary {
+                egui::Stroke::new(1.5, SELECTED)
+            } else {
+                egui::Stroke::new(1.0, SELECTED.gamma_multiply(0.6))
+            };
+            for (a, b) in viewport::box_edges(&bounds) {
+                if let (Some(a), Some(b)) = (to_screen(a), to_screen(b)) {
+                    painter.line_segment([a, b], stroke);
+                }
+            }
+        }
+        if self.frame_selection {
+            // Models load during the first frames: wait until they have
+            // bounds.
+            let bounds = match framed {
+                Some(bounds) if !loading => Some(bounds),
+                Some(_) => None,
+                None => Some(info.models.bounds()).filter(|b| !b.is_empty()),
+            };
+            if let Some(bounds) = bounds {
+                self.camera.frame(&bounds);
+                self.frame_selection = false;
+            }
+        }
+
+        // The handles, where the selection is after this frame's drag.
+        let (_, handles) = self.handles(&self.camera, rect);
+        let highlight = match &self.drag {
+            Some(drag) => Some(drag.handle),
+            None if self.box_select.is_none() => {
+                response.hover_pos().and_then(|p| gizmo::hit(&handles, p))
+            }
+            None => None,
+        };
+        gizmo::paint(&painter, &handles, highlight);
+        if let Some(drag) = &self.drag
+            && let (Some(delta), Some(pointer)) = (&drag.delta, latest)
+        {
+            let text = format!("{} {}", drag.mode.verb(), describe_delta(delta));
+            let galley =
+                painter.layout_no_wrap(text, egui::FontId::monospace(12.0), Color32::WHITE);
+            let at = pointer + egui::vec2(18.0, 14.0);
+            painter.rect_filled(
+                egui::Rect::from_min_size(at, galley.size()).expand(3.0),
+                3.0,
+                Color32::from_black_alpha(170),
+            );
+            painter.galley(at, galley, Color32::WHITE);
+        }
+
+        self.gizmo_toolbar(ui, rect);
         let hint = painter.layout_no_wrap(
-            "Right drag: orbit · Middle or Shift+right drag: pan · Wheel: zoom · Right drag + WASDQE: fly · F: frame"
+            "Click: select (Ctrl toggles, Shift adds) · Left drag: box select or handles · W/E/R: move/rotate/scale · X: world/local · Ctrl: snap · Esc: cancel\nRight drag: orbit · Middle or Shift+right drag: pan · Wheel: zoom · Right drag + WASDQE: fly · F: frame"
                 .to_owned(),
             egui::FontId::proportional(12.0),
             Color32::from_gray(230),
         );
-        let origin = rect.left_top() + egui::vec2(8.0, 6.0);
+        let origin = rect.left_bottom() + egui::vec2(8.0, -6.0 - hint.size().y);
         painter.rect_filled(
             egui::Rect::from_min_size(origin, hint.size()).expand(4.0),
             4.0,
             Color32::from_black_alpha(150),
         );
         painter.galley(origin, hint, Color32::from_gray(230));
+    }
+
+    /// The buttons for the handles' mode, axes and snapping, over the
+    /// viewport's top left corner.
+    fn gizmo_toolbar(&mut self, ui: &Ui, rect: egui::Rect) {
+        egui::Area::new(ui.scope_id().with("gizmo toolbar"))
+            .order(egui::Order::Middle)
+            .fixed_pos(rect.left_top() + egui::vec2(8.0, 8.0))
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for mode in [Mode::Translate, Mode::Rotate, Mode::Scale] {
+                            ui.selectable_value(&mut self.gizmo.mode, mode, mode.label());
+                        }
+                        ui.separator();
+                        let space = match self.gizmo.space {
+                            Space::World => "World (X)",
+                            Space::Local => "Local (X)",
+                        };
+                        if ui
+                            .button(space)
+                            .on_hover_text(
+                                "Handles along the world's axes or the selection's own. \
+                                 Scaling always uses the selection's own.",
+                            )
+                            .clicked()
+                        {
+                            self.gizmo.space = match self.gizmo.space {
+                                Space::World => Space::Local,
+                                Space::Local => Space::World,
+                            };
+                        }
+                        ui.toggle_value(&mut self.gizmo.snap, "Snap").on_hover_text(
+                            "Snap to 0.25 units, 15° and steps of 0.1 in scale. \
+                             Holding Ctrl while dragging snaps too.",
+                        );
+                    });
+                });
+            });
     }
 
     fn save_as_window(&mut self, ui: &mut Ui) {
@@ -1283,11 +1838,30 @@ impl Editor {
 }
 
 enum TreeAction {
-    Select(Option<u64>),
-    Reparent(u64, Option<u64>),
-    Delete(u64),
-    Duplicate(u64),
+    Click(Pick, Option<u64>),
+    Reparent(Vec<u64>, Option<u64>),
+    Delete(Vec<u64>),
+    Duplicate(Vec<u64>),
     CreateChild(u64),
+}
+
+/// Sets the transforms of the entities in `starts` to `delta` applied
+/// around `pivot`.
+fn set_transforms(world: &mut World, starts: &[Start], delta: &Delta, pivot: Vec3) {
+    for start in starts {
+        if let Some(entity) = history::find(world, start.id) {
+            let _ = world.insert(entity, gizmo::apply(start, delta, pivot));
+        }
+    }
+}
+
+/// A short description of a change, shown while dragging.
+fn describe_delta(delta: &Delta) -> String {
+    match delta {
+        Delta::Translate(v) => format!("{:+.2}, {:+.2}, {:+.2}", v.x, v.y, v.z),
+        Delta::Rotate(q) => format!("{:+.1}°", q.to_axis_angle().1.to_degrees()),
+        Delta::Scale { factors: f, .. } => format!("×{:.2}, {:.2}, {:.2}", f.x, f.y, f.z),
+    }
 }
 
 /// The part of a registered name after the last `::`.
@@ -1332,6 +1906,7 @@ fn edit_transform_value(ui: &mut Ui, value: &mut Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gizmo::tests::same_rotation;
 
     fn editor() -> (Editor, PathBuf) {
         let dir = std::env::temp_dir().join(format!(
@@ -1377,8 +1952,8 @@ mod tests {
         let (mut editor, dir) = editor();
         let a = editor.create("A", None, None);
         let b = editor.create("B", None, Some(a));
-        editor.duplicate(a);
-        let copy = editor.selection.unwrap();
+        editor.duplicate(&[a]);
+        let copy = editor.selection.primary().unwrap();
         assert_ne!(copy, a);
         let copy_entity = history::find(&editor.world, copy).unwrap();
         let copy_children = editor.world.get::<Children>(copy_entity).unwrap();
@@ -1388,7 +1963,7 @@ mod tests {
             history::find(&editor.world, b).unwrap()
         );
 
-        editor.reparent(b, None);
+        editor.reparent(&[b], None);
         assert!(
             !editor
                 .world
@@ -1401,7 +1976,7 @@ mod tests {
                 .has::<Parent>(history::find(&editor.world, b).unwrap())
         );
 
-        editor.delete(a);
+        editor.delete(&[a]);
         assert!(history::find(&editor.world, a).is_none());
         assert!(history::find(&editor.world, b).is_none());
         editor.undo();
@@ -1503,6 +2078,252 @@ mod tests {
             output.textures_delta.clear();
         }
         assert!(editor.viewport_size[0] > 100 && editor.viewport_size[1] > 100);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Places the entity with stable ID `id`, as one undo step.
+    fn place(editor: &mut Editor, id: u64, translation: Vec3) {
+        editor.change("place", &[id], None, |world, _| {
+            let entity = history::find(world, id).unwrap();
+            world
+                .insert(entity, Transform::from_translation(translation))
+                .unwrap();
+        });
+    }
+
+    fn local(editor: &Editor, id: u64) -> Transform {
+        *editor
+            .world
+            .get::<Transform>(history::find(&editor.world, id).unwrap())
+            .unwrap()
+    }
+
+    fn near(a: Vec3, b: Vec3) -> bool {
+        (a - b).length() < 1e-4
+    }
+
+    #[test]
+    fn a_multi_entity_rotation_is_one_undo_step() {
+        let (mut editor, dir) = editor();
+        let a = editor.create("A", None, None);
+        let b = editor.create("B", None, None);
+        let c = editor.create("C", None, Some(a));
+        place(&mut editor, a, Vec3::new(-1.0, 0.0, 0.0));
+        place(&mut editor, b, Vec3::new(1.0, 0.0, 0.0));
+        place(&mut editor, c, Vec3::new(1.0, 0.0, 0.0));
+        let before = editor.scene_text().unwrap();
+        // C is A's child, at the origin: the pivot is the origin.
+        editor.selection.set_all(&[a, c, b]);
+        let frame = editor.gizmo_frame(1.0).unwrap();
+        assert!(near(frame.pivot, Vec3::ZERO), "{}", frame.pivot);
+
+        let quarter = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        editor.transform_selection(&Delta::Rotate(quarter));
+        assert!(near(
+            local(&editor, a).translation,
+            Vec3::new(0.0, 0.0, 1.0)
+        ));
+        assert!(near(
+            local(&editor, b).translation,
+            Vec3::new(0.0, 0.0, -1.0)
+        ));
+        // C moves with its parent: its own transform does not change.
+        assert_eq!(local(&editor, c).translation, Vec3::new(1.0, 0.0, 0.0));
+        assert!(same_rotation(local(&editor, b).rotation, quarter));
+        assert_eq!(editor.history.undo_label(), Some("Rotate"));
+
+        let after = editor.scene_text().unwrap();
+        editor.undo();
+        assert_eq!(editor.scene_text().unwrap(), before);
+        editor.redo();
+        assert_eq!(editor.scene_text().unwrap(), after);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_handle_drag_is_one_undo_step_and_escape_cancels() {
+        let (mut editor, dir) = editor();
+        let a = editor.create("A", None, None);
+        let b = editor.create("B", None, None);
+        place(&mut editor, b, Vec3::new(2.0, 0.0, 0.0));
+        editor.selection.set_all(&[a, b]);
+        let frame = editor.gizmo_frame(1.0).unwrap();
+        let view = gizmo::View {
+            forward: Vec3::NEG_Z,
+            right: Vec3::X,
+            up: Vec3::Y,
+        };
+        let ray = |x: f32| Ray {
+            origin: Vec3::new(x, 0.0, 10.0),
+            direction: Vec3::NEG_Z,
+        };
+        let undo_steps = |editor: &mut Editor| {
+            let mut steps = 0;
+            while editor.history.undo_label().is_some() {
+                editor.undo();
+                steps += 1;
+            }
+            steps
+        };
+
+        editor.begin_drag(Handle::Axis(0), frame, view, ray(1.0));
+        for step in 1..=5 {
+            editor.continue_drag(&ray(1.0 + step as f32 * 0.3), true);
+        }
+        editor.end_drag();
+        // 1.5 snaps to 1.5; both move by it, in one step.
+        assert_eq!(local(&editor, a).translation, Vec3::new(1.5, 0.0, 0.0));
+        assert_eq!(local(&editor, b).translation, Vec3::new(3.5, 0.0, 0.0));
+        assert_eq!(editor.history.undo_label(), Some("Move"));
+        editor.undo();
+        assert_eq!(local(&editor, a).translation, Vec3::ZERO);
+        assert_eq!(local(&editor, b).translation, Vec3::new(2.0, 0.0, 0.0));
+        editor.redo();
+
+        // A cancelled drag leaves nothing behind.
+        editor.begin_drag(Handle::Axis(0), frame, view, ray(1.0));
+        editor.continue_drag(&ray(4.0), false);
+        assert!(editor.is_dragging());
+        editor.cancel_drag();
+        assert!(!editor.is_dragging());
+        assert_eq!(local(&editor, a).translation, Vec3::new(1.5, 0.0, 0.0));
+        // Redo, then create, create, place: four steps.
+        assert_eq!(undo_steps(&mut editor), 4);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn delete_and_duplicate_act_on_the_whole_selection() {
+        let (mut editor, dir) = editor();
+        let a = editor.create("A", None, None);
+        let child = editor.create("Child", None, Some(a));
+        let b = editor.create("B", None, None);
+        let c = editor.create("C", None, None);
+        editor.selection.set_all(&[a, child, b]);
+
+        editor.duplicate(editor.selection.ids().to_vec().as_slice());
+        assert_eq!(editor.world.len(), 7, "A, its child and B are copied");
+        let copies = editor.selection.ids().to_vec();
+        assert_eq!(copies.len(), 2, "the copies of A and B are selected");
+        assert!(copies.iter().all(|id| ![a, child, b, c].contains(id)));
+        assert_eq!(editor.history.undo_label(), Some("Duplicate 2 entities"));
+
+        editor.selection.set_all(&[a, b]);
+        editor.delete(&[a, b]);
+        assert!(editor.selection.is_empty());
+        assert_eq!(editor.world.len(), 4, "A, its child and B are gone");
+        assert!(history::find(&editor.world, c).is_some());
+        editor.undo();
+        assert_eq!(editor.world.len(), 7);
+        let child_entity = history::find(&editor.world, child).unwrap();
+        assert_eq!(
+            editor.world.get::<Parent>(child_entity).map(Parent::get),
+            history::find(&editor.world, a)
+        );
+
+        editor.reparent(&[b, c], Some(a));
+        assert!(
+            editor
+                .world
+                .has::<Parent>(history::find(&editor.world, c).unwrap())
+        );
+        editor.undo();
+        assert!(
+            !editor
+                .world
+                .has::<Parent>(history::find(&editor.world, c).unwrap())
+        );
+
+        // The copy of B has its name too.
+        assert!(editor.select_names(&["B", "C"]).is_ok());
+        assert_eq!(editor.selection.len(), 3);
+        assert_eq!(editor.selection.ids()[0], b);
+        assert_eq!(editor.selection.primary(), Some(c));
+        assert!(editor.select_names(&["nobody"]).is_err());
+        editor.select_all();
+        assert_eq!(editor.selection.len(), 7);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Runs one frame of the interface with `events`.
+    fn frame(editor: &mut Editor, ctx: &egui::Context, models: &Models, events: Vec<egui::Event>) {
+        let info = FrameInfo {
+            models,
+            dt: 1.0 / 60.0,
+            stats: String::new(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 720.0),
+            )),
+            events,
+            ..egui::RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| editor.ui(ui, &info));
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn dragging_a_handle_with_the_pointer_moves_the_selection() {
+        let (mut editor, dir) = editor();
+        let a = editor.create("A", None, None);
+        let b = editor.create("B", None, None);
+        place(&mut editor, b, Vec3::new(2.0, 0.0, 0.0));
+        editor.selection.set_all(&[a, b]);
+        let models = Models::new(dir.clone());
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            frame(&mut editor, &ctx, &models, Vec::new());
+        }
+        // Every mode lays its handles out.
+        for mode in [Mode::Rotate, Mode::Scale, Mode::Translate] {
+            editor.gizmo.mode = mode;
+            let (_, handles) = editor.handles(&editor.camera, editor.viewport_rect);
+            assert!(handles.len() >= 4, "{mode:?}: {}", handles.len());
+        }
+        let (_, handles) = editor.handles(&editor.camera, editor.viewport_rect);
+        let x_axis = handles
+            .iter()
+            .find(|h| h.handle == Handle::Axis(0))
+            .expect("the X axis is visible");
+        let gizmo::Shape::Segment([start, end]) = x_axis.shapes[0] else {
+            panic!("{:?}", x_axis.shapes);
+        };
+        let grab = start + (end - start) * 0.5;
+        let along = (end - start).normalized();
+        let pointer = |pos: egui::Pos2, pressed: Option<bool>| match pressed {
+            None => egui::Event::PointerMoved(pos),
+            Some(pressed) => egui::Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            },
+        };
+        frame(&mut editor, &ctx, &models, vec![pointer(grab, None)]);
+        frame(&mut editor, &ctx, &models, vec![pointer(grab, Some(true))]);
+        for step in 1..=4 {
+            let pos = grab + along * (15.0 * step as f32);
+            frame(&mut editor, &ctx, &models, vec![pointer(pos, None)]);
+        }
+        assert!(editor.is_dragging());
+        let end_pos = grab + along * 60.0;
+        frame(
+            &mut editor,
+            &ctx,
+            &models,
+            vec![pointer(end_pos, Some(false))],
+        );
+        assert!(!editor.is_dragging());
+
+        let (ta, tb) = (local(&editor, a).translation, local(&editor, b).translation);
+        assert!(ta.x > 0.1, "A moved along X: {ta}");
+        assert!(near(tb - ta, Vec3::new(2.0, 0.0, 0.0)), "{ta} {tb}");
+        assert_eq!((ta.y, ta.z), (0.0, 0.0));
+        assert_eq!(editor.history.undo_label(), Some("Move"));
+        editor.undo();
+        assert_eq!(local(&editor, a).translation, Vec3::ZERO);
         let _ = std::fs::remove_dir_all(dir);
     }
 

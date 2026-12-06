@@ -158,7 +158,10 @@ None. `CommandList` gains `set_scissor`, which only backends implement.
 
 ## Unresolved questions
 
-- Gizmos for moving, rotating and scaling in the viewport.
+- Gizmos for moving, rotating and scaling in the viewport. (Resolved after
+  M5: the editor draws them with egui's painter over the viewport, and
+  changes the selection through the same undo history; see the
+  development log.)
 - How games add their own systems to play-in-editor: probably a plugin
   interface, together with scripting in M5.
 - Asset IDs that survive moving a file, with the asset server that hot-reload

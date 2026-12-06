@@ -193,6 +193,8 @@ jobs:
         run: |
           xvfb-run -a cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
+          # Moves and turns two crates with the handles' code, checks undo and redo, and shows the handles.
+          cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --select "Crate 1,Crate 2" --translate 0,0.5,0 --rotate y,30 --scale 1.2,1.2,1.2 --save target/image-tests/edited.scene.ron --screenshot target/image-tests/editor-handles.png
       - name: Demo game, validation-clean
         run: |
           xvfb-run -a cargo run -p tessaly_demo --locked -- --frames 120
@@ -231,6 +233,7 @@ jobs:
         run: |
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --frames 120
           cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --screenshot target/image-tests/editor.png
+          cargo run -p tessaly_editor --locked -- apps/editor/demo --open scenes/demo.scene.ron --select "Crate 1,Crate 2" --translate 0,0.5,0 --rotate y,30 --scale 1.2,1.2,1.2 --save target/image-tests/edited.scene.ron --screenshot target/image-tests/editor-handles.png
       - name: Demo game
         run: |
           cargo run -p tessaly_demo --locked -- --frames 120

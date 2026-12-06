@@ -99,6 +99,13 @@ Upgrading from 0.1: see the migration guide,
   redo, `.scene.ron` files, and Play, which runs physics on a copy of the
   scene. `--screenshot` draws it offscreen into a PNG. A demo project is in
   `apps/editor/demo`.
+- Editor: transform handles in the viewport that move (W), rotate (E) and
+  scale (R) the selection along an axis, in a plane or freely, in world or
+  local axes (X), snapping with Ctrl or the Snap button; Esc cancels a drag.
+  Multiple selection with Ctrl- and Shift-click, box selection and Ctrl+A;
+  the handles, Duplicate and Delete act on the whole selection, and each
+  drag is one undo step. `--select`, `--translate`, `--rotate`, `--scale`
+  and `--save` script an edit and check its undo and redo without a window.
 - `tessaly_render::model`: a `Model` component (`tessaly::Model`) that
   names a glTF file, a cooked scene or a built-in shape, and `Models`,
   which loads them for the entities that use them, with bounds and picking.
