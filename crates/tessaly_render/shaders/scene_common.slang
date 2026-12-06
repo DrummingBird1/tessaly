@@ -85,14 +85,59 @@ struct Push
 };
 [[vk::push_constant]] ConstantBuffer<Push> pc;
 
+// The frame and material data are the same for every pixel of a draw. On
+// Direct3D 12 they are read as constant buffers when they fit: reading them
+// from a raw buffer view made NVIDIA's driver load them for every pixel,
+// which made Sponza's scene pass about 12% slower than on Vulkan.
 FrameData frame_data()
 {
+#if defined(TESSALY_TARGET_DXIL)
+    if (in_uniform_window(pc.frame_offset, 512))
+    {
+        uint buffer = pc.frame_buffer;
+        uint offset = pc.frame_offset;
+        FrameData frame;
+        [ForceUnroll]
+        for (uint i = 0; i < 4; i++)
+            frame.view_projection[i] = uniform_row(buffer, offset + i * 16);
+        frame.camera_position = uniform_row(buffer, offset + 64);
+        frame.sun_direction = uniform_row(buffer, offset + 80);
+        frame.sun_radiance = uniform_row(buffer, offset + 96);
+        frame.sky_color = uniform_row(buffer, offset + 112);
+        frame.ground_color = uniform_row(buffer, offset + 128);
+        frame.camera_forward = uniform_row(buffer, offset + 144);
+        frame.cascade_splits = uniform_row(buffer, offset + 160);
+        frame.cascade_texels = uniform_row(buffer, offset + 176);
+        frame.shadow_params = uniform_row(buffer, offset + 192);
+        [ForceUnroll]
+        for (uint i = 0; i < CASCADES * 4; i++)
+            frame.cascades[i] = uniform_row(buffer, offset + 208 + i * 16);
+        frame.cluster_params = uniform_row(buffer, offset + 464);
+        frame.cluster_screen = uniform_row(buffer, offset + 480);
+        frame.cluster_info = asuint(uniform_row(buffer, offset + 496));
+        return frame;
+    }
+#endif
     return g_buffers[pc.frame_buffer].Load<FrameData>(pc.frame_offset);
 }
 
 Material material()
 {
-    return g_buffers[pc.material_buffer].Load<Material>(pc.material_index * 80);
+    uint offset = pc.material_index * 80;
+#if defined(TESSALY_TARGET_DXIL)
+    if (in_uniform_window(offset, 80))
+    {
+        uint buffer = pc.material_buffer;
+        Material m;
+        m.base_color = uniform_row(buffer, offset);
+        m.emissive_normal_scale = uniform_row(buffer, offset + 16);
+        m.params = uniform_row(buffer, offset + 32);
+        m.textures0 = asuint(uniform_row(buffer, offset + 48));
+        m.textures1 = asuint(uniform_row(buffer, offset + 64));
+        return m;
+    }
+#endif
+    return g_buffers[pc.material_buffer].Load<Material>(offset);
 }
 
 float4 transform(float4 columns[4], float4 v)
@@ -100,11 +145,19 @@ float4 transform(float4 columns[4], float4 v)
     return columns[0] * v.x + columns[1] * v.y + columns[2] * v.z + columns[3] * v.w;
 }
 
-float4 cascade_transform(FrameData frame, uint cascade, float4 v)
+// Transforms `v` to the clip space of shadow cascade `cascade`. The matrix
+// is read from the frame data here, not from `FrameData::cascades`: indexing
+// that array made every pixel load all four matrices, 64 values, and on
+// Direct3D 12 those loads cost more than on Vulkan. It is read through
+// `g_buffers` on every backend, as the cascade differs between pixels: on
+// Direct3D 12, reading the constant buffer view at such an address lost the
+// device on WARP.
+float4 cascade_transform(uint cascade, float4 v)
 {
-    uint c = cascade * 4;
-    return frame.cascades[c] * v.x + frame.cascades[c + 1] * v.y + frame.cascades[c + 2] * v.z
-        + frame.cascades[c + 3] * v.w;
+    ByteAddressBuffer frame = g_buffers[pc.frame_buffer];
+    uint offset = pc.frame_offset + 208 + cascade * 64;
+    return frame.Load<float4>(offset) * v.x + frame.Load<float4>(offset + 16) * v.y
+        + frame.Load<float4>(offset + 32) * v.z + frame.Load<float4>(offset + 48) * v.w;
 }
 
 float4 sample_or(uint texture, float2 uv, float4 fallback)

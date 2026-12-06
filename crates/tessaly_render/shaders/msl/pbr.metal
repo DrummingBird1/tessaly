@@ -254,34 +254,34 @@ struct Material_0
 
 Material_0 material_0(KernelContext_0 thread* kernelContext_1)
 {
+    uint offset_0 = kernelContext_1->pc_0->material_index_0 * 80U;
     uint32_t device* _S163 = (&kernelContext_1->g_bindless_0->buffers_0)->data_2[kernelContext_1->pc_0->material_buffer_0];
-    uint _S164 = kernelContext_1->pc_0->material_index_0 * 80U;
-    float _S165 = as_type<float>(_S163[(_S164)>>2]);
-    float _S166 = as_type<float>(_S163[(_S164 + 4U)>>2]);
-    float _S167 = as_type<float>(_S163[(_S164 + 8U)>>2]);
-    float _S168 = as_type<float>(_S163[(_S164 + 12U)>>2]);
-    float4 _S169 = float4(_S165, _S166, _S167, _S168);
-    float _S170 = as_type<float>(_S163[(_S164 + 16U)>>2]);
-    float _S171 = as_type<float>(_S163[(_S164 + 20U)>>2]);
-    float _S172 = as_type<float>(_S163[(_S164 + 24U)>>2]);
-    float _S173 = as_type<float>(_S163[(_S164 + 28U)>>2]);
-    float4 _S174 = float4(_S170, _S171, _S172, _S173);
-    float _S175 = as_type<float>(_S163[(_S164 + 32U)>>2]);
-    float _S176 = as_type<float>(_S163[(_S164 + 36U)>>2]);
-    float _S177 = as_type<float>(_S163[(_S164 + 40U)>>2]);
-    float _S178 = as_type<float>(_S163[(_S164 + 44U)>>2]);
-    float4 _S179 = float4(_S175, _S176, _S177, _S178);
-    uint _S180 = as_type<uint>(_S163[(_S164 + 48U)>>2]);
-    uint _S181 = as_type<uint>(_S163[(_S164 + 52U)>>2]);
-    uint _S182 = as_type<uint>(_S163[(_S164 + 56U)>>2]);
-    uint _S183 = as_type<uint>(_S163[(_S164 + 60U)>>2]);
-    uint4 _S184 = uint4(_S180, _S181, _S182, _S183);
-    uint _S185 = as_type<uint>(_S163[(_S164 + 64U)>>2]);
-    uint _S186 = as_type<uint>(_S163[(_S164 + 68U)>>2]);
-    uint _S187 = as_type<uint>(_S163[(_S164 + 72U)>>2]);
-    uint _S188 = as_type<uint>(_S163[(_S164 + 76U)>>2]);
-    Material_0 _S189 = { _S169, _S174, _S179, _S184, uint4(_S185, _S186, _S187, _S188) };
-    return _S189;
+    float _S164 = as_type<float>(_S163[(offset_0)>>2]);
+    float _S165 = as_type<float>(_S163[(offset_0 + 4U)>>2]);
+    float _S166 = as_type<float>(_S163[(offset_0 + 8U)>>2]);
+    float _S167 = as_type<float>(_S163[(offset_0 + 12U)>>2]);
+    float4 _S168 = float4(_S164, _S165, _S166, _S167);
+    float _S169 = as_type<float>(_S163[(offset_0 + 16U)>>2]);
+    float _S170 = as_type<float>(_S163[(offset_0 + 20U)>>2]);
+    float _S171 = as_type<float>(_S163[(offset_0 + 24U)>>2]);
+    float _S172 = as_type<float>(_S163[(offset_0 + 28U)>>2]);
+    float4 _S173 = float4(_S169, _S170, _S171, _S172);
+    float _S174 = as_type<float>(_S163[(offset_0 + 32U)>>2]);
+    float _S175 = as_type<float>(_S163[(offset_0 + 36U)>>2]);
+    float _S176 = as_type<float>(_S163[(offset_0 + 40U)>>2]);
+    float _S177 = as_type<float>(_S163[(offset_0 + 44U)>>2]);
+    float4 _S178 = float4(_S174, _S175, _S176, _S177);
+    uint _S179 = as_type<uint>(_S163[(offset_0 + 48U)>>2]);
+    uint _S180 = as_type<uint>(_S163[(offset_0 + 52U)>>2]);
+    uint _S181 = as_type<uint>(_S163[(offset_0 + 56U)>>2]);
+    uint _S182 = as_type<uint>(_S163[(offset_0 + 60U)>>2]);
+    uint4 _S183 = uint4(_S179, _S180, _S181, _S182);
+    uint _S184 = as_type<uint>(_S163[(offset_0 + 64U)>>2]);
+    uint _S185 = as_type<uint>(_S163[(offset_0 + 68U)>>2]);
+    uint _S186 = as_type<uint>(_S163[(offset_0 + 72U)>>2]);
+    uint _S187 = as_type<uint>(_S163[(offset_0 + 76U)>>2]);
+    Material_0 _S188 = { _S168, _S173, _S178, _S183, uint4(_S184, _S185, _S186, _S187) };
+    return _S188;
 }
 
 float4 sample_texture_0(uint texture_0, uint sampler_1, float2 uv_0, KernelContext_0 thread* kernelContext_2)
@@ -295,66 +295,180 @@ float4 sample_or_0(uint texture_1, float2 uv_1, float4 fallback_0, KernelContext
     {
         return fallback_0;
     }
-    float4 _S190 = sample_texture_0(texture_1, kernelContext_3->pc_0->sampler_0, uv_1, kernelContext_3);
-    return _S190;
+    float4 _S189 = sample_texture_0(texture_1, kernelContext_3->pc_0->sampler_0, uv_1, kernelContext_3);
+    return _S189;
 }
 
-float4 cascade_transform_0(const FrameData_0 thread* frame_0, uint cascade_0, float4 v_1)
+float4 cascade_transform_0(uint cascade_0, float4 v_1, KernelContext_0 thread* kernelContext_4)
 {
-    uint c_0 = cascade_0 * 4U;
-    return frame_0->cascades_0[c_0] * float4(v_1.x)  + frame_0->cascades_0[c_0 + 1U] * float4(v_1.y)  + frame_0->cascades_0[c_0 + 2U] * float4(v_1.z)  + frame_0->cascades_0[c_0 + 3U] * float4(v_1.w) ;
+    uint32_t device* _S190 = (&kernelContext_4->g_bindless_0->buffers_0)->data_2[kernelContext_4->pc_0->frame_buffer_0];
+    uint offset_1 = kernelContext_4->pc_0->frame_offset_0 + 208U + cascade_0 * 64U;
+    float _S191 = as_type<float>(_S190[(offset_1)>>2]);
+    float _S192 = as_type<float>(_S190[(offset_1 + 4U)>>2]);
+    float _S193 = as_type<float>(_S190[(offset_1 + 8U)>>2]);
+    float _S194 = as_type<float>(_S190[(offset_1 + 12U)>>2]);
+    float4 _S195 = float4(_S191, _S192, _S193, _S194) * float4(v_1.x) ;
+    uint _S196 = offset_1 + 16U;
+    float _S197 = as_type<float>(_S190[(_S196)>>2]);
+    float _S198 = as_type<float>(_S190[(_S196 + 4U)>>2]);
+    float _S199 = as_type<float>(_S190[(_S196 + 8U)>>2]);
+    float _S200 = as_type<float>(_S190[(_S196 + 12U)>>2]);
+    float4 _S201 = _S195 + float4(_S197, _S198, _S199, _S200) * float4(v_1.y) ;
+    uint _S202 = offset_1 + 32U;
+    float _S203 = as_type<float>(_S190[(_S202)>>2]);
+    float _S204 = as_type<float>(_S190[(_S202 + 4U)>>2]);
+    float _S205 = as_type<float>(_S190[(_S202 + 8U)>>2]);
+    float _S206 = as_type<float>(_S190[(_S202 + 12U)>>2]);
+    float4 _S207 = _S201 + float4(_S203, _S204, _S205, _S206) * float4(v_1.z) ;
+    uint _S208 = offset_1 + 48U;
+    float _S209 = as_type<float>(_S190[(_S208)>>2]);
+    float _S210 = as_type<float>(_S190[(_S208 + 4U)>>2]);
+    float _S211 = as_type<float>(_S190[(_S208 + 8U)>>2]);
+    float _S212 = as_type<float>(_S190[(_S208 + 12U)>>2]);
+    return _S207 + float4(_S209, _S210, _S211, _S212) * float4(v_1.w) ;
 }
 
-float sun_shadow_0(const FrameData_0 thread* frame_1, float3 position_0, float3 normal_0, KernelContext_0 thread* kernelContext_4)
+float sun_shadow_0(const FrameData_0 thread* frame_0, float3 position_0, float3 normal_0, KernelContext_0 thread* kernelContext_5)
 {
+    int y_0;
+    float texel_size_0;
     uint cascade_1;
-    if((kernelContext_4->pc_0->extra0_0) == 4294967295U)
+    if((kernelContext_5->pc_0->extra0_0) == 4294967295U)
     {
         return 1.0f;
     }
-    float _S191 = dot(position_0 - frame_1->camera_position_0.xyz, frame_1->camera_forward_0.xyz);
-    uint i_0 = 0U;
+    float _S213 = dot(position_0 - frame_0->camera_position_0.xyz, frame_0->camera_forward_0.xyz);
     for(;;)
     {
-        if(i_0 < 4U)
+        for(;;)
         {
-        }
-        else
-        {
-            cascade_1 = 4U;
+            for(;;)
+            {
+                if(_S213 < frame_0->cascade_splits_0.x)
+                {
+                    y_0 = int(0);
+                    texel_size_0 = frame_0->cascade_texels_0.x;
+                    break;
+                }
+                y_0 = int(2);
+                break;
+            }
+            if(y_0 != int(2))
+            {
+                break;
+            }
+            y_0 = int(1);
             break;
         }
-        if(_S191 < frame_1->cascade_splits_0[i_0])
+        if(y_0 != int(1))
         {
-            cascade_1 = i_0;
+            cascade_1 = 0U;
             break;
         }
-        i_0 = i_0 + 1U;
+        for(;;)
+        {
+            for(;;)
+            {
+                if(_S213 < frame_0->cascade_splits_0.y)
+                {
+                    y_0 = int(0);
+                    cascade_1 = 1U;
+                    texel_size_0 = frame_0->cascade_texels_0.y;
+                    break;
+                }
+                y_0 = int(2);
+                cascade_1 = 0U;
+                break;
+            }
+            if(y_0 != int(2))
+            {
+                break;
+            }
+            y_0 = int(1);
+            break;
+        }
+        if(y_0 != int(1))
+        {
+            break;
+        }
+        for(;;)
+        {
+            for(;;)
+            {
+                if(_S213 < frame_0->cascade_splits_0.z)
+                {
+                    y_0 = int(0);
+                    cascade_1 = 2U;
+                    texel_size_0 = frame_0->cascade_texels_0.z;
+                    break;
+                }
+                y_0 = int(2);
+                break;
+            }
+            if(y_0 != int(2))
+            {
+                break;
+            }
+            y_0 = int(1);
+            break;
+        }
+        if(y_0 != int(1))
+        {
+            break;
+        }
+        for(;;)
+        {
+            for(;;)
+            {
+                if(_S213 < frame_0->cascade_splits_0.w)
+                {
+                    y_0 = int(0);
+                    cascade_1 = 3U;
+                    texel_size_0 = frame_0->cascade_texels_0.w;
+                    break;
+                }
+                y_0 = int(2);
+                break;
+            }
+            if(y_0 != int(2))
+            {
+                break;
+            }
+            y_0 = int(1);
+            break;
+        }
+        if(y_0 != int(1))
+        {
+            break;
+        }
+        cascade_1 = 4U;
+        texel_size_0 = 0.0f;
+        break;
     }
     if(cascade_1 == 4U)
     {
         return 1.0f;
     }
-    float4 _S192 = frame_1->shadow_params_0;
-    float4 _S193 = cascade_transform_0(frame_1, cascade_1, float4(position_0 + normal_0 * float3((frame_1->shadow_params_0.z * frame_1->cascade_texels_0[cascade_1])) , 1.0f));
-    float3 ndc_0 = _S193.xyz / float3(_S193.w) ;
-    float _S194 = ndc_0.z;
-    if(_S194 >= 1.0f)
+    float4 _S214 = frame_0->shadow_params_0;
+    float4 _S215 = cascade_transform_0(cascade_1, float4(position_0 + normal_0 * float3((frame_0->shadow_params_0.z * texel_size_0)) , 1.0f), kernelContext_5);
+    float3 ndc_0 = _S215.xyz / float3(_S215.w) ;
+    float _S216 = ndc_0.z;
+    if(_S216 >= 1.0f)
     {
         return 1.0f;
     }
-    float _S195 = _S194 - _S192.y;
-    float inv_size_0 = _S192.x;
-    float2 _S196 = float2(0.25f) ;
-    float _S197 = 2.0f * inv_size_0;
-    float2 _S198 = float2(0.5f) ;
-    texture2d<float, access::sample> _S199 = (&kernelContext_4->g_bindless_0->textures_0)->data_0[kernelContext_4->pc_0->extra0_0];
-    sampler _S200 = (&kernelContext_4->g_bindless_0->samplers_0)->data_1[kernelContext_4->pc_0->extra1_0];
-    float2 _S201 = float2(inv_size_0) ;
-    float2 texel_0 = (clamp(float2(ndc_0.x, - ndc_0.y) * _S196 + _S196, float2(_S197) , float2((0.5f - _S197)) ) + float2(float(cascade_1 & 1U), float(cascade_1 >> 1U)) * _S198) / _S201 - _S198;
+    float _S217 = _S216 - _S214.y;
+    float inv_size_0 = _S214.x;
+    float2 _S218 = float2(0.25f) ;
+    float _S219 = 2.0f * inv_size_0;
+    float2 _S220 = float2(0.5f) ;
+    texture2d<float, access::sample> _S221 = (&kernelContext_5->g_bindless_0->textures_0)->data_0[kernelContext_5->pc_0->extra0_0];
+    sampler _S222 = (&kernelContext_5->g_bindless_0->samplers_0)->data_1[kernelContext_5->pc_0->extra1_0];
+    float2 _S223 = float2(inv_size_0) ;
+    float2 texel_0 = (clamp(float2(ndc_0.x, - ndc_0.y) * _S218 + _S218, float2(_S219) , float2((0.5f - _S219)) ) + float2(float(cascade_1 & 1U), float(cascade_1 >> 1U)) * _S220) / _S223 - _S220;
     float2 base_0 = floor(texel_0);
-    float2 _S202 = texel_0 - base_0;
-    int y_0 = int(-1);
+    float2 _S224 = texel_0 - base_0;
+    y_0 = int(-1);
     float lit_0 = 0.0f;
     for(;;)
     {
@@ -375,10 +489,10 @@ float sun_shadow_0(const FrameData_0 thread* frame_1, float3 position_0, float3 
             {
                 break;
             }
-            float4 _S203 = ((_S199).gather((_S200), ((base_0 + float2(float(x_0), float(y_0)) + float2(1.0f) ) * _S201), int2(0), metal::component((int(0)))));
-            float4 pass_0 = step(float4(_S195) , _S203);
-            float _S204 = _S202.x;
-            float lit_1 = lit_0 + mix(mix(pass_0.w, pass_0.z, _S204), mix(pass_0.x, pass_0.y, _S204), _S202.y);
+            float4 _S225 = ((_S221).gather((_S222), ((base_0 + float2(float(x_0), float(y_0)) + float2(1.0f) ) * _S223), int2(0), metal::component((int(0)))));
+            float4 pass_0 = step(float4(_S217) , _S225);
+            float _S226 = _S224.x;
+            float lit_1 = lit_0 + mix(mix(pass_0.w, pass_0.z, _S226), mix(pass_0.x, pass_0.y, _S226), _S224.y);
             x_0 = x_0 + int(1);
             lit_0 = lit_1;
         }
@@ -402,8 +516,8 @@ float distribution_ggx_0(float n_dot_h_0, float alpha_0)
 float visibility_smith_0(float n_dot_l_0, float n_dot_v_0, float alpha_1)
 {
     float a2_1 = alpha_1 * alpha_1;
-    float _S205 = 1.0f - a2_1;
-    return 0.5f / max(n_dot_l_0 * sqrt(n_dot_v_0 * n_dot_v_0 * _S205 + a2_1) + n_dot_v_0 * sqrt(n_dot_l_0 * n_dot_l_0 * _S205 + a2_1), 0.00000999999974738f);
+    float _S227 = 1.0f - a2_1;
+    return 0.5f / max(n_dot_l_0 * sqrt(n_dot_v_0 * n_dot_v_0 * _S227 + a2_1) + n_dot_v_0 * sqrt(n_dot_l_0 * n_dot_l_0 * _S227 + a2_1), 0.00000999999974738f);
 }
 
 float3 brdf_0(float3 n_0, float3 v_2, float3 l_0, float n_dot_v_1, float3 f0_1, float3 diffuse_color_0, float alpha_2)
@@ -418,10 +532,10 @@ float3 brdf_0(float3 n_0, float3 v_2, float3 l_0, float n_dot_v_1, float3 f0_1, 
     return ((float3(1.0f)  - f_0) * diffuse_color_0 / float3(3.14159274101257324f)  + f_0 * float3(distribution_ggx_0(saturate(dot(n_0, h_0)), alpha_2))  * float3(visibility_smith_0(n_dot_l_1, n_dot_v_1, alpha_2)) ) * float3(n_dot_l_1) ;
 }
 
-uint cluster_index_0(const FrameData_0 thread* frame_2, float2 pixel_0, float view_depth_0)
+uint cluster_index_0(const FrameData_0 thread* frame_1, float2 pixel_0, float view_depth_0)
 {
-    uint2 tile_0 = min(uint2(pixel_0 / frame_2->cluster_screen_0.xy * float2(16.0f, 9.0f)), uint2(15U, 8U));
-    return (uint(clamp(floor(log(max(view_depth_0, 9.99999997475242708e-07f) / frame_2->cluster_params_0.w) * frame_2->cluster_params_0.z), 0.0f, 23.0f)) * 9U + tile_0.y) * 16U + tile_0.x;
+    uint2 tile_0 = min(uint2(pixel_0 / frame_1->cluster_screen_0.xy * float2(16.0f, 9.0f)), uint2(15U, 8U));
+    return (uint(clamp(floor(log(max(view_depth_0, 9.99999997475242708e-07f) / frame_1->cluster_params_0.w) * frame_1->cluster_params_0.z), 0.0f, 23.0f)) * 9U + tile_0.y) * 16U + tile_0.x;
 }
 
 struct Light_0
@@ -432,38 +546,38 @@ struct Light_0
     float4 view_position_offset_0;
 };
 
-Light_0 load_light_0(const FrameData_0 thread* frame_3, uint index_0, KernelContext_0 thread* kernelContext_5)
+Light_0 load_light_0(const FrameData_0 thread* frame_2, uint index_0, KernelContext_0 thread* kernelContext_6)
 {
-    uint32_t device* _S206 = (&kernelContext_5->g_bindless_0->buffers_0)->data_2[frame_3->cluster_info_0.x];
-    uint _S207 = frame_3->cluster_info_0.y + index_0 * 64U;
-    float _S208 = as_type<float>(_S206[(_S207)>>2]);
-    float _S209 = as_type<float>(_S206[(_S207 + 4U)>>2]);
-    float _S210 = as_type<float>(_S206[(_S207 + 8U)>>2]);
-    float _S211 = as_type<float>(_S206[(_S207 + 12U)>>2]);
-    float4 _S212 = float4(_S208, _S209, _S210, _S211);
-    float _S213 = as_type<float>(_S206[(_S207 + 16U)>>2]);
-    float _S214 = as_type<float>(_S206[(_S207 + 20U)>>2]);
-    float _S215 = as_type<float>(_S206[(_S207 + 24U)>>2]);
-    float _S216 = as_type<float>(_S206[(_S207 + 28U)>>2]);
-    float4 _S217 = float4(_S213, _S214, _S215, _S216);
-    float _S218 = as_type<float>(_S206[(_S207 + 32U)>>2]);
-    float _S219 = as_type<float>(_S206[(_S207 + 36U)>>2]);
-    float _S220 = as_type<float>(_S206[(_S207 + 40U)>>2]);
-    float _S221 = as_type<float>(_S206[(_S207 + 44U)>>2]);
-    float4 _S222 = float4(_S218, _S219, _S220, _S221);
-    float _S223 = as_type<float>(_S206[(_S207 + 48U)>>2]);
-    float _S224 = as_type<float>(_S206[(_S207 + 52U)>>2]);
-    float _S225 = as_type<float>(_S206[(_S207 + 56U)>>2]);
-    float _S226 = as_type<float>(_S206[(_S207 + 60U)>>2]);
-    Light_0 _S227 = { _S212, _S217, _S222, float4(_S223, _S224, _S225, _S226) };
-    return _S227;
+    uint32_t device* _S228 = (&kernelContext_6->g_bindless_0->buffers_0)->data_2[frame_2->cluster_info_0.x];
+    uint _S229 = frame_2->cluster_info_0.y + index_0 * 64U;
+    float _S230 = as_type<float>(_S228[(_S229)>>2]);
+    float _S231 = as_type<float>(_S228[(_S229 + 4U)>>2]);
+    float _S232 = as_type<float>(_S228[(_S229 + 8U)>>2]);
+    float _S233 = as_type<float>(_S228[(_S229 + 12U)>>2]);
+    float4 _S234 = float4(_S230, _S231, _S232, _S233);
+    float _S235 = as_type<float>(_S228[(_S229 + 16U)>>2]);
+    float _S236 = as_type<float>(_S228[(_S229 + 20U)>>2]);
+    float _S237 = as_type<float>(_S228[(_S229 + 24U)>>2]);
+    float _S238 = as_type<float>(_S228[(_S229 + 28U)>>2]);
+    float4 _S239 = float4(_S235, _S236, _S237, _S238);
+    float _S240 = as_type<float>(_S228[(_S229 + 32U)>>2]);
+    float _S241 = as_type<float>(_S228[(_S229 + 36U)>>2]);
+    float _S242 = as_type<float>(_S228[(_S229 + 40U)>>2]);
+    float _S243 = as_type<float>(_S228[(_S229 + 44U)>>2]);
+    float4 _S244 = float4(_S240, _S241, _S242, _S243);
+    float _S245 = as_type<float>(_S228[(_S229 + 48U)>>2]);
+    float _S246 = as_type<float>(_S228[(_S229 + 52U)>>2]);
+    float _S247 = as_type<float>(_S228[(_S229 + 56U)>>2]);
+    float _S248 = as_type<float>(_S228[(_S229 + 60U)>>2]);
+    Light_0 _S249 = { _S234, _S239, _S244, float4(_S245, _S246, _S247, _S248) };
+    return _S249;
 }
 
 float3 env_brdf_approx_0(float3 f0_2, float roughness_0, float n_dot_v_2)
 {
     float4 r_0 = float4(roughness_0)  * float4(-1.0f, -0.02749999985098839f, -0.57200002670288086f, 0.02199999988079071f) + float4(1.0f, 0.04250000044703484f, 1.03999996185302734f, -0.03999999910593033f);
-    float _S228 = r_0.x;
-    float2 ab_0 = float2(-1.03999996185302734f, 1.03999996185302734f) * float2((min(_S228 * _S228, exp2(-9.27999973297119141f * n_dot_v_2)) * _S228 + r_0.y))  + r_0.zw;
+    float _S250 = r_0.x;
+    float2 ab_0 = float2(-1.03999996185302734f, 1.03999996185302734f) * float2((min(_S250 * _S250, exp2(-9.27999973297119141f * n_dot_v_2)) * _S250 + r_0.y))  + r_0.zw;
     return f0_2 * float3(ab_0.x)  + float3(ab_0.y) ;
 }
 
@@ -480,39 +594,39 @@ struct pixelInput_0
     float2 uv_2 [[user(TEXCOORD)]];
 };
 
-[[fragment]] pixelOutput_0 fs_main(pixelInput_0 _S229 [[stage_in]], bool front_facing_0 [[front_facing]], float4 position_1 [[position]], Bindless_default_0 constant* g_bindless_1 [[buffer(0)]], Push_natural_0 constant* pc_1 [[buffer(1)]])
+[[fragment]] pixelOutput_0 fs_main(pixelInput_0 _S251 [[stage_in]], bool front_facing_0 [[front_facing]], float4 position_1 [[position]], Bindless_default_0 constant* g_bindless_1 [[buffer(0)]], Push_natural_0 constant* pc_1 [[buffer(1)]])
 {
-    thread KernelContext_0 kernelContext_6;
-    (&kernelContext_6)->g_bindless_0 = g_bindless_1;
-    (&kernelContext_6)->pc_0 = pc_1;
-    FrameData_0 _S230 = frame_data_0(&kernelContext_6);
-    Material_0 _S231 = material_0(&kernelContext_6);
-    float4 _S232 = float4(1.0f, 1.0f, 1.0f, 1.0f);
-    float4 _S233 = sample_or_0(_S231.textures0_0.x, _S229.uv_2, _S232, &kernelContext_6);
-    float4 base_1 = _S231.base_color_0 * _S233;
-    float _S234 = _S231.params_0.w;
-    bool _S235;
-    if(_S234 >= 0.0f)
+    thread KernelContext_0 kernelContext_7;
+    (&kernelContext_7)->g_bindless_0 = g_bindless_1;
+    (&kernelContext_7)->pc_0 = pc_1;
+    FrameData_0 _S252 = frame_data_0(&kernelContext_7);
+    Material_0 _S253 = material_0(&kernelContext_7);
+    float4 _S254 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+    float4 _S255 = sample_or_0(_S253.textures0_0.x, _S251.uv_2, _S254, &kernelContext_7);
+    float4 base_1 = _S253.base_color_0 * _S255;
+    float _S256 = _S253.params_0.w;
+    bool _S257;
+    if(_S256 >= 0.0f)
     {
-        _S235 = (base_1.w) < _S234;
+        _S257 = (base_1.w) < _S256;
     }
     else
     {
-        _S235 = false;
+        _S257 = false;
     }
-    if(_S235)
+    if(_S257)
     {
         discard_fragment();
     }
-    float4 _S236 = sample_or_0(_S231.textures0_0.y, _S229.uv_2, _S232, &kernelContext_6);
-    float metallic_0 = saturate(_S231.params_0.x * _S236.z);
-    float roughness_1 = clamp(_S231.params_0.y * _S236.y, 0.04500000178813934f, 1.0f);
-    float4 _S237 = sample_or_0(_S231.textures0_0.w, _S229.uv_2, _S232, &kernelContext_6);
-    float occlusion_0 = mix(1.0f, _S237.x, _S231.params_0.z);
-    float3 _S238 = _S231.emissive_normal_scale_0.xyz;
-    float4 _S239 = sample_or_0(_S231.textures1_0.x, _S229.uv_2, _S232, &kernelContext_6);
-    float3 emissive_0 = _S238 * _S239.xyz;
-    float3 n_1 = normalize(_S229.normal_1);
+    float4 _S258 = sample_or_0(_S253.textures0_0.y, _S251.uv_2, _S254, &kernelContext_7);
+    float metallic_0 = saturate(_S253.params_0.x * _S258.z);
+    float roughness_1 = clamp(_S253.params_0.y * _S258.y, 0.04500000178813934f, 1.0f);
+    float4 _S259 = sample_or_0(_S253.textures0_0.w, _S251.uv_2, _S254, &kernelContext_7);
+    float occlusion_0 = mix(1.0f, _S259.x, _S253.params_0.z);
+    float3 _S260 = _S253.emissive_normal_scale_0.xyz;
+    float4 _S261 = sample_or_0(_S253.textures1_0.x, _S251.uv_2, _S254, &kernelContext_7);
+    float3 emissive_0 = _S260 * _S261.xyz;
+    float3 n_1 = normalize(_S251.normal_1);
     float3 n_2;
     if(!front_facing_0)
     {
@@ -522,56 +636,56 @@ struct pixelInput_0
     {
         n_2 = n_1;
     }
-    uint _S240 = _S231.textures0_0.z;
+    uint _S262 = _S253.textures0_0.z;
     float3 n_3;
-    if(_S240 != 4294967295U)
+    if(_S262 != 4294967295U)
     {
-        float3 _S241 = _S229.tangent_0.xyz;
-        float3 t_0 = normalize(_S241 - n_2 * float3(dot(n_2, _S241)) );
-        float3 b_0 = cross(n_2, t_0) * float3(_S229.tangent_0.w) ;
-        float4 _S242 = sample_texture_0(_S240, (&kernelContext_6)->pc_0->sampler_0, _S229.uv_2, &kernelContext_6);
+        float3 _S263 = _S251.tangent_0.xyz;
+        float3 t_0 = normalize(_S263 - n_2 * float3(dot(n_2, _S263)) );
+        float3 b_0 = cross(n_2, t_0) * float3(_S251.tangent_0.w) ;
+        float4 _S264 = sample_texture_0(_S262, (&kernelContext_7)->pc_0->sampler_0, _S251.uv_2, &kernelContext_7);
         thread float3 tn_0;
-        tn_0.xy = _S242.xy * float2(2.0f)  - float2(1.0f) ;
+        tn_0.xy = _S264.xy * float2(2.0f)  - float2(1.0f) ;
         tn_0.z = sqrt(saturate(1.0f - dot(tn_0.xy, tn_0.xy)));
-        tn_0.xy = tn_0.xy * float2(_S231.emissive_normal_scale_0.w) ;
+        tn_0.xy = tn_0.xy * float2(_S253.emissive_normal_scale_0.w) ;
         n_3 = normalize(t_0 * float3(tn_0.x)  + b_0 * float3(tn_0.y)  + n_2 * float3(tn_0.z) );
     }
     else
     {
         n_3 = n_2;
     }
-    float3 _S243 = _S230.camera_position_0.xyz;
-    float3 v_3 = normalize(_S243 - _S229.world_position_0);
-    float _S244 = max(dot(n_3, v_3), 0.00009999999747379f);
-    float3 _S245 = base_1.xyz;
-    float3 f0_3 = mix(float3(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), _S245, float3(metallic_0) );
-    float3 diffuse_color_1 = _S245 * float3((1.0f - metallic_0)) ;
+    float3 _S265 = _S252.camera_position_0.xyz;
+    float3 v_3 = normalize(_S265 - _S251.world_position_0);
+    float _S266 = max(dot(n_3, v_3), 0.00009999999747379f);
+    float3 _S267 = base_1.xyz;
+    float3 f0_3 = mix(float3(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), _S267, float3(metallic_0) );
+    float3 diffuse_color_1 = _S267 * float3((1.0f - metallic_0)) ;
     float alpha_3 = roughness_1 * roughness_1;
-    float3 sun_0 = _S230.sun_direction_0.xyz;
-    float3 _S246 = float3(0.0f, 0.0f, 0.0f);
+    float3 sun_0 = _S252.sun_direction_0.xyz;
+    float3 _S268 = float3(0.0f, 0.0f, 0.0f);
     float3 color_0;
     if((dot(n_3, sun_0)) > 0.0f)
     {
-        thread FrameData_0 _S247 = _S230;
-        float _S248 = sun_shadow_0(&_S247, _S229.world_position_0, n_2, &kernelContext_6);
-        color_0 = brdf_0(n_3, v_3, sun_0, _S244, f0_3, diffuse_color_1, alpha_3) * _S230.sun_radiance_0.xyz * float3(_S248) ;
+        thread FrameData_0 _S269 = _S252;
+        float _S270 = sun_shadow_0(&_S269, _S251.world_position_0, n_2, &kernelContext_7);
+        color_0 = brdf_0(n_3, v_3, sun_0, _S266, f0_3, diffuse_color_1, alpha_3) * _S252.sun_radiance_0.xyz * float3(_S270) ;
     }
     else
     {
-        color_0 = _S246;
+        color_0 = _S268;
     }
-    uint32_t device* _S249 = (&(&kernelContext_6)->g_bindless_0->buffers_0)->data_2[_S230.cluster_info_0.w];
+    uint32_t device* _S271 = (&(&kernelContext_7)->g_bindless_0->buffers_0)->data_2[_S252.cluster_info_0.w];
     uint count_0;
     uint base_offset_0;
-    if((_S230.cluster_info_0.z) > 0U)
+    if((_S252.cluster_info_0.z) > 0U)
     {
-        float view_depth_1 = dot(_S229.world_position_0 - _S243, _S230.camera_forward_0.xyz);
-        float2 _S250 = position_1.xy;
-        thread FrameData_0 _S251 = _S230;
-        uint _S252 = cluster_index_0(&_S251, _S250, view_depth_1);
-        uint base_offset_1 = _S252 * 256U;
-        uint _S253 = as_type<uint>(_S249[(uint(int(base_offset_1)))>>2]);
-        count_0 = min(_S253, 63U);
+        float view_depth_1 = dot(_S251.world_position_0 - _S265, _S252.camera_forward_0.xyz);
+        float2 _S272 = position_1.xy;
+        thread FrameData_0 _S273 = _S252;
+        uint _S274 = cluster_index_0(&_S273, _S272, view_depth_1);
+        uint base_offset_1 = _S274 * 256U;
+        uint _S275 = as_type<uint>(_S271[(uint(int(base_offset_1)))>>2]);
+        count_0 = min(_S275, 63U);
         base_offset_0 = base_offset_1;
     }
     else
@@ -579,35 +693,35 @@ struct pixelInput_0
         count_0 = 0U;
         base_offset_0 = 0U;
     }
-    uint i_1 = 0U;
+    uint i_0 = 0U;
     for(;;)
     {
-        if(i_1 < count_0)
+        if(i_0 < count_0)
         {
         }
         else
         {
             break;
         }
-        uint _S254 = as_type<uint>(_S249[(uint(int(base_offset_0 + 4U + i_1 * 4U)))>>2]);
-        thread FrameData_0 _S255 = _S230;
-        Light_0 _S256 = load_light_0(&_S255, _S254, &kernelContext_6);
-        float3 to_light_0 = _S256.position_range_0.xyz - _S229.world_position_0;
-        float _S257 = max(dot(to_light_0, to_light_0), 0.00009999999747379f);
-        float3 l_1 = to_light_0 * float3(rsqrt(_S257)) ;
-        float _S258 = _S256.position_range_0.w;
-        float ratio_0 = _S257 / (_S258 * _S258);
+        uint _S276 = as_type<uint>(_S271[(uint(int(base_offset_0 + 4U + i_0 * 4U)))>>2]);
+        thread FrameData_0 _S277 = _S252;
+        Light_0 _S278 = load_light_0(&_S277, _S276, &kernelContext_7);
+        float3 to_light_0 = _S278.position_range_0.xyz - _S251.world_position_0;
+        float _S279 = max(dot(to_light_0, to_light_0), 0.00009999999747379f);
+        float3 l_1 = to_light_0 * float3(rsqrt(_S279)) ;
+        float _S280 = _S278.position_range_0.w;
+        float ratio_0 = _S279 / (_S280 * _S280);
         float window_0 = saturate(1.0f - ratio_0 * ratio_0);
-        float spot_0 = saturate(dot(- l_1, _S256.direction_scale_0.xyz) * _S256.direction_scale_0.w + _S256.view_position_offset_0.w);
-        float attenuation_0 = window_0 * window_0 * spot_0 * spot_0 / _S257;
+        float spot_0 = saturate(dot(- l_1, _S278.direction_scale_0.xyz) * _S278.direction_scale_0.w + _S278.view_position_offset_0.w);
+        float attenuation_0 = window_0 * window_0 * spot_0 * spot_0 / _S279;
         if(attenuation_0 > 0.0f)
         {
-            color_0 = color_0 + brdf_0(n_3, v_3, l_1, _S244, f0_3, diffuse_color_1, alpha_3) * _S256.radiance_0.xyz * float3(attenuation_0) ;
+            color_0 = color_0 + brdf_0(n_3, v_3, l_1, _S266, f0_3, diffuse_color_1, alpha_3) * _S278.radiance_0.xyz * float3(attenuation_0) ;
         }
-        i_1 = i_1 + 1U;
+        i_0 = i_0 + 1U;
     }
-    pixelOutput_0 _S259 = { float4(color_0 + mix(_S230.ground_color_0.xyz, _S230.sky_color_0.xyz, float3((n_3.y * 0.5f + 0.5f)) ) * (diffuse_color_1 + env_brdf_approx_0(f0_3, roughness_1, _S244)) * float3(occlusion_0)  + emissive_0, base_1.w) };
-    return _S259;
+    pixelOutput_0 _S281 = { float4(color_0 + mix(_S252.ground_color_0.xyz, _S252.sky_color_0.xyz, float3((n_3.y * 0.5f + 0.5f)) ) * (diffuse_color_1 + env_brdf_approx_0(f0_3, roughness_1, _S266)) * float3(occlusion_0)  + emissive_0, base_1.w) };
+    return _S281;
 }
 
 struct vs_main_Result_0
@@ -636,32 +750,32 @@ struct VsOut_0
     float2 uv_5;
 };
 
-[[vertex]] vs_main_Result_0 vs_main(vertexInput_0 _S260 [[stage_in]], Bindless_default_0 constant* g_bindless_2 [[buffer(0)]], Push_natural_0 constant* pc_2 [[buffer(1)]])
+[[vertex]] vs_main_Result_0 vs_main(vertexInput_0 _S282 [[stage_in]], Bindless_default_0 constant* g_bindless_2 [[buffer(0)]], Push_natural_0 constant* pc_2 [[buffer(1)]])
 {
-    thread KernelContext_0 kernelContext_7;
-    (&kernelContext_7)->g_bindless_0 = g_bindless_2;
-    (&kernelContext_7)->pc_0 = pc_2;
-    FrameData_0 _S261 = frame_data_0(&kernelContext_7);
-    float4 world_0 = (((float4(_S260.position_3, 1.0f)) * (matrix<float,int(4),int(4)> ((&kernelContext_7)->pc_0->model_0.data_4[int(0)][int(0)], (&kernelContext_7)->pc_0->model_0.data_4[int(1)][int(0)], (&kernelContext_7)->pc_0->model_0.data_4[int(2)][int(0)], (&kernelContext_7)->pc_0->model_0.data_4[int(3)][int(0)], (&kernelContext_7)->pc_0->model_0.data_4[int(0)][int(1)], (&kernelContext_7)->pc_0->model_0.data_4[int(1)][int(1)], (&kernelContext_7)->pc_0->model_0.data_4[int(2)][int(1)], (&kernelContext_7)->pc_0->model_0.data_4[int(3)][int(1)], (&kernelContext_7)->pc_0->model_0.data_4[int(0)][int(2)], (&kernelContext_7)->pc_0->model_0.data_4[int(1)][int(2)], (&kernelContext_7)->pc_0->model_0.data_4[int(2)][int(2)], (&kernelContext_7)->pc_0->model_0.data_4[int(3)][int(2)], (&kernelContext_7)->pc_0->model_0.data_4[int(0)][int(3)], (&kernelContext_7)->pc_0->model_0.data_4[int(1)][int(3)], (&kernelContext_7)->pc_0->model_0.data_4[int(2)][int(3)], (&kernelContext_7)->pc_0->model_0.data_4[int(3)][int(3)]))));
-    float3 _S262 = float3((&(&kernelContext_7)->pc_0->model_0)->data_4[int(0)][int(0)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(1)][int(0)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(2)][int(0)]);
-    float3 _S263 = float3((&(&kernelContext_7)->pc_0->model_0)->data_4[int(0)][int(1)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(1)][int(1)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(2)][int(1)]);
-    float3 _S264 = float3((&(&kernelContext_7)->pc_0->model_0)->data_4[int(0)][int(2)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(1)][int(2)], (&(&kernelContext_7)->pc_0->model_0)->data_4[int(2)][int(2)]);
-    matrix<float,int(3),int(3)>  linear_part_0 = matrix<float,int(3),int(3)> (_S262, _S263, _S264);
-    matrix<float,int(3),int(3)>  cofactor_0 = matrix<float,int(3),int(3)> (cross(_S263, _S264), cross(_S264, _S262), cross(_S262, _S263));
+    thread KernelContext_0 kernelContext_8;
+    (&kernelContext_8)->g_bindless_0 = g_bindless_2;
+    (&kernelContext_8)->pc_0 = pc_2;
+    FrameData_0 _S283 = frame_data_0(&kernelContext_8);
+    float4 world_0 = (((float4(_S282.position_3, 1.0f)) * (matrix<float,int(4),int(4)> ((&kernelContext_8)->pc_0->model_0.data_4[int(0)][int(0)], (&kernelContext_8)->pc_0->model_0.data_4[int(1)][int(0)], (&kernelContext_8)->pc_0->model_0.data_4[int(2)][int(0)], (&kernelContext_8)->pc_0->model_0.data_4[int(3)][int(0)], (&kernelContext_8)->pc_0->model_0.data_4[int(0)][int(1)], (&kernelContext_8)->pc_0->model_0.data_4[int(1)][int(1)], (&kernelContext_8)->pc_0->model_0.data_4[int(2)][int(1)], (&kernelContext_8)->pc_0->model_0.data_4[int(3)][int(1)], (&kernelContext_8)->pc_0->model_0.data_4[int(0)][int(2)], (&kernelContext_8)->pc_0->model_0.data_4[int(1)][int(2)], (&kernelContext_8)->pc_0->model_0.data_4[int(2)][int(2)], (&kernelContext_8)->pc_0->model_0.data_4[int(3)][int(2)], (&kernelContext_8)->pc_0->model_0.data_4[int(0)][int(3)], (&kernelContext_8)->pc_0->model_0.data_4[int(1)][int(3)], (&kernelContext_8)->pc_0->model_0.data_4[int(2)][int(3)], (&kernelContext_8)->pc_0->model_0.data_4[int(3)][int(3)]))));
+    float3 _S284 = float3((&(&kernelContext_8)->pc_0->model_0)->data_4[int(0)][int(0)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(1)][int(0)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(2)][int(0)]);
+    float3 _S285 = float3((&(&kernelContext_8)->pc_0->model_0)->data_4[int(0)][int(1)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(1)][int(1)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(2)][int(1)]);
+    float3 _S286 = float3((&(&kernelContext_8)->pc_0->model_0)->data_4[int(0)][int(2)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(1)][int(2)], (&(&kernelContext_8)->pc_0->model_0)->data_4[int(2)][int(2)]);
+    matrix<float,int(3),int(3)>  linear_part_0 = matrix<float,int(3),int(3)> (_S284, _S285, _S286);
+    matrix<float,int(3),int(3)>  cofactor_0 = matrix<float,int(3),int(3)> (cross(_S285, _S286), cross(_S286, _S284), cross(_S284, _S285));
     thread VsOut_0 output_1;
-    thread array<float4, int(4)> _S265 = _S261.view_projection_0;
-    float4 _S266 = transform_0(&_S265, world_0);
-    (&output_1)->position_4 = _S266;
+    thread array<float4, int(4)> _S287 = _S283.view_projection_0;
+    float4 _S288 = transform_0(&_S287, world_0);
+    (&output_1)->position_4 = _S288;
     (&output_1)->world_position_2 = world_0.xyz;
-    (&output_1)->normal_4 = (((_S260.normal_3) * (cofactor_0)));
-    (&output_1)->tangent_3 = float4((((_S260.tangent_2.xyz) * (linear_part_0))), _S260.tangent_2.w);
-    (&output_1)->uv_5 = _S260.uv_4;
-    thread vs_main_Result_0 _S267;
-    (&_S267)->position_2 = output_1.position_4;
-    (&_S267)->world_position_1 = output_1.world_position_2;
-    (&_S267)->normal_2 = output_1.normal_4;
-    (&_S267)->tangent_1 = output_1.tangent_3;
-    (&_S267)->uv_3 = output_1.uv_5;
-    return _S267;
+    (&output_1)->normal_4 = (((_S282.normal_3) * (cofactor_0)));
+    (&output_1)->tangent_3 = float4((((_S282.tangent_2.xyz) * (linear_part_0))), _S282.tangent_2.w);
+    (&output_1)->uv_5 = _S282.uv_4;
+    thread vs_main_Result_0 _S289;
+    (&_S289)->position_2 = output_1.position_4;
+    (&_S289)->world_position_1 = output_1.world_position_2;
+    (&_S289)->normal_2 = output_1.normal_4;
+    (&_S289)->tangent_1 = output_1.tangent_3;
+    (&_S289)->uv_3 = output_1.uv_5;
+    return _S289;
 }
 
