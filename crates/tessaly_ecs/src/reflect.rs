@@ -130,10 +130,6 @@ impl Value {
     }
 }
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
-pub type ReflectError = Error;
-
 /// Converts a serializable value to a [`Value`].
 pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value, Error> {
     value.serialize(ValueSerializer)

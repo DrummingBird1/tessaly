@@ -70,7 +70,7 @@ cat > "$app/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>TessalyExamples</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleSupportedPlatforms</key><array><string>$platform</string></array>
     <key>LSRequiresIPhoneOS</key><true/>

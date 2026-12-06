@@ -38,8 +38,6 @@ pub mod text;
 mod ui;
 
 pub use atlas::{ATLAS_SIZE, AtlasGlyph, GlyphAtlas};
-#[allow(deprecated)]
-pub use error::FontError;
 pub use error::{Error, Result};
 pub use font::{DEFAULT_FONT, Font, Fonts};
 pub use text::{Align, PlacedGlyph, TextLayout, TextStyle, layout};

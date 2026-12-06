@@ -36,8 +36,6 @@ use serde::{Deserialize, Serialize};
 use tessaly_ecs::{Entity, GlobalTransform, SceneRegistry, World};
 use tessaly_math::Vec3;
 
-#[allow(deprecated)]
-pub use error::DecodeError;
 pub use error::{Error, Result};
 pub use mixer::{Mixer, VoiceId, VoiceParams};
 pub use sound::{Sound, SoundData};

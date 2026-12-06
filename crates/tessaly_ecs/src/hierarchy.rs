@@ -48,10 +48,6 @@ impl Default for GlobalTransform {
     }
 }
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
-pub type HierarchyError = Error;
-
 impl World {
     /// Makes `parent` the parent of `child`, moving it from its old parent
     /// if it had one.

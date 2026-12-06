@@ -248,9 +248,8 @@ jobs:
 
           ## Downloads
 
-          The editor, Beacons (the demo game), the cooker and, once it is
-          ready, the runtime, for Windows x86_64, Linux x86_64 and macOS on
-          Apple silicon, and Beacons for Android (arm64). \`SHA256SUMS.txt\`
+          The editor, the runtime, Beacons (the demo game) and the cooker,
+          for Windows x86_64, Linux x86_64 and macOS on Apple silicon, and Beacons for Android (arm64). \`SHA256SUMS.txt\`
           has the checksums, and every file has a build provenance
           attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
           The macOS programs are not notarized yet. The crates are on

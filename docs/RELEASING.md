@@ -68,12 +68,7 @@ publishes crates or makes the release public: those steps stay manual.
    test that scripts built against it still run. Within 1.x the package
    only gains interfaces with new versions; it never changes or drops one.
 
-6. For 1.0 only: remove the deprecated error aliases that RFC 0015 kept
-   until 1.0 (`AssetError`, `DecodeError`, `WatchError`, `HierarchyError`,
-   `ReflectError`, `SceneError`, `PhysicsError`, `ScriptError` and
-   `FontError`), as the migration guide in `docs/guide/13-upgrading.md`
-   says.
-7. Run the release workflow as a dry run on `main` (Actions, "Release",
+6. Run the release workflow as a dry run on `main` (Actions, "Release",
    "Run workflow"). It builds everything the tag will build and uploads it
    as workflow artifacts, without drafting a release. Try the editor and
    Beacons from them on each platform you have.
@@ -116,4 +111,8 @@ publishes crates or makes the release public: those steps stay manual.
 ## After the release
 
 - Start a new "Unreleased" section in `CHANGELOG.md`.
+- After 1.0.0: make the "API changes" job in `.github/workflows/ci.yml`
+  fail on breaking changes. Drop its `continue-on-error`, compare with the
+  release (`--baseline-version`) and check as a minor release
+  (`--release-type minor`), as RFC 0015 says.
 - Add a development log entry.

@@ -37,8 +37,6 @@ use wasmtime::{Config, Engine, Store};
 
 use crate::host::{HostState, bindings::Script as Bindings};
 
-#[allow(deprecated)]
-pub use error::ScriptError;
 pub use error::{Error, Result};
 
 /// Instructions a script may run per call before it is stopped, so an

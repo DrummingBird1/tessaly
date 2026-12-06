@@ -26,7 +26,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -37,23 +37,23 @@ authors = ["Tessaly contributors"]
 [workspace.dependencies]
 # Benchmarks. Plots and parallel analysis are left out to keep builds small.
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
-tessaly_anim = { path = "crates/tessaly_anim", version = "0.1.0" }
-tessaly_assets = { path = "crates/tessaly_assets", version = "0.1.0" }
-tessaly_audio = { path = "crates/tessaly_audio", version = "0.1.0" }
-tessaly_core = { path = "crates/tessaly_core", version = "0.1.0" }
-tessaly_ecs = { path = "crates/tessaly_ecs", version = "0.1.0" }
-tessaly_jobs = { path = "crates/tessaly_jobs", version = "0.1.0" }
-tessaly_math = { path = "crates/tessaly_math", version = "0.1.0" }
-tessaly_physics = { path = "crates/tessaly_physics", version = "0.1.0" }
-tessaly_platform = { path = "crates/tessaly_platform", version = "0.1.0" }
-tessaly_render = { path = "crates/tessaly_render", version = "0.1.0" }
-tessaly_rhi = { path = "crates/tessaly_rhi", version = "0.1.0" }
-tessaly_rhi_d3d12 = { path = "crates/tessaly_rhi_d3d12", version = "0.1.0" }
-tessaly_rhi_metal = { path = "crates/tessaly_rhi_metal", version = "0.1.0" }
-tessaly_rhi_vulkan = { path = "crates/tessaly_rhi_vulkan", version = "0.1.0" }
-tessaly_script = { path = "crates/tessaly_script", version = "0.1.0" }
-tessaly_shader = { path = "crates/tessaly_shader", version = "0.1.0" }
-tessaly_ui = { path = "crates/tessaly_ui", version = "0.1.0" }
+tessaly_anim = { path = "crates/tessaly_anim", version = "1.0.0" }
+tessaly_assets = { path = "crates/tessaly_assets", version = "1.0.0" }
+tessaly_audio = { path = "crates/tessaly_audio", version = "1.0.0" }
+tessaly_core = { path = "crates/tessaly_core", version = "1.0.0" }
+tessaly_ecs = { path = "crates/tessaly_ecs", version = "1.0.0" }
+tessaly_jobs = { path = "crates/tessaly_jobs", version = "1.0.0" }
+tessaly_math = { path = "crates/tessaly_math", version = "1.0.0" }
+tessaly_physics = { path = "crates/tessaly_physics", version = "1.0.0" }
+tessaly_platform = { path = "crates/tessaly_platform", version = "1.0.0" }
+tessaly_render = { path = "crates/tessaly_render", version = "1.0.0" }
+tessaly_rhi = { path = "crates/tessaly_rhi", version = "1.0.0" }
+tessaly_rhi_d3d12 = { path = "crates/tessaly_rhi_d3d12", version = "1.0.0" }
+tessaly_rhi_metal = { path = "crates/tessaly_rhi_metal", version = "1.0.0" }
+tessaly_rhi_vulkan = { path = "crates/tessaly_rhi_vulkan", version = "1.0.0" }
+tessaly_script = { path = "crates/tessaly_script", version = "1.0.0" }
+tessaly_shader = { path = "crates/tessaly_shader", version = "1.0.0" }
+tessaly_ui = { path = "crates/tessaly_ui", version = "1.0.0" }
 
 [workspace.lints.rust]
 missing_debug_implementations = "deny"

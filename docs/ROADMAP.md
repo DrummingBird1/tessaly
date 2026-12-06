@@ -43,7 +43,8 @@ an arm64 phone.
 
 ## M2: Vertical slice, the first public release (v0.1)
 
-Status: done, except publishing v0.1. `tessaly_jobs`, the minimal
+Status: done. v0.1 was never published; 1.0.0 is the first release and
+includes it. `tessaly_jobs`, the minimal
 `tessaly_ecs` (see [RFC 0002](rfcs/0002-jobs-and-minimal-ecs.md)) and
 `tessaly_math` drive the `cube_field` example. `tessaly_assets` imports glTF
 and cooks it into a binary scene format (see
@@ -57,7 +58,7 @@ timed on the GPU, and Tracy profiling is available behind a feature
 ([PROFILING.md](PROFILING.md)). Benchmarks run on every pull request and
 annotate regressions, and Miri checks the job system. Sponza is the standard scene; it is downloaded, not
 checked in, because its license does not allow redistributing it
-([CONTRIBUTING.md](../CONTRIBUTING.md)). Still open: publishing v0.1 ([RELEASING.md](RELEASING.md)). The
+([CONTRIBUTING.md](../CONTRIBUTING.md)). The
 [development log](DEVLOG.md) lists what changed.
 
 - Minimal ECS and job system, enough to drive a scene.
@@ -127,9 +128,12 @@ right-to-left languages.
 
 ## M6: Platforms and 1.0 (done)
 
-Status: done, with the exceptions below; releasing 1.0 is the project
-lead's decision ([RELEASING.md](RELEASING.md)). The project lead accepted
-the M6 RFCs on 2026-12-04.
+Status: done, with the exceptions below. The repository is at version
+1.0.0, ready to release: the deprecated names are gone, the format
+fixtures of 1.0.0 are written, and the release workflow builds and drafts
+the downloads. Tagging and publishing are the project lead's steps
+([RELEASING.md](RELEASING.md)). The project lead accepted the M6 RFCs on
+2026-12-04.
 
 - Direct3D 12 is a second backend on Windows
   ([RFC 0013](rfcs/0013-d3d12-backend.md)), and `AnyDevice` picks the

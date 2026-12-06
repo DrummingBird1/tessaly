@@ -13,10 +13,6 @@ use notify::{EventKind, RecursiveMode, Watcher};
 
 use crate::{Error, Result};
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "replaced by `tessaly_core::Error`")]
-pub type WatchError = Error;
-
 fn watch_error(path: Option<&Path>) -> impl FnOnce(notify::Error) -> Error {
     let path = path.map(Path::to_path_buf);
     move |source| Error::Watch {
