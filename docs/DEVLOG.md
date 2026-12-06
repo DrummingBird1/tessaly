@@ -4,6 +4,59 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-06: Direct3D 12 catches up on Sponza (M6, RFC 0013)
+
+- The scene pass was still about 12% slower on Direct3D 12 than on Vulkan
+  in Sponza. The gap grew with the resolution and was in the opaque
+  draws, so it was pixel shader work. Two causes, both in the shaders:
+  - `sun_shadow` indexed `FrameData::cascades` and `cascade_texels` with
+    the cascade chosen at run time. The compiler then copied all four
+    matrices, 64 values, to local memory for every pixel, on both
+    backends. The loop that picks the cascade is now unrolled, and
+    `cascade_transform` reads only the chosen matrix from the buffer.
+    In Sponza both backends got 35% to 38% faster, but the ratio stayed:
+    0.144 ms on Vulkan against 0.170 ms on Direct3D 12.
+  - The frame data and the material, which are the same for a whole
+    draw, were read through the raw buffer views of `g_buffers`. NVIDIA's
+    Direct3D 12 driver loads those for every pixel; its Vulkan driver
+    reads them almost for free. A pixel shader that only loaded the
+    material took 0.231 ms on Direct3D 12 against 0.055 ms on Vulkan.
+    Each storage buffer now also gets a constant buffer view of its first
+    64 KiB, in a fifth descriptor table (`g_uniform_buffers`, register
+    space 5, DXIL only), and `frame_data` and `material` read through it
+    when the data lies in that window, falling back to `g_buffers`
+    otherwise. Buffers are rounded up to 256 bytes for those views. SPIR-V
+    and Metal do not use them.
+  - Data whose address differs between pixels stays on `g_buffers`: the
+    lights, the clusters and the shadow cascade's matrix. Reading the
+    matrix through the constant buffer view at the pixel's cascade was
+    about 3% faster on Sponza, but lost the device on WARP within a few
+    frames, with no message from the debug layer or GPU-based validation.
+    Copying the matrix out of the frame data inside the unrolled loop
+    instead made Direct3D 12 take 1.2 to 1.4 times as long as Vulkan.
+- GPU time of the scene pass, release builds, RTX 4070 SUPER, headless
+  1600x900 screenshot runs (median of frames 200 to 1500, then the median
+  of 5 runs each; clocks vary by about 12% between runs, so the ratio is
+  the median of the ratios within each run). These are not comparable
+  with the previous entry's windowed numbers.
+
+  | Scene | Vulkan before | Vulkan now | Direct3D 12 before | Direct3D 12 now | Direct3D 12 / Vulkan |
+  |---|---|---|---|---|---|
+  | Atrium | 0.256 ms | 0.160 ms | 0.254 ms | 0.149 ms | 0.94 to 0.94 |
+  | `pbr` example | 0.170 ms | 0.098 ms | 0.156 ms | 0.094 ms | 0.92 to 0.96 |
+  | Sponza | 0.234 ms | 0.145 ms | 0.263 ms | 0.137 ms | 1.12 to 0.94 |
+
+  The shadow pass stayed the same on both (Sponza 0.168 and 0.166 ms)
+  and served as a control for the clock speed.
+- Tried without effect or worse: keeping the frame data in video memory
+  (Sponza ratio 1.22); GPU upload heaps, which this machine lacks (no
+  resizable BAR); an optimized depth clear value; loading the data as
+  `float4` vectors (`Load4`), which made Direct3D 12 much slower (Sponza
+  0.53 ms). Texture indices in push constants gained a little (Sponza
+  0.170 to 0.161 ms) and are not needed with the constant buffer views.
+- The Direct3D 12 images differ from those of the raw buffer path in 28
+  of Sponza's pixels by more than 2%, from rounding.
+
 ## 2026-12-05: M6 done
 
 - The roadmap marks M6 done. What it could not finish is written there:
