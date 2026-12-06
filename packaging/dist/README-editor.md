@@ -17,7 +17,8 @@ and press F to frame the selection.
 
 ## Requirements
 
-- Windows 10 or 11 with a GPU driver for Vulkan 1.3 or Direct3D 12
+- Windows 10 or 11 with a GPU driver for Vulkan 1.3 or Direct3D 12 and the
+  Microsoft Visual C++ Redistributable (most PCs have it already)
   (`--backend d3d12` or `TESSALY_BACKEND=d3d12` selects Direct3D 12).
 - Linux with a Vulkan 1.3 driver (Mesa or the GPU vendor's) and ALSA
   (`libasound2`).

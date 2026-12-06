@@ -100,7 +100,10 @@ git add PKGBUILD .SRCINFO && git commit -m "Update to <version>" && git push
   bundles. Users who download them with a browser remove the quarantine
   attribute (`xattr -d com.apple.quarantine <program>`).
 - The Windows programs are not code-signed, so SmartScreen may warn when
-  they are first started.
+  they are first started. They link the Visual C++ runtime dynamically
+  (Rust's default), so they need the Microsoft Visual C++ Redistributable;
+  linking it statically (`-C target-feature=+crt-static`) also needs Jolt's
+  CMake build to use the static runtime, which is not tried yet.
 - The Android APK is signed with the key in the repository secrets
   (docs/RELEASING.md) and is not on Google Play.
 - The crates are published to crates.io by hand (docs/RELEASING.md).

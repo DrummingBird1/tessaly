@@ -16,7 +16,8 @@ https://drummingbird1.github.io/tessaly/guide/04-scenes-and-assets.html,
 explains cooking.
 
 Compressing textures needs a GPU with a Vulkan 1.3 driver (on macOS,
-MoltenVK); `--target none` needs no GPU.
+MoltenVK); `--target none` needs no GPU. On Windows it needs the Microsoft
+Visual C++ Redistributable, which most PCs have already.
 
 Tessaly is licensed under either of the MIT license (`LICENSE-MIT`) or the
 Apache License 2.0 (`LICENSE-APACHE`), at your option.

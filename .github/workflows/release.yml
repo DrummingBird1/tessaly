@@ -240,8 +240,9 @@ jobs:
           if [ "$RELEASE" = true ]; then
             packaging/changelog-section.sh "$VERSION" > notes.md
           else
-            packaging/changelog-section.sh "$VERSION" > notes.md 2> /dev/null ||
-              packaging/changelog-section.sh Unreleased > notes.md
+            # A dry run previews the notes of the release being prepared.
+            packaging/changelog-section.sh Unreleased > notes.md 2> /dev/null ||
+              packaging/changelog-section.sh "$VERSION" > notes.md
           fi
           cat >> notes.md << EOF
 
