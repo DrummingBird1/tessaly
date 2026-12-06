@@ -87,12 +87,17 @@ float sun_shadow(FrameData frame, float3 position, float3 normal)
     if (pc.extra0 == NO_TEXTURE)
         return 1.0;
     float view_depth = dot(position - frame.camera_position.xyz, frame.camera_forward.xyz);
+    // Unrolled, so the vectors are indexed with constants: an index known
+    // only at run time would copy them to local memory for every pixel.
     uint cascade = CASCADES;
+    float texel_size = 0.0;
+    [ForceUnroll]
     for (uint i = 0; i < CASCADES; i++)
     {
         if (view_depth < frame.cascade_splits[i])
         {
             cascade = i;
+            texel_size = frame.cascade_texels[i];
             break;
         }
     }
@@ -101,8 +106,8 @@ float sun_shadow(FrameData frame, float3 position, float3 normal)
 
     // Moving the point along its normal by a few texels keeps surfaces from
     // shadowing themselves.
-    float3 offset = normal * (frame.shadow_params.z * frame.cascade_texels[cascade]);
-    float4 clip = cascade_transform(frame, cascade, float4(position + offset, 1.0));
+    float3 offset = normal * (frame.shadow_params.z * texel_size);
+    float4 clip = cascade_transform(cascade, float4(position + offset, 1.0));
     float3 ndc = clip.xyz / clip.w;
     if (ndc.z >= 1.0)
         return 1.0;

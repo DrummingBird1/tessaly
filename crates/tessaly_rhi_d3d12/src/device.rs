@@ -33,7 +33,11 @@ pub(crate) const MAX_SAMPLERS: u32 = 2048;
 /// Where each bindless array starts in the shader-visible resource heap.
 pub(crate) const BUFFER_SRV_BASE: u32 = MAX_TEXTURES;
 pub(crate) const BUFFER_UAV_BASE: u32 = MAX_TEXTURES + MAX_BUFFERS;
-const RESOURCE_HEAP_SIZE: u32 = MAX_TEXTURES + 2 * MAX_BUFFERS;
+pub(crate) const BUFFER_CBV_BASE: u32 = MAX_TEXTURES + 2 * MAX_BUFFERS;
+const RESOURCE_HEAP_SIZE: u32 = MAX_TEXTURES + 3 * MAX_BUFFERS;
+/// How much of a storage buffer its constant buffer view covers: the most
+/// one view can.
+const UNIFORM_WINDOW: u64 = 64 * 1024;
 
 /// Root parameters, in order. They match `bindless.slang`'s registers.
 pub(crate) const ROOT_CONSTANTS: u32 = 0;
@@ -41,6 +45,7 @@ pub(crate) const ROOT_TEXTURES: u32 = 1;
 pub(crate) const ROOT_SAMPLERS: u32 = 2;
 pub(crate) const ROOT_BUFFERS: u32 = 3;
 pub(crate) const ROOT_RW_BUFFERS: u32 = 4;
+pub(crate) const ROOT_UNIFORM_BUFFERS: u32 = 5;
 
 /// A window the device can present to.
 pub trait SurfaceTarget: HasDisplayHandle + HasWindowHandle + Send + Sync {}
@@ -334,6 +339,7 @@ fn create_root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature> {
         range(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 2),
         range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3),
         range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 4),
+        range(D3D12_DESCRIPTOR_RANGE_TYPE_CBV, 5),
     ];
     let table = |range: &D3D12_DESCRIPTOR_RANGE1| D3D12_ROOT_PARAMETER1 {
         ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
@@ -361,6 +367,7 @@ fn create_root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature> {
         table(&ranges[1]),
         table(&ranges[2]),
         table(&ranges[3]),
+        table(&ranges[4]),
     ];
     let desc = D3D12_VERSIONED_ROOT_SIGNATURE_DESC {
         Version: D3D_ROOT_SIGNATURE_VERSION_1_1,
@@ -456,7 +463,10 @@ pub(crate) fn buffer_resource_desc(size: u64, flags: D3D12_RESOURCE_FLAGS) -> D3
     D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Alignment: 0,
-        Width: size.max(4).next_multiple_of(4),
+        // Constant buffer views need whole multiples of 256 bytes.
+        Width: size
+            .max(4)
+            .next_multiple_of(u64::from(D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT)),
         Height: 1,
         DepthOrArraySize: 1,
         MipLevels: 1,
@@ -896,6 +906,12 @@ impl D3d12Device {
                 self.resource_increment,
                 BUFFER_UAV_BASE,
             ),
+            (
+                ROOT_UNIFORM_BUFFERS,
+                &self.resource_heap,
+                self.resource_increment,
+                BUFFER_CBV_BASE,
+            ),
         ];
         // SAFETY: The heaps and root signature belong to this device, and the
         // list is open for recording.
@@ -1148,6 +1164,23 @@ impl tessaly_rhi::Device for D3d12Device {
                         &self.resource_heap,
                         self.resource_increment,
                         BUFFER_SRV_BASE + index,
+                    ),
+                );
+                // The shaders read data that is the same for a whole draw
+                // through this view: on NVIDIA's driver that is much faster
+                // than through the raw view above.
+                let cbv = D3D12_CONSTANT_BUFFER_VIEW_DESC {
+                    BufferLocation: entry.resource.GetGPUVirtualAddress(),
+                    SizeInBytes: buffer_resource_desc(desc.size, D3D12_RESOURCE_FLAG_NONE)
+                        .Width
+                        .min(UNIFORM_WINDOW) as u32,
+                };
+                self.device.CreateConstantBufferView(
+                    Some(&cbv),
+                    cpu_handle(
+                        &self.resource_heap,
+                        self.resource_increment,
+                        BUFFER_CBV_BASE + index,
                     ),
                 );
                 if !entry.fixed_state {

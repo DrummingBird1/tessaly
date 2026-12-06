@@ -43,6 +43,33 @@ ParameterBlock<Bindless> g_bindless;
 [[vk::binding(2, 0)]] RWByteAddressBuffer g_rw_buffers[] : register(u0, space4);
 #endif
 
+#if defined(TESSALY_TARGET_DXIL)
+// Direct3D 12 also sees the first 64 KiB of every storage buffer as a
+// constant buffer, in register space 5, at the index `g_buffers` uses.
+// NVIDIA's driver reads data that is the same for a whole draw much faster
+// through these than through `g_buffers`; see `frame_data` in
+// `scene_common.slang`.
+static const uint UNIFORM_WINDOW = 65536;
+struct UniformRows
+{
+    float4 rows[UNIFORM_WINDOW / 16];
+};
+ConstantBuffer<UniformRows> g_uniform_buffers[] : register(b0, space5);
+
+// Whether `size` bytes at `offset` can be read with `uniform_row`.
+bool in_uniform_window(uint offset, uint size)
+{
+    return (offset & 15) == 0 && offset + size <= UNIFORM_WINDOW;
+}
+
+// The 16 bytes at `offset` (a multiple of 16) in storage buffer `buffer`.
+// `buffer` and `offset` must be the same for the whole draw.
+float4 uniform_row(uint buffer, uint offset)
+{
+    return g_uniform_buffers[buffer].rows[offset / 16];
+}
+#endif
+
 /// Samples a bindless texture with a bindless sampler.
 float4 sample_texture(uint texture, uint sampler, float2 uv)
 {
