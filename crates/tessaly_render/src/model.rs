@@ -39,9 +39,15 @@ impl Model {
     }
 }
 
-/// Registers [`Model`] with a scene registry as `tessaly::Model`.
+/// Registers the renderer's components with a scene registry: [`Model`]
+/// as `tessaly::Model`, and the cameras and lights of [`view`](crate::view),
+/// [`SceneCamera`](crate::view::SceneCamera) as `tessaly::Camera` and
+/// [`SceneLight`](crate::view::SceneLight) as `tessaly::Light`.
 pub fn register_scene_components(registry: &mut SceneRegistry) {
-    registry.register_default::<Model>("tessaly::Model");
+    registry
+        .register_default::<Model>("tessaly::Model")
+        .register_default::<crate::view::SceneCamera>("tessaly::Camera")
+        .register_default::<crate::view::SceneLight>("tessaly::Light");
 }
 
 /// The paths of the built-in models, which need no file.

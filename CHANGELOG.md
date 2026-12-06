@@ -13,6 +13,24 @@ polish rounds before M6, and M6, platforms and 1.0.
 Upgrading from 0.1: see the migration guide,
 [docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
 
+### Projects and the runtime
+
+- `tessaly_runtime` runs, packages and creates projects, the games made
+  in the editor: `run <project>` plays one as the editor's Play mode does,
+  `package <project> --out <folder>` writes a folder with the game's
+  executable and its files, and `new <folder> --template 3d-starter`
+  starts a project that the editor and `run` open.
+- `tessaly.toml`, the project manifest: name, version, start scene and
+  window. A folder without one is still a project.
+- `tessaly::platform` (`tessaly_platform`, until now a placeholder):
+  `Manifest`, `Project` and `packaged_project_dir`, and
+  `tessaly::Error::Platform`.
+- `tessaly::play::ScenePlayer`: a saved scene played with physics,
+  scripts, animation and audio, as the runtime does.
+- Cameras and lights on entities, saved in scenes as `tessaly::Camera`
+  and `tessaly::Light`: `render::view::SceneCamera`, `SceneLight`,
+  `scene_camera` and `scene_lighting`.
+
 ### Documentation
 
 - The guide, `docs/guide`: thirteen chapters from getting started to

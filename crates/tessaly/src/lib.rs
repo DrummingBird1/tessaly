@@ -24,6 +24,10 @@
 //! # Ok::<(), tessaly::Error>(())
 //! ```
 //!
+//! A game made in the editor, without code of its own, is played by
+//! [`play::ScenePlayer`] and found on disk through [`platform`]; the
+//! `tessaly_runtime` application runs and packages such projects.
+//!
 //! # Stability
 //!
 //! From 1.0, minor releases do not break this crate's API, the formats of
@@ -39,6 +43,7 @@
 
 mod error;
 pub mod gpu;
+pub mod play;
 pub mod prelude;
 
 pub use error::{Error, Result};
@@ -51,6 +56,7 @@ pub use tessaly_ecs as ecs;
 pub use tessaly_jobs as jobs;
 pub use tessaly_math as math;
 pub use tessaly_physics as physics;
+pub use tessaly_platform as platform;
 pub use tessaly_render as render;
 pub use tessaly_rhi as rhi;
 /// The Direct3D 12 backend of [`rhi`], on Windows. Unstable: with the

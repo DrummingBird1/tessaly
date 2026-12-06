@@ -88,7 +88,7 @@ publishes crates or makes the release public: those steps stay manual.
    ```
 
 2. The release workflow builds the editor, Beacons, the cooker and the
-   runtime (once `apps/runtime` is implemented) for Windows x86_64, Linux
+   runtime for Windows x86_64, Linux
    x86_64 and macOS arm64, and Beacons' APK for Android arm64. It writes
    `SHA256SUMS.txt`, attests the build provenance of every file and drafts
    a GitHub release titled "Tessaly <version>" with the changelog section
@@ -105,10 +105,6 @@ publishes crates or makes the release public: those steps stay manual.
    cargo publish --workspace --locked --exclude tessaly_cook --exclude tessaly_demo \
      --exclude tessaly_editor --exclude tessaly_runtime
    ```
-
-   `tessaly_platform` is still a placeholder that contains only
-   documentation. Publishing it reserves its name; add `--exclude
-   tessaly_platform` to publish only working code.
 5. Publish the GitHub release (the "Publish release" button of the draft).
 6. The website workflow deploys the landing page and the guide to GitHub
    Pages when the tag is pushed. If Pages was not ready then, run it again

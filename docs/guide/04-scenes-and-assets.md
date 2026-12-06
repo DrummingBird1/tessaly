@@ -53,6 +53,7 @@ A `SceneRegistry` says which component types a scene may contain.
 |---|---|
 | `tessaly::Transform`, `tessaly::Name`, `tessaly::Parent` | `math::Transform`, `ecs::Name`, `ecs::Parent` |
 | `tessaly::Model` | `render::Model` |
+| `tessaly::Camera`, `tessaly::Light` | `render::view::SceneCamera`, `render::view::SceneLight` (chapter 5) |
 | `tessaly::RigidBody`, `tessaly::Collider`, `tessaly::Velocity` | the `physics` components |
 | `tessaly::AudioSource`, `tessaly::AudioListener` | the `audio` components |
 | `tessaly::AnimationPlayer` | `anim::AnimationPlayer` |

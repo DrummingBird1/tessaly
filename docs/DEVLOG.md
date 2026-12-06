@@ -45,6 +45,47 @@ request or a group of related ones. The milestones are described in
 - Not checked: dragging with a real mouse. The handles were looked at in
   screenshots, and the drag in the headless test.
 
+## 2026-12-06: The runtime: projects run and ship without the editor
+
+- `apps/runtime` printed "not implemented". It is now `tessaly_runtime`,
+  with three commands. `run <project>` plays a project as the editor's
+  Play mode does: physics, scripts, animation, audio and transforms in
+  the same order, in a window or offscreen with `--screenshot`.
+  `package <project> --out <folder>` checks that every scene loads and
+  that the files they use are in the project, then writes the runtime,
+  renamed after the game, with the project in `assets` next to it, and
+  compares the number and size of the files that arrived with those
+  sent. Started without arguments, the packaged executable plays its
+  game. `new <folder> --template empty|3d-starter` writes a manifest and
+  a start scene that the editor and `run` open.
+- Projects get a manifest, `tessaly.toml`: name, version, start scene and
+  window. A folder without one, such as `apps/editor/demo`, still plays.
+- `tessaly_platform` was a placeholder that nothing depended on. ADR 0003
+  puts platform-specific code there, so it was given content instead of
+  removed: the manifest, opening a project folder with paths that cannot
+  leave it, and finding a packaged game's files next to the executable or
+  in a macOS bundle's resources. The facade re-exports it as
+  `tessaly::platform`, and `tessaly::Error` gains `Platform`. Windowing
+  and input stay with winit in the applications, so the crate builds for
+  every target without choosing winit's Android backend.
+- What Play mode does moved into the public API as
+  `tessaly::play::ScenePlayer`, which the runtime uses; the editor keeps
+  its own copy until it changes to it (its sources were left alone here).
+- Scenes had no camera or lights: the editor draws through its orbit
+  camera and the default daylight. `render::view` adds `SceneCamera` and
+  `SceneLight`, saved as `tessaly::Camera` and `tessaly::Light` and
+  registered with `Model`, so the editor opens and edits them; the
+  runtime draws through the first camera, or the editor's starting view
+  without one. Scenes have no UI, so the runtime draws none.
+- Checked on Windows with Vulkan: `new` with the 3d-starter template,
+  `run` on it for 300 frames, `package`, and the packaged executable for
+  300 frames, all with no validation errors; `run` on the starter with
+  `--backend d3d12`, and on `apps/editor/demo`, whose scripts ran. The
+  editor opened the starter scene with its camera, sun, ground and crate.
+  The runtime's tests create, package and run a project offscreen, and
+  CI runs them on Lavapipe. Not checked: macOS and its app bundle, Linux
+  outside CI, and packaged games on Android and iOS.
+
 ## 2026-12-06: Direct3D 12 catches up on Sponza (M6, RFC 0013)
 
 - The scene pass was still about 12% slower on Direct3D 12 than on Vulkan

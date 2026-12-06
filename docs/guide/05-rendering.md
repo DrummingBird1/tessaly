@@ -120,6 +120,47 @@ fn main() -> tessaly::Result<()> {
 }
 ```
 
+## Cameras and lights in scenes
+
+A scene made in the editor keeps its camera and its lights on entities:
+`SceneCamera` and `SceneLight` from `render::view`, saved as
+`tessaly::Camera` and `tessaly::Light`. They look along the entity's −Z
+axis. `scene_camera` and `scene_lighting` turn them into the `Camera` and
+the `Lighting` of a frame:
+
+```rust
+use tessaly::prelude::*;
+use tessaly::render::view::{SceneCamera, SceneLight, scene_camera, scene_lighting};
+
+fn main() {
+    let mut world = World::new();
+    world.spawn((
+        Transform::from_translation(Vec3::new(0.0, 2.0, 8.0)),
+        SceneCamera::new(60.0),
+    ));
+    // A sun that shines straight down, and a warm lamp.
+    world.spawn((
+        Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+        SceneLight::sun(Vec3::ONE, 3.0),
+    ));
+    world.spawn((
+        Transform::from_translation(Vec3::new(0.0, 2.0, 0.0)),
+        SceneLight::point(Vec3::new(1.0, 0.7, 0.4), 12.0, 10.0),
+    ));
+    tessaly::ecs::propagate_transforms(&mut world);
+
+    let camera = scene_camera(&world).expect("the scene has a camera");
+    let lighting = scene_lighting(&world);
+    assert_eq!(camera.position, Vec3::new(0.0, 2.0, 8.0));
+    assert!(lighting.sun_direction.y > 0.99);
+    assert_eq!(lighting.lights.len(), 1);
+}
+```
+
+The first camera, by stable ID, is used, and the first sun; without a sun
+the default daylight stays. `play::ScenePlayer` (chapter 11) draws with
+them.
+
 ## Materials
 
 Materials come from the model files and follow glTF's metallic-roughness
