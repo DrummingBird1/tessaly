@@ -17,10 +17,6 @@ pub enum Error {
 /// The result of this crate's fallible functions.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "renamed to `tessaly_physics::Error`")]
-pub type PhysicsError = Error;
-
 impl Error {
     pub(crate) fn backend(error: impl std::fmt::Display) -> Self {
         Self::Backend(error.to_string())

@@ -7,16 +7,16 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: milestones M1 to M6 done; 1.0 is not released yet.** Tessaly
+> **Status: 1.0.0, milestones M0 to M6 done.** Tessaly
 > renders cooked glTF scenes with physically based shading, cascaded
 > shadows, clustered lights and GPU-compressed textures on Vulkan,
 > Direct3D 12 and Metal, on Windows, Linux, macOS and Android, driven by a
 > job system and an ECS, with Jolt physics, hot-reload, an editor,
 > WebAssembly scripting, 3D audio, animation with skinning, in-game UI
 > with right-to-left text, and a runtime that packages games made in the
-> editor. Its API follows the conventions that 1.0 will
-> keep stable. iOS builds with a patched physics binding and runs its
-> physics in the simulator, but has not rendered anywhere yet. See the
+> editor. From 1.0 the public API follows semantic versioning. iOS
+> builds with a patched physics binding and runs its physics in the
+> simulator, but has not rendered anywhere yet. See the
 > [roadmap](docs/ROADMAP.md), the [guide](docs/guide/README.md) and the
 > [changelog](CHANGELOG.md).
 
@@ -38,6 +38,16 @@ improve it and ship with it.
 
 Why each of these was chosen is recorded in the
 [architecture decision records](docs/adr/README.md).
+
+## Get it
+
+- **Use the engine:** add `tessaly = "1"` to your `Cargo.toml` and follow
+  [the guide](docs/guide/README.md).
+- **Download the tools:** each [release](https://github.com/DrummingBird1/tessaly/releases)
+  has the editor, the runtime, the asset cooker and Beacons, the demo game,
+  for Windows x86_64, Linux x86_64 and macOS arm64, and Beacons for Android,
+  with SHA-256 checksums and build provenance
+  (`gh attestation verify <file> --repo DrummingBird1/tessaly`).
 
 ## Try it
 

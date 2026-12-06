@@ -33,7 +33,7 @@ drag the mouse to look around.
 
 ## A new project
 
-Tessaly is not on crates.io yet. Until it is, depend on the repository:
+Create a project and add Tessaly from crates.io:
 
 ```sh
 cargo new my_game
@@ -43,13 +43,16 @@ cd my_game
 ```toml
 # Cargo.toml
 [dependencies]
-tessaly = { git = "https://github.com/DrummingBird1/tessaly" }
+tessaly = "1"
 # The window and its events.
 winit = "0.30"
 # Log output, which Tessaly writes through the `log` crate.
 log = "0.4"
 env_logger = "0.11"
 ```
+
+To follow the newest changes instead of a release, depend on the
+repository: `tessaly = { git = "https://github.com/DrummingBird1/tessaly" }`.
 
 Most games need only the `tessaly` crate. It re-exports the engine's crates
 as modules: `tessaly::ecs`, `tessaly::render`, `tessaly::physics` and the

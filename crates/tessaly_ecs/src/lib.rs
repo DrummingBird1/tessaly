@@ -40,8 +40,6 @@ pub use change::{Mut, Tick};
 pub use entity::Entity;
 pub use error::{Error, Result};
 pub use event::{EventCursor, Events};
-#[allow(deprecated)]
-pub use hierarchy::HierarchyError;
 pub use hierarchy::{Children, GlobalTransform, Parent, propagate_transforms};
 pub use name::Name;
 pub use query::{
@@ -49,8 +47,6 @@ pub use query::{
     OptionSlice, Query, QueryData, QueryFilter, QueryItem, QueryIter, QuerySlice,
     ReadOnlyQueryData, TupleIter, With, Without,
 };
-#[allow(deprecated)]
-pub use scene::SceneError;
 pub use scene::{MapEntities, SceneRegistry, StableId};
 pub use schedule::Schedule;
 #[doc(hidden)]

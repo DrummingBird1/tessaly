@@ -10,7 +10,7 @@ mods too.
 Scripting needs the `script` feature:
 
 ```toml
-tessaly = { git = "https://github.com/DrummingBird1/tessaly", features = ["script"] }
+tessaly = { version = "1", features = ["script"] }
 ```
 
 ## How a script is attached

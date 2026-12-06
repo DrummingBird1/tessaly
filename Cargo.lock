@@ -3410,7 +3410,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "env_logger",
  "log",
@@ -3437,7 +3437,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_anim"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "serde",
@@ -3448,7 +3448,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_assets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "gltf",
@@ -3461,7 +3461,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_audio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cpal",
  "criterion",
@@ -3476,7 +3476,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_cook"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "env_logger",
  "tessaly_assets",
@@ -3486,7 +3486,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "notify",
@@ -3495,7 +3495,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_demo"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "android_logger",
  "env_logger",
@@ -3510,7 +3510,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_ecs"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "erased-serde",
@@ -3523,7 +3523,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_editor"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "egui",
  "egui-winit",
@@ -3547,7 +3547,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_jobs"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "crossbeam-deque",
@@ -3556,7 +3556,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_math"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "glam",
@@ -3565,7 +3565,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_physics"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "log",
@@ -3579,7 +3579,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_platform"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "serde",
@@ -3588,7 +3588,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_render"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "android_logger",
  "astc-decode",
@@ -3614,7 +3614,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_rhi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "bitflags 2.13.2",
  "thiserror 2.0.21",
@@ -3622,7 +3622,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_rhi_d3d12"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "env_logger",
  "log",
@@ -3634,7 +3634,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_rhi_metal"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "objc2 0.6.5",
@@ -3649,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_rhi_vulkan"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ash",
  "ash-window",
@@ -3664,7 +3664,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_runtime"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "env_logger",
  "log",
@@ -3675,7 +3675,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_script"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "env_logger",
  "log",
@@ -3689,7 +3689,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_shader"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "serde_json",
@@ -3699,7 +3699,7 @@ dependencies = [
 
 [[package]]
 name = "tessaly_ui"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ab_glyph",
  "harfrust 0.5.2",

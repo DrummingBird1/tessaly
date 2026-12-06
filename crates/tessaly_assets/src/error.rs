@@ -32,10 +32,6 @@ pub enum Error {
 /// Result of asset operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "renamed to `tessaly_assets::Error`")]
-pub type AssetError = Error;
-
 impl Error {
     pub(crate) fn gltf(error: gltf::Error) -> Self {
         Self::Gltf(Box::new(error))

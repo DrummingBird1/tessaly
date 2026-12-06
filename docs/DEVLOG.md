@@ -4,6 +4,26 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-06: Version 1.0.0, ready to release
+
+- The workspace is at version 1.0.0, and the changelog's section for it
+  replaces "Unreleased". 0.1.0 was never published, so 1.0.0 is the first
+  release and the changelog says so; its date is written when the project
+  lead tags it.
+- The nine deprecated error aliases that RFC 0015 kept until 1.0 are
+  removed (`AssetError`, `DecodeError`, `WatchError`, `HierarchyError`,
+  `ReflectError`, `SceneError`, `PhysicsError`, `ScriptError` and
+  `FontError`); the migration guide already named their replacements.
+- The format fixtures of 1.0.0 are written to
+  `crates/tessaly/tests/formats/1.0.0/`, so every later 1.x must load them.
+- The guide depends on `tessaly = "1"` from crates.io instead of the
+  repository, the README says where the downloads are, and `SECURITY.md`
+  says which versions get fixes. The release notes no longer call the
+  runtime unfinished.
+- Not done here, because only the project lead does it: the tag, the
+  crates.io upload, the GitHub release, the website and the package
+  managers ([RELEASING.md](RELEASING.md)).
+
 ## 2026-12-06: The runtime: projects run and ship without the editor
 
 - `apps/runtime` printed "not implemented". It is now `tessaly_runtime`,

@@ -37,8 +37,6 @@ mod jobs;
 mod world;
 
 pub use components::{BodyKind, Collider, CollisionEvent, RayHit, RigidBody, Velocity};
-#[allow(deprecated)]
-pub use error::PhysicsError;
 pub use error::{Error, Result};
 pub use world::{Physics, PhysicsSettings, step_physics};
 

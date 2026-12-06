@@ -5,12 +5,14 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
-## Unreleased
+## 1.0.0 (unreleased)
 
-Milestones M3, the world, M4, the editor alpha, and M5, gameplay, the
-polish rounds before M6, and M6, platforms and 1.0.
+The first published release, with milestones M0 to M6. This section
+lists what changed after 0.1.0, the vertical slice of milestones M0 to M2,
+which was never published (its section is below): M3, the world, M4, the
+editor alpha, M5, gameplay, the polish rounds, and M6, platforms and 1.0.
 
-Upgrading from 0.1: see the migration guide,
+Upgrading from a 0.1 build of the repository: see the migration guide,
 [docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
 
 ### Projects and the runtime
@@ -278,10 +280,10 @@ Upgrading from 0.1: see the migration guide,
   "main")`, or embed compiled shaders with `include_shader!`.
   `manifest::build` takes the targets to write.
 - Each crate has one error type named `Error`, `#[non_exhaustive]`, with a
-  `Result<T>` alias (RFC 0015). The old names stay as deprecated aliases
-  until 1.0: `AssetError`, `DecodeError` (audio), `WatchError`,
-  `HierarchyError`, `ReflectError`, `SceneError`, `PhysicsError`,
-  `ScriptError` and `FontError`. Variants changed with them:
+  `Result<T>` alias (RFC 0015). The old names, kept as deprecated aliases
+  during development, are removed in 1.0: `AssetError`, `DecodeError`
+  (audio), `WatchError`, `HierarchyError`, `ReflectError`, `SceneError`,
+  `PhysicsError`, `ScriptError` and `FontError`. Variants changed with them:
   - `tessaly_ecs`: `NoSuchEntity` is now `Error::NoSuchEntity`,
     `HierarchyError::Cycle` is `Error::HierarchyCycle`,
     `SceneError::Parse` is `Error::SceneParse { message, line, column }`
@@ -295,10 +297,11 @@ Upgrading from 0.1: see the migration guide,
     `Result`; watch failures are `Error::Watch`.
   - `tessaly_rhi_vulkan::Error` is `#[non_exhaustive]`.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (not published)
 
-The first vertical slice (milestone M2): a renderer, an asset pipeline and a
-minimal world, on Windows, Linux and Android.
+Never published; 1.0.0 includes it. The first vertical slice (milestone
+M2): a renderer, an asset pipeline and a minimal world, on Windows, Linux
+and Android.
 
 ### Rendering
 

@@ -453,10 +453,6 @@ impl fmt::Debug for SceneRegistry {
     }
 }
 
-/// The old name of [`Error`].
-#[deprecated(since = "0.2.0", note = "replaced by `tessaly_ecs::Error`")]
-pub type SceneError = Error;
-
 struct SceneOut<'a> {
     entities: Vec<EntityOut<'a>>,
 }
