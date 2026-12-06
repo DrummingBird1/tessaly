@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Security problems go to private vulnerability reporting instead (see SECURITY.md), not to a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest steps or code that show the problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tessaly version or commit
+      placeholder: 1.0.0, or a commit hash
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, Ubuntu 24.04, macOS 15, Android 14
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU, driver version and backend
+      placeholder: AMD Radeon RX 7600, Adrenalin 25.1.1, Vulkan
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: The output with `RUST_LOG=debug`, if it is relevant.
+      render: text

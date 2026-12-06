@@ -1,0 +1,31 @@
+# The guide (docs/guide) as a book for the website, built with mdBook:
+#
+#   mdbook build          # writes target/book
+#   mdbook serve --open   # previews it
+#
+# The chapters stay plain Markdown that reads on GitHub; docs/guide/SUMMARY.md
+# is the book's table of contents. .github/workflows/pages.yml publishes the
+# book under /guide/ of the website, next to the landing page in site/.
+
+[book]
+title = "The Tessaly guide"
+authors = ["Tessaly contributors"]
+language = "en"
+src = "docs/guide"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+# Links from the guide to the rest of the repository lead to GitHub.
+[preprocessor.repo-links]
+command = "python3 site/mdbook-repo-links.py"
+
+[output.html]
+site-url = "/tessaly/guide/"
+git-repository-url = "https://github.com/DrummingBird1/tessaly"
+edit-url-template = "https://github.com/DrummingBird1/tessaly/edit/main/{path}"
+
+# The examples need the engine, which the Rust playground does not have.
+[output.html.playground]
+runnable = false

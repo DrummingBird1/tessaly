@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_audio"
+homepage.workspace = true
+keywords = ["gamedev", "audio", "spatial-audio", "tessaly"]
+categories = ["game-development", "multimedia::audio"]
 
 [dependencies]
 cpal = "0.18.2"

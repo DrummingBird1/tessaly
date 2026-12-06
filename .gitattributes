@@ -6,3 +6,4 @@
 *.spv binary
 *.tscene binary
 *.wasm binary
+*.webp binary

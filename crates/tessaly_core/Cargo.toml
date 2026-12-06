@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_core"
+homepage.workspace = true
+keywords = ["gamedev", "profiling", "tessaly"]
+categories = ["game-development"]
 
 [features]
 # Profiling with Tracy, listening on localhost only and recording only

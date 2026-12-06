@@ -8,3 +8,5 @@
 *.local.md
 .env
 .env.*
+# Written by cargo-about for release archives (packaging/about.toml).
+/packaging/THIRD-PARTY-LICENSES.html

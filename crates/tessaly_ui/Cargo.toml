@@ -9,6 +9,11 @@ rust-version.workspace = true
 license = "(MIT OR Apache-2.0) AND MIT AND Bitstream-Vera"
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_ui"
+homepage.workspace = true
+keywords = ["gamedev", "ui", "bidi", "rtl", "tessaly"]
+categories = ["gui", "game-development", "internationalization"]
 
 [dependencies]
 ab_glyph = "0.2"

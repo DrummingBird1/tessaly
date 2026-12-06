@@ -1,0 +1,73 @@
+name: Website
+
+# Builds the website: the landing page in site/ with the guide (docs/guide,
+# built by mdBook from book.toml) under /guide/. It deploys to GitHub Pages
+# on release tags and on demand, once the project lead has enabled Pages
+# with "GitHub Actions" as the source. Pull requests that touch the website
+# build it without deploying.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/pages.yml
+      - book.toml
+      - docs/guide/**
+      - site/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.5.4
+      - name: Build the guide
+        env:
+          # Links from the guide to the repository point at the release.
+          TESSALY_SOURCE_REF: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
+        run: mdbook build
+      - name: Put the website together
+        run: |
+          mkdir -p _site
+          cp -R site/index.html site/style.css site/images _site/
+          cp -R target/book _site/guide
+          touch _site/.nojekyll
+          find _site -maxdepth 2 | sort
+      - name: Check the links between the pages
+        run: |
+          # Every local link of the landing page leads to a file.
+          grep -o 'href="[^"#]*"\|src="[^"]*"' _site/index.html | sed 's/^[a-z]*="\(.*\)"$/\1/' |
+            grep -v '^https\?://' | while read -r link; do
+              case "$link" in */ | "") path="_site/${link}index.html" ;; *) path="_site/$link" ;; esac
+              test -f "$path" || { echo "::error::index.html links to $link, which does not exist"; exit 1; }
+            done
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # deploy to Pages
+      id-token: write # prove the deployment's origin
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

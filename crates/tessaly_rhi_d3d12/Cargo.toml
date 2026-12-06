@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_rhi_d3d12"
+homepage.workspace = true
+keywords = ["gamedev", "d3d12", "directx", "gpu", "tessaly"]
+categories = ["rendering::graphics-api", "os::windows-apis"]
 
 [dependencies]
 log = "0.4"

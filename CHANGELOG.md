@@ -88,6 +88,19 @@ Upgrading from 0.1: see the migration guide,
   The examples and the editor take `--backend`, and `TESSALY_BACKEND`
   selects the backend for the examples, the editor and the image tests.
 
+### Distribution
+
+- Release downloads: a tag `v*` builds the editor, Beacons, the cooker and
+  the runtime for Windows, Linux and macOS, and Beacons for Android, with
+  checksums, build provenance and third-party license notices, into a draft
+  GitHub release (`.github/workflows/release.yml`, `packaging/`).
+- A website: a landing page (`site/`) and the guide as a book, built with
+  mdBook (`book.toml`), deployed to GitHub Pages
+  (`.github/workflows/pages.yml`).
+- Templates for winget, Scoop, Homebrew and the AUR, issue forms, and
+  crates.io metadata (keywords, categories, documentation and homepage)
+  for every crate.
+
 ### World
 
 - The full ECS of RFC 0004: change detection (`Mut<T>`, `Added`,
