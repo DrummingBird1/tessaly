@@ -63,6 +63,9 @@ Upgrading from 0.1: see the migration guide,
 - iOS: the `ios_app` example and `tools/ios/bundle.sh`, which builds it into
   an app bundle for the simulator or, with your own signing identity, for
   devices. Scripts run in wasmtime's Pulley interpreter on iOS.
+- iOS builds include physics: `tools/ios/oxijolt-sys.sh` patches a copy of
+  `oxijolt-sys` 1.6, which has no iOS targets, and `bundle.sh` builds with
+  it. CI builds the app for the simulator and runs the physics tests there.
 
   The examples and the editor take `--backend`, and `TESSALY_BACKEND`
   selects the backend for the examples, the editor and the image tests.

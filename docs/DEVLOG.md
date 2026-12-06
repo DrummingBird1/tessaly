@@ -4,6 +4,34 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-06: iOS builds with physics (M6, RFC 0014)
+
+- `oxijolt-sys` 1.6 refuses every target it has not registered, and iOS
+  is not registered, so nothing that depends on physics built for iOS.
+  `tools/ios/oxijolt-sys.sh` copies the locked `oxijolt-sys` from Cargo's
+  registry into `target/oxijolt-sys-ios/` and applies
+  `tools/ios/oxijolt-sys-ios.patch`; `bundle.sh` builds with the copy as a
+  path override (`--config paths=[...]`), which leaves `Cargo.lock`
+  alone. Nothing of Jolt is vendored into this repository.
+- The patch registers `aarch64-apple-ios` and `aarch64-apple-ios-sim` in
+  the binding's `gnu` family: with bindgen 0.73.2 their bindings are
+  byte-identical to `aarch64-apple-darwin`'s (checked with libclang 23.1
+  on Windows). Clang does not accept Rust's `-sim` triple, so bindgen gets
+  `aarch64-apple-ios-simulator`. The `cmake` crate sets the architecture
+  for macOS but not for iOS, where joltc's cached `x86_64;arm64` would
+  apply, so the patch sets the architecture, the SDK (`iphoneos` or
+  `iphonesimulator`) and the deployment target. The patch's header is the
+  issue and pull request text for the binding's authors, not submitted
+  yet; once a release supports iOS, the script and the patch go away.
+- CI requires the iOS build now, for the simulator and for devices, and
+  runs `tessaly_physics`'s 17 tests in the simulator through
+  `xcrun simctl spawn`; they pass. The app installs and launches in the
+  simulator, but the simulator's GPU lacks Metal 3 or argument buffers
+  tier 2, so it stops at creating the device and draws no frames. The step
+  accepts that and fails on anything else.
+- Still open: rendering with Metal on any Apple device, and the
+  `AVAudioSession` category for the silent switch.
+
 ## 2026-12-05: M6 done
 
 - The roadmap marks M6 done. What it could not finish is written there:
