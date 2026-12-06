@@ -22,10 +22,9 @@ struct VsOut
 [shader("vertex")]
 VsOut vs_main(VsIn input)
 {
-    FrameData frame = frame_data();
     float4 world = mul(pc.model, float4(input.position, 1.0));
     VsOut output;
-    output.position = cascade_transform(frame, pc.extra0, world);
+    output.position = cascade_transform(pc.extra0, world);
     output.uv = input.uv;
     return output;
 }

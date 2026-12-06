@@ -210,6 +210,11 @@ Upgrading from 0.1: see the migration guide,
 - The scene pass on Direct3D 12 is about twice as fast on Sponza: shaders
   no longer mark uniform bindless indices as non-uniform, and DXIL is
   built with `-O3`.
+- The scene pass is about 38% faster on Vulkan and 48% faster on
+  Direct3D 12 in Sponza, and Direct3D 12 is no longer slower there: the
+  PBR shader no longer copies every shadow cascade's matrix for each
+  pixel, and on Direct3D 12 it reads per-draw data through constant
+  buffer views.
 - `tessaly_script` needs wasmtime 51.0.1, for eleven security advisories
   against 51.0.0 (RUSTSEC-2026-0633 to -0643).
 - `HandlePool::drain` keeps its slots with new generations, so handles

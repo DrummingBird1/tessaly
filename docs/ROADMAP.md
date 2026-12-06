@@ -143,8 +143,13 @@ the M6 RFCs on 2026-12-04.
   linted in CI but not yet run on a Mac or an iPhone (GitHub's macOS
   runners and the iOS simulator lack Metal 3 or argument buffers tier 2).
 - Performance: the Direct3D 12 scene pass, which took up to 2.5 times as
-  long as Vulkan's, is now about as fast in the test scenes and about 15%
-  slower in Sponza.
+  long as Vulkan's, is now about 4% to 6% faster than Vulkan's in the
+  test scenes and in Sponza (Sponza at 1600x900 on an RTX 4070 SUPER:
+  0.137 ms against 0.145 ms). Both backends' scene passes are also 38% to
+  48% faster than before: the PBR shader no longer copies every shadow
+  cascade to local memory for each pixel, and Direct3D 12 reads per-draw
+  data through constant buffer views. Whether Direct3D 12 becomes the
+  default on Windows is RFC 0013's open question.
 - The public API follows [RFC 0015](rfcs/0015-api-stabilization.md): one
   error type per crate and `tessaly::Error`, a prelude, `#[non_exhaustive]` types that
   will grow, the API guidelines' names, an `unstable` feature for what
