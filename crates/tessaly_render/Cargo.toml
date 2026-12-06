@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_render"
+homepage.workspace = true
+keywords = ["gamedev", "renderer", "pbr", "vulkan", "tessaly"]
+categories = ["rendering::engine", "game-development"]
 
 [features]
 # Tracy profiling; see `docs/PROFILING.md`.

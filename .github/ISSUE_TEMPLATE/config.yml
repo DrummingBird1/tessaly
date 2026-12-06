@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/DrummingBird1/tessaly/discussions
+    about: Ask how to do something with Tessaly in GitHub Discussions; issues are for bugs and feature requests.
+  - name: The guide
+    url: https://github.com/DrummingBird1/tessaly/blob/main/docs/guide/README.md
+    about: How to make games and applications with Tessaly, from an empty folder to a packaged game.
+  - name: Security vulnerability
+    url: https://github.com/DrummingBird1/tessaly/security/advisories/new
+    about: Report security problems privately, not in a public issue (SECURITY.md).

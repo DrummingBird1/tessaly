@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_rhi"
+homepage.workspace = true
+keywords = ["gamedev", "gpu", "rhi", "graphics", "tessaly"]
+categories = ["rendering::graphics-api", "game-development"]
 
 [dependencies]
 bitflags = "2"

@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/tessaly_assets"
+homepage.workspace = true
+keywords = ["gamedev", "gltf", "assets", "tessaly"]
+categories = ["game-development", "rendering::data-formats"]
 
 [dependencies]
 gltf = { version = "1.4", default-features = false, features = ["import", "utils", "names", "KHR_materials_emissive_strength"] }
