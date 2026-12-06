@@ -149,6 +149,12 @@ the M6 RFCs on 2026-12-04.
   with the public API only. CI plays it through from recorded input on
   Windows, Linux and macOS, and its Android build with touch controls ran
   on the emulator.
+- Games made in the editor ship without it: `tessaly_runtime` creates
+  projects, plays them as Play mode does, and packages them as a folder
+  with the game's executable and its files, for Windows, Linux and macOS
+  ([the guide](guide/11-platforms.md#projects-games-made-in-the-editor)).
+  `tessaly_platform` holds the project manifest and finds a packaged
+  game's files. Packaging for Android and iOS stays with their own tools.
 
 The milestone's goals:
 

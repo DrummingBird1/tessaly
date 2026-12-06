@@ -1,6 +1,6 @@
 [package]
 name = "tessaly_runtime"
-description = "Launcher that runs Tessaly games."
+description = "Runs, packages and creates Tessaly projects: games made in the editor."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,13 @@ repository.workspace = true
 authors.workspace = true
 publish = false
 
+# Like the demo game, the runtime uses only the `tessaly` crate.
 [dependencies]
+env_logger = "0.11"
+log = "0.4"
+png = "0.18"
+tessaly = { path = "../../crates/tessaly", features = ["script"] }
+winit = "0.30"
 
 [lints]
 workspace = true

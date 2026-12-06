@@ -198,6 +198,13 @@ jobs:
           xvfb-run -a cargo run -p tessaly_demo --locked -- --frames 120
           cargo run -p tessaly_demo --locked -- --replay apps/demo/tests/walkthrough.ron
           cargo run -p tessaly_demo --locked -- --screenshot target/image-tests/demo.png
+      - name: Runtime, validation-clean
+        run: |
+          TESSALY_REQUIRE_GPU=1 cargo test -p tessaly_runtime --locked --test runtime
+          cargo run -p tessaly_runtime --locked -- new "$RUNNER_TEMP/starter" --template 3d-starter
+          xvfb-run -a cargo run -p tessaly_runtime --locked -- run "$RUNNER_TEMP/starter" --frames 120
+          cargo run -p tessaly_runtime --locked -- package "$RUNNER_TEMP/starter" --out "$RUNNER_TEMP/package"
+          xvfb-run -a "$RUNNER_TEMP/package/starter" --frames 120
       - name: Upload image-test output
         if: failure()
         uses: actions/upload-artifact@v4

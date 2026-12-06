@@ -14,6 +14,115 @@ A game needs little code of its own for each platform. The `App` of
 chapter 2 runs everywhere, because winit calls `resumed` when the platform
 is ready for a window.
 
+## Projects: games made in the editor
+
+A game can also be made without Rust code of its own: scenes built in the
+editor, with models, scripts and sounds. Such a folder is a *project*,
+and `tessaly_runtime` creates, plays and packages projects:
+
+```sh
+cargo run --release -p tessaly_runtime -- new my_game --template 3d-starter
+cargo run -p tessaly_editor -- my_game --open scenes/main.scene.ron
+cargo run --release -p tessaly_runtime -- run my_game
+cargo run --release -p tessaly_runtime -- package my_game --out dist/my_game
+dist/my_game/my_game        # dist\my_game\my_game.exe on Windows
+```
+
+- `new <folder> [--template empty|3d-starter]` writes a manifest and
+  `scenes/main.scene.ron` into a new or empty folder. The `3d-starter`
+  scene has a camera, a sun, the ground and a crate that falls onto it;
+  `empty` has no entities.
+- `run <project> [--scene <scene>] [--frames N] [--backend <name>]
+  [--screenshot out.png]` plays the project as the editor's Play mode
+  does: physics, scripts, animation and audio. It looks through the
+  scene's first camera (`tessaly::Camera`), or from the editor's starting
+  view if the scene has none, and lights the scene with its
+  `tessaly::Light`s and the default daylight. Scripts see the keyboard;
+  Escape closes the game and F11 toggles full screen. `--screenshot`
+  plays `--frames` frames (60 by default) offscreen and saves the last.
+- `package <project> --out <folder>` checks that every scene loads and
+  that the models, scripts and sounds they use are in the project, then
+  writes a folder that runs on its own:
+
+  ```text
+  dist/my_game/
+    my_game            the runtime, named after the game (my_game.exe on Windows)
+    assets/            the project: tessaly.toml, scenes, models, scripts, sounds
+  ```
+
+  Started without arguments, the executable plays the game in `assets`;
+  it takes the options of `run`. Files and folders whose names start with
+  a dot, and the `target` folder, stay behind. The package's executable is
+  a copy of the runtime that ran `package`, so package with a `--release`
+  build. The output folder must be new or empty and outside the project.
+
+A scene that uses a glTF model loads it more slowly than a cooked one
+(chapter 4); `package` warns about each, so cook them with `tessaly_cook`
+first.
+
+### The manifest
+
+Every project has a `tessaly.toml` at its root. A folder without one is
+still played and packaged: its name is the folder's name and it starts
+with `scenes/main.scene.ron`, or the first scene file found, and
+`package` writes a manifest into the package.
+
+```toml
+name = "my_game"                       # required; names the executable
+version = "0.1.0"                      # for players and stores; default 0.1.0
+start_scene = "scenes/main.scene.ron"  # required; relative, forward slashes
+
+[window]                               # optional
+title = "My Game"                      # default: the name
+width = 1280                           # inside of the window, logical pixels
+height = 720
+```
+
+Unknown keys are an error, so a misspelled key is not silently ignored.
+Paths are relative to the project, with forward slashes, and cannot leave
+it. `tessaly::platform::Manifest` reads and writes the file, and
+`tessaly::platform::Project` opens a project folder.
+
+### Projects in your own code
+
+`tessaly::play::ScenePlayer` is what `run` uses: it loads a scene and runs
+the engine's systems on it each frame. A game written in Rust can start
+from a project and add its own code around it:
+
+```rust no_run
+use tessaly::play::{PlayOptions, ScenePlayer};
+use tessaly::platform::Project;
+
+fn main() -> tessaly::Result<()> {
+    let project = Project::open("my_game")?;
+    let mut player = ScenePlayer::open(&project, None, &PlayOptions::default())?;
+    loop {
+        player.update(1.0 / 60.0);
+        // Draw `player.world()` with `Models` and `SceneRenderer`
+        // (chapter 5), from `player.camera()` with `player.lighting()`.
+    }
+}
+```
+
+### Packaged projects on each platform
+
+- **Windows and Linux:** the package folder is the game. Zip it, or on
+  Linux put it in a `.tar.gz`, an AppImage or a Flatpak. Players need what
+  the sections below list.
+- **macOS:** put the executable in an app bundle's `Contents/MacOS` and
+  the `assets` folder in `Contents/Resources`, where the runtime also
+  looks, then add an `Info.plist` and sign and notarize the bundle with
+  Apple's tools.
+- **Android and iOS:** the runtime does not package for phones. An app is
+  built as in the sections below: Beacons' `examples/android_app.rs`
+  shows the Android entry point, which can copy a project packed as its
+  APK's assets to internal storage and play it with `ScenePlayer::open`.
+  iOS is blocked, as its section says.
+
+The executable contains Tessaly and the crates it is built from. Their
+licenses (MIT, Apache-2.0 and similar) ask that their copyright notices
+go with the game; ship them in a text file next to the executable.
+
 ## Where the files are
 
 A game loads its scenes, models, sounds and scripts from its assets
@@ -38,6 +147,10 @@ fn main() {
     println!("assets in {}", assets_dir().display());
 }
 ```
+
+For a packaged project, `tessaly::platform::packaged_project_dir()` finds
+the `assets` folder in the same way, and in a macOS app bundle's
+`Contents/Resources` too.
 
 Cook models for the platform's GPUs (chapter 4): `--target desktop` for
 Windows, Linux and macOS, and `--target mobile` for Android and iOS.

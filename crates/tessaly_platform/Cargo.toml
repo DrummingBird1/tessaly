@@ -1,6 +1,6 @@
 [package]
 name = "tessaly_platform"
-description = "Windowing, input, virtual file system and platform glue (desktop and Android)."
+description = "Projects and game folders: the project manifest and where a game finds its files on each platform."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,9 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [lints]
 workspace = true

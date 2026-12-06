@@ -48,10 +48,6 @@ Only the project lead publishes releases. This is the checklist.
 3. Create a GitHub release from the tag, with the changelog section as its
    notes.
 
-`tessaly_platform` is still a placeholder that contains only
-documentation. Publishing it reserves its name; leave it out (`--exclude
-tessaly_platform`) to publish only working code.
-
 ## After the release
 
 - Start a new "unreleased" section in `CHANGELOG.md`.
