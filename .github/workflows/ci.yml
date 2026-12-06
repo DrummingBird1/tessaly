@@ -283,24 +283,42 @@ jobs:
         env:
           TESSALY_BACKEND: metal
         run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture --test-threads 1
-      # Blocked: oxijolt-sys 1.6, the physics binding, has no iOS targets
-      # yet, and the examples (like the engine's facade and scripting)
-      # depend on physics. The step shows when that changes.
+      # oxijolt-sys 1.6, the physics binding, has no iOS targets yet, so
+      # bundle.sh builds with a patched copy of it (tools/ios/oxijolt-sys.sh).
       - name: Build the iOS examples app for the simulator
         id: ios-build
-        continue-on-error: true
         run: tools/ios/bundle.sh --simulator
-      # Whether the runner's simulator has a Metal 3 GPU is not documented;
-      # the log says whether the app rendered. winit keeps iOS apps running,
-      # so the step stops it after a while.
+      # Unsigned: nothing installs it on a phone.
+      - name: Build the iOS examples app for devices
+        run: tools/ios/bundle.sh
+      # Jolt on iOS, not only linked: the physics tests run in the simulator.
+      - name: Run the physics tests in the iOS simulator
+        run: |
+          if ! xcrun simctl list devices booted | grep -q Booted; then
+            device=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            xcrun simctl boot "$device"
+          fi
+          export IPHONEOS_DEPLOYMENT_TARGET=16.0
+          cargo test -p tessaly_physics --lib --tests --target aarch64-apple-ios-sim --locked \
+            --config "paths=[\"$(tools/ios/oxijolt-sys.sh)\"]" \
+            --config 'target.aarch64-apple-ios-sim.runner=["xcrun", "simctl", "spawn", "booted"]'
+      # The runner's simulator GPU lacks Metal 3 or argument buffers tier 2,
+      # so the app stops at creating the device there and draws nothing;
+      # the step still checks that the app installs, launches and gets
+      # that far. On a simulator that can render, it must render. winit
+      # keeps iOS apps running, so the step stops the app after a while.
       - name: Run the iOS examples app in the simulator
-        if: steps.ios-build.outcome == 'success'
-        continue-on-error: true
         run: |
           log="$RUNNER_TEMP/ios-app.log"
           perl -e 'alarm shift; exec @ARGV' 180 tools/ios/bundle.sh --simulator --run -- --frames 300 > "$log" 2>&1 || true
           cat "$log"
-          grep -q "rendering on" "$log"
+          if grep -q "rendering on" "$log"; then
+            exit 0
+          elif grep -q "lacks Metal 3 or argument buffers tier 2" "$log"; then
+            echo "::warning title=iOS simulator::the app launched, but the simulator's GPU cannot render with Metal 3 and argument buffers tier 2"
+          else
+            exit 1
+          fi
 
   android:
     name: Android build (aarch64)

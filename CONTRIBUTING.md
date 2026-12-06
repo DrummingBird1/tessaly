@@ -273,8 +273,17 @@ Devices need an A13 chip or newer, iOS 16 or newer, and the developer's
 own signing identity and provisioning profile; the script prints the app's
 path and leaves installing it to `xcrun devicectl` or Xcode. Scripts run in
 wasmtime's Pulley interpreter on iOS, because iOS does not let apps write
-machine code at run time. The project's CI builds the app and tries it in
-the simulator; nothing installs it on a phone.
+machine code at run time.
+
+`oxijolt-sys` 1.6, the Jolt Physics binding, has no iOS targets, so the
+script builds with a patched copy of it that `tools/ios/oxijolt-sys.sh`
+makes in `target/` (see the header of `tools/ios/oxijolt-sys-ios.patch`).
+Building for iOS without the script stops in that crate's build script.
+
+The project's CI builds the app for the simulator and for devices, runs
+the physics tests in the simulator and launches the app there. The
+simulator's GPU lacks what the Metal backend needs, so the app draws
+nothing in CI; nothing installs it on a phone.
 
 ## Commit and pull request style
 

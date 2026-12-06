@@ -46,8 +46,12 @@ fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
+# oxijolt-sys 1.6, the physics binding, has no iOS targets yet; build with
+# a patched copy of it (see oxijolt-sys.sh).
+oxijolt_sys=$(tools/ios/oxijolt-sys.sh)
 # shellcheck disable=SC2086 # cargo_profile is empty or one flag.
-cargo build -p tessaly_render --example ios_app --target "$target" $cargo_profile
+cargo build -p tessaly_render --example ios_app --target "$target" $cargo_profile \
+    --config "paths=[\"$oxijolt_sys\"]"
 
 out="target/$target/$profile/examples"
 app="$out/TessalyExamples.app"
