@@ -276,13 +276,23 @@ jobs:
         env:
           TESSALY_BACKEND: metal
         run: cargo test -p tessaly_render --test image_compare --locked -- --nocapture --test-threads 1
-      # Blocked: oxijolt-sys 1.6, the physics binding, has no iOS targets
-      # yet, and the examples (like the engine's facade and scripting)
-      # depend on physics. The step shows when that changes.
+      # oxijolt-sys 1.6, the physics binding, has no iOS targets yet, so
+      # bundle.sh builds with a patched copy of it (tools/ios/oxijolt-sys.sh).
       - name: Build the iOS examples app for the simulator
         id: ios-build
-        continue-on-error: true
         run: tools/ios/bundle.sh --simulator
+      # Jolt on iOS, not only linked: the physics tests run in the simulator.
+      - name: Run the physics tests in the iOS simulator
+        continue-on-error: true
+        run: |
+          if ! xcrun simctl list devices booted | grep -q Booted; then
+            device=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            xcrun simctl boot "$device"
+          fi
+          export IPHONEOS_DEPLOYMENT_TARGET=16.0
+          cargo test -p tessaly_physics --lib --tests --target aarch64-apple-ios-sim --locked \
+            --config "paths=[\"$(tools/ios/oxijolt-sys.sh)\"]" \
+            --config 'target.aarch64-apple-ios-sim.runner=["xcrun", "simctl", "spawn", "booted"]'
       # Whether the runner's simulator has a Metal 3 GPU is not documented;
       # the log says whether the app rendered. winit keeps iOS apps running,
       # so the step stops it after a while.
