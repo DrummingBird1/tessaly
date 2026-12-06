@@ -8,7 +8,7 @@ One codebase runs on these platforms:
 | Linux | Vulkan 1.3 | supported |
 | macOS 13 and newer | Metal 3 | built in CI, not yet run on a Mac by the project |
 | Android 11 (API 30) and newer | Vulkan 1.3 | supported, tested on the emulator |
-| iOS 16 and newer | Metal 3 | **blocked**: see [iOS](#ios) |
+| iOS 16 and newer | Metal 3 | built in CI, physics tested in the simulator; not yet rendered (see [iOS](#ios)) |
 
 A game needs little code of its own for each platform. The `App` of
 chapter 2 runs everywhere, because winit calls `resumed` when the platform
@@ -170,11 +170,36 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 tools/ios/bundle.sh --simulator --run
 ```
 
-**Blocked for now:** the Rust binding of Jolt Physics, `oxijolt-sys`, has
-no iOS targets. The `tessaly` crate and every game built on it therefore do
-not build for iOS yet. The renderer, the Metal backend, the scripting host
-(in wasmtime's Pulley interpreter, because iOS forbids generating code at
-run time) and the bundling script are ready. CI tries the iOS build on every
-change, so it will notice as soon as the binding supports iOS.
+Scripts run in wasmtime's Pulley interpreter on iOS, because iOS forbids
+generating code at run time.
+
+CI builds the app for the simulator and for devices, runs the physics
+tests in the simulator and launches the app there. The simulator's GPU
+lacks Metal 3 or argument buffers tier 2, which the Metal backend needs,
+so the app stops at creating the device there; it has not rendered on an
+iPhone or iPad yet.
+
+**Physics needs a patched binding for now.** The Rust binding of Jolt
+Physics, `oxijolt-sys` 1.6, has no iOS targets, so a plain `cargo build
+--target aarch64-apple-ios` of the `tessaly` crate, or of any game built on
+it, stops in that crate's build script. `bundle.sh` builds with a patched
+copy instead: `tools/ios/oxijolt-sys.sh` copies the locked version from
+Cargo's registry into `target/oxijolt-sys-ios/`, applies
+`tools/ios/oxijolt-sys-ios.patch` and prints the copy's path. Build a game
+of your own the same way:
+
+```sh
+export IPHONEOS_DEPLOYMENT_TARGET=16.0
+cargo build --target aarch64-apple-ios-sim \
+    --config "paths=[\"$(tools/ios/oxijolt-sys.sh)\"]"
+```
+
+The copy replaces the registry's `oxijolt-sys` for that build only, and
+`Cargo.lock` does not change. Jolt is compiled from source with CMake for
+iOS, which takes a few minutes the first time. A game in a repository of
+its own copies the script and the patch into its own `tools/ios/`. The
+patch's header explains the change and has the text for proposing it to the
+binding's authors; once a release of the binding supports iOS, the script
+and the patch go away.
 
 Next: [profiling](12-profiling.md).

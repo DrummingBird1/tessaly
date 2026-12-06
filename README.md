@@ -14,7 +14,8 @@ improve it and ship with it.
 > job system and an ECS, with Jolt physics, hot-reload, an editor,
 > WebAssembly scripting, 3D audio, animation with skinning, and in-game UI
 > with right-to-left text. Its API follows the conventions that 1.0 will
-> keep stable. iOS waits for the physics binding to support it. See the
+> keep stable. iOS builds with a patched physics binding and runs its
+> physics in the simulator, but has not rendered anywhere yet. See the
 > [roadmap](docs/ROADMAP.md), the [guide](docs/guide/README.md) and the
 > [changelog](CHANGELOG.md).
 
