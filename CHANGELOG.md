@@ -5,7 +5,11 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
-## Unreleased
+## 1.0.1 (2026-12-08)
+
+A patch release: one download to start with, a security update of a
+dependency in the programs, and a fix to a README. The API is the same as
+1.0.0's.
 
 ### Downloads
 
@@ -17,9 +21,15 @@ break the API.
 
 ### Security
 
-- The lock file takes `serde_json` 1.0.157, which fixes RUSTSEC-2026-0649
-  and RUSTSEC-2026-0650, so the programs of the next release are built
-  with it. The crates already allow it.
+- The programs are built with `serde_json` 1.0.157, which fixes
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The crates already allowed it:
+  projects that use them get it with `cargo update -p serde_json`.
+
+### Compatibility
+
+- CI now compares the public API of every crate with its last release on
+  crates.io and fails on a breaking change, so every 1.x release can be
+  taken with `cargo update` (RFC 0015).
 
 ## 1.0.0 (2026-12-07)
 

@@ -33,7 +33,9 @@ publishes crates or makes the release public: those steps stay manual.
 
 ## Before the release
 
-1. Every milestone exit criterion for the release passes in CI.
+1. Every milestone exit criterion for the release passes in CI, including
+   "API changes against the last release", which fails on a breaking
+   change to a published crate (RFC 0015).
 2. `CHANGELOG.md` describes the release, under a heading `## <version>`
    followed by the date, for example `## 1.0.0 (2026-12-20)`. The release
    workflow takes the release notes from this section and stops if it is
@@ -111,8 +113,4 @@ publishes crates or makes the release public: those steps stay manual.
 ## After the release
 
 - Start a new "Unreleased" section in `CHANGELOG.md`.
-- After 1.0.0: make the "API changes" job in `.github/workflows/ci.yml`
-  fail on breaking changes. Drop its `continue-on-error`, compare with the
-  release (`--baseline-version`) and check as a minor release
-  (`--release-type minor`), as RFC 0015 says.
 - Add a development log entry.
