@@ -172,7 +172,8 @@ jobs:
           command -v ninja || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build; }
       # Releases are signed with the project's key from the repository
       # secrets. Without it, and on dry runs, a throwaway key signs the APK:
-      # it installs, but a later release cannot update it in place.
+      # it installs, but a later release cannot update it in place. Dry runs
+      # that can read the secrets still check that they open the key.
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
@@ -180,22 +181,33 @@ jobs:
           RELEASE: ${{ needs.prepare.outputs.release }}
         run: |
           keystore="$RUNNER_TEMP/release.keystore"
-          if [ "$RELEASE" = true ] && [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            # Secrets set from a Windows shell can end in CR LF; drop them.
-            password=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n')
+          project_key=false
+          if [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            # Secrets set from a Windows shell can carry CR LF, a byte-order
+            # mark or UTF-16 zero bytes: keep only the base64 characters of
+            # the keystore and the visible characters of the password.
+            password=$(printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C tr -cd '[:graph:]')
             echo "::add-mask::$password"
-            printf '%s' "$KEYSTORE" | tr -d '\r\n\t ' | base64 -d > "$keystore"
+            encoded=$(printf '%s' "$KEYSTORE" | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
+            echo "Keystore secret: ${#KEYSTORE} bytes, ${#encoded} of them base64. Password secret: ${#KEYSTORE_PASSWORD} bytes, ${#password} kept."
+            if ! printf '%s' "$encoded" | base64 -d > "$keystore"; then
+              echo "::error::ANDROID_RELEASE_KEYSTORE is not base64."
+              exit 1
+            fi
             if ! keytool -list -keystore "$keystore" -storepass "$password" > /dev/null; then
               echo "::error::ANDROID_RELEASE_KEYSTORE_PASSWORD does not open ANDROID_RELEASE_KEYSTORE."
               exit 1
             fi
-          else
+            echo "The release keystore secrets open the key."
+            [ "$RELEASE" = true ] && project_key=true
+          fi
+          if [ "$project_key" != true ]; then
             if [ "$RELEASE" = true ]; then
               echo "::warning::The ANDROID_RELEASE_KEYSTORE secrets are not set: the APK is signed with a throwaway key."
             fi
+            rm -f "$keystore"
             password=$(openssl rand -hex 16)
-            keytool -genkeypair -noprompt -keystore "$keystore" -storepass "$password" -keypass "$password" \
-              -alias beacons -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Beacons throwaway key"
+            keytool -genkeypair -noprompt -keystore "$keystore" -storepass "$password" -keypass "$password"               -alias beacons -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Beacons throwaway key"
           fi
           echo "::add-mask::$password"
           echo "CARGO_APK_RELEASE_KEYSTORE=$keystore" >> "$GITHUB_ENV"
