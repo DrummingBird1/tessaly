@@ -5,15 +5,16 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-07)
 
 The first published release, with milestones M0 to M6. This section
-lists what changed after 0.1.0, the vertical slice of milestones M0 to M2,
-which was never published (its section is below): M3, the world, M4, the
-editor alpha, M5, gameplay, the polish rounds, and M6, platforms and 1.0.
+lists what changed after 0.1.0, the vertical slice of milestones M0 to
+M2, which was never published (its section is at the end of
+`CHANGELOG.md`): M3, the world, M4, the editor alpha, M5, gameplay, the
+polish rounds, and M6, platforms and 1.0.
 
 Upgrading from a 0.1 build of the repository: see the migration guide,
-[docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
+[docs/guide/13-upgrading.md](https://github.com/DrummingBird1/tessaly/blob/main/docs/guide/13-upgrading.md#from-01-to-10).
 
 ### Projects and the runtime
 
@@ -303,6 +304,21 @@ Upgrading from a 0.1 build of the repository: see the migration guide,
   - `tessaly_shader::ShaderReloader::new` returns the shader crate's
     `Result`; watch failures are `Error::Watch`.
   - `tessaly_rhi_vulkan::Error` is `#[non_exhaustive]`.
+
+### Known limitations
+
+- Metal has been built and linted in CI but has not rendered on a real Mac,
+  iPhone or iPad yet: GitHub's runners and the iOS simulator lack Metal 3
+  or argument buffers tier 2. iOS builds and runs its physics tests in the
+  simulator. Reports from Apple hardware are very welcome.
+- Android has run on the x86_64 emulator only, not on an arm64 phone.
+- Rendering has been checked on NVIDIA GPUs (and on Lavapipe and WARP in
+  CI), not on AMD or Intel GPUs.
+- iOS needs a patched copy of `oxijolt-sys`, the physics binding, until it
+  supports iOS (`tools/ios/oxijolt-sys.sh`).
+- The downloads are not code-signed: Windows SmartScreen and macOS
+  Gatekeeper warn before the first start. The Windows programs need the
+  Microsoft Visual C++ Redistributable.
 
 ## 0.1.0 (not published)
 
