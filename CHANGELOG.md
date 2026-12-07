@@ -8,12 +8,13 @@ break the API.
 ## 1.0.0 (2026-12-07)
 
 The first published release, with milestones M0 to M6. This section
-lists what changed after 0.1.0, the vertical slice of milestones M0 to M2,
-which was never published (its section is below): M3, the world, M4, the
-editor alpha, M5, gameplay, the polish rounds, and M6, platforms and 1.0.
+lists what changed after 0.1.0, the vertical slice of milestones M0 to
+M2, which was never published (its section is at the end of
+`CHANGELOG.md`): M3, the world, M4, the editor alpha, M5, gameplay, the
+polish rounds, and M6, platforms and 1.0.
 
 Upgrading from a 0.1 build of the repository: see the migration guide,
-[docs/guide/13-upgrading.md](docs/guide/13-upgrading.md#from-01-to-10).
+[docs/guide/13-upgrading.md](https://github.com/DrummingBird1/tessaly/blob/main/docs/guide/13-upgrading.md#from-01-to-10).
 
 ### Projects and the runtime
 
