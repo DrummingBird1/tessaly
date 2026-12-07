@@ -109,7 +109,7 @@ jobs:
           .github/scripts/bench-regressions.sh < bench.txt
 
   semver:
-    name: API changes against the base branch (report only)
+    name: API changes against the last release
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -123,21 +123,22 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-semver-checks
-      # RFC 0015: until 1.0 this reports breaking changes without failing.
-      # The crates are at 0.x, where a minor release may break, so it checks
-      # as for a patch release to list every break. After 1.0 it compares
-      # with the last release and fails on a break in a minor release.
-      - name: Compare the public API with the base branch
-        continue-on-error: true
+      # RFC 0015: within 1.x the public API only grows. Each published crate
+      # is compared with its newest version on crates.io, as for a minor
+      # release: additions pass, and a breaking change fails the job.
+      - name: Compare the public API with the last release
         run: |
-          cargo semver-checks --workspace --baseline-rev ${{ github.event.pull_request.base.sha }} --release-type patch 2>&1 | tee semver.txt
+          status=0
+          cargo semver-checks --workspace --release-type minor > semver.txt 2>&1 || status=$?
+          cat semver.txt
           {
-            echo "## API changes against the base branch"
+            echo "## API changes against the last release"
             echo
             echo '```'
             tail -n 200 semver.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
   docs:
     name: Documentation

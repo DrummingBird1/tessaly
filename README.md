@@ -7,7 +7,7 @@ productions. The goal is AAA-class architecture (a modern renderer, data-oriente
 world, real tooling), developed in the open, so that anyone can learn from it,
 improve it and ship with it.
 
-> **Status: 1.0.0, milestones M0 to M6 done.** Tessaly
+> **Status: 1.0.1, milestones M0 to M6 done.** Tessaly
 > renders cooked glTF scenes with physically based shading, cascaded
 > shadows, clustered lights and GPU-compressed textures on Vulkan,
 > Direct3D 12 and Metal, on Windows, Linux, macOS and Android, driven by a

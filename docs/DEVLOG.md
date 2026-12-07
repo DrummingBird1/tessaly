@@ -4,6 +4,18 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-08: Version 1.0.1, ready to release
+
+- The workspace is at 1.0.1, a patch release with the bundles, the
+  `serde_json` security update in the programs and the runtime README's
+  fix; the changelog's section for it replaces "Unreleased". The iOS
+  bundle's version is 1.0.1 (build 2).
+- The format fixtures of 1.0.1 are written; they match 1.0.0's, as a
+  patch release's should.
+- The "API changes" job now compares every published crate with its last
+  release on crates.io as a minor release and fails on a breaking change,
+  the step RELEASING.md left for after 1.0.0 (RFC 0015).
+
 ## 2026-12-07: 1.0.0 released, and one download to start with
 
 - 1.0.0 is released: the tag, the GitHub release with the downloads, and
