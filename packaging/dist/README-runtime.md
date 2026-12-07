@@ -5,9 +5,9 @@ an open-source game and application engine written in Rust. It runs,
 packages and creates Tessaly games:
 
 ```sh
-tessaly_runtime new my_game        # a new game project
-tessaly_runtime run my_game        # run it
-tessaly_runtime package my_game    # package it for players
+tessaly_runtime new my_game                         # a new game project
+tessaly_runtime run my_game                         # run it
+tessaly_runtime package my_game --out my_game-dist  # package it for players
 ```
 
 `tessaly_runtime --help` lists the options, and the guide,

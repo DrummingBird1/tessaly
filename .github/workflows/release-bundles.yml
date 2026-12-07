@@ -1,0 +1,83 @@
+name: Add bundles to a release
+
+# Adds the bundles (packaging/bundle.sh: the editor, the runtime and the
+# cooker of each platform in one archive) to a release made before the
+# release workflow wrote them, such as 1.0.0. The bundles are made from the
+# release's own archives, after checking them against its SHA256SUMS.txt,
+# so the programs in them are the ones already released. It also writes a
+# new SHA256SUMS.txt, attests the new files and replaces the Downloads
+# section of the release notes. Run it by hand from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-bundles-${{ inputs.tag }}
+
+jobs:
+  bundles:
+    name: Bundles for ${{ inputs.tag }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload to the release and edit its notes
+      id-token: write # sign the provenance attestation
+      attestations: write # store it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the release's archives
+        id: download
+        run: |
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::$TAG is not a release tag such as v1.0.0."; exit 1 ;;
+          esac
+          version=${TAG#v}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mkdir dist
+          gh release download "$TAG" --dir dist
+          (cd dist && sha256sum --check --strict SHA256SUMS.txt)
+          ls -l dist
+      - name: Bundles
+        run: |
+          packaging/bundle.sh "${{ steps.download.outputs.version }}" dist | tee bundles.txt
+          test -s bundles.txt
+      - name: Checksums
+        working-directory: dist
+        run: |
+          rm SHA256SUMS.txt
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: List the new files
+        run: |
+          {
+            sed 's|.*/dist/|dist/|' bundles.txt
+            echo dist/SHA256SUMS.txt
+          } > new-files.txt
+          cat new-files.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/tessaly-${{ steps.download.outputs.version }}-*
+            dist/SHA256SUMS.txt
+      - name: Upload to the release
+        run: xargs gh release upload "$TAG" --clobber < new-files.txt
+      - name: Release notes
+        run: |
+          gh release view "$TAG" --json body --jq .body > old-notes.md
+          # Everything before the Downloads section, then the new one.
+          awk '/^## Downloads/ { exit } { print }' old-notes.md > notes.md
+          packaging/downloads-notes.sh "${{ steps.download.outputs.version }}" "$GITHUB_REPOSITORY" >> notes.md
+          diff old-notes.md notes.md || true
+          gh release edit "$TAG" --notes-file notes.md

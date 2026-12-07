@@ -2,8 +2,9 @@ name: Release
 
 # On a pushed tag `v*`, builds the editor, Beacons, the cooker and (once it
 # is implemented) the runtime for Windows, Linux and macOS, and Beacons for
-# Android, and drafts a GitHub release with them, their checksums and build
-# provenance. It never publishes crates to crates.io and never publishes the
+# Android, combines the editor, the runtime and the cooker of each platform
+# into one archive (packaging/bundle.sh), and drafts a GitHub release with
+# them, their checksums and build provenance. It never publishes crates to crates.io and never publishes the
 # release: the project lead reviews the draft and does both by hand
 # (docs/RELEASING.md).
 #
@@ -248,6 +249,10 @@ jobs:
           pattern: dist-*
           path: dist
           merge-multiple: true
+      # The editor, the runtime and the cooker of each platform in one
+      # archive, the download to start with.
+      - name: Bundles
+        run: packaging/bundle.sh "$VERSION" dist
       - name: Checksums
         working-directory: dist
         run: |
@@ -262,18 +267,8 @@ jobs:
             packaging/changelog-section.sh Unreleased > notes.md 2> /dev/null ||
               packaging/changelog-section.sh "$VERSION" > notes.md
           fi
-          cat >> notes.md << EOF
-
-          ## Downloads
-
-          The editor, the runtime, Beacons (the demo game) and the cooker,
-          for Windows x86_64, Linux x86_64 and macOS on Apple silicon, and Beacons for Android (arm64). \`SHA256SUMS.txt\`
-          has the checksums, and every file has a build provenance
-          attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`.
-          The macOS programs are not notarized yet. The crates are on
-          [crates.io](https://crates.io/crates/tessaly) and their
-          documentation on [docs.rs](https://docs.rs/tessaly).
-          EOF
+          echo >> notes.md
+          packaging/downloads-notes.sh "$VERSION" "$GITHUB_REPOSITORY" >> notes.md
           cat notes.md
       - name: Package-manager manifests
         run: packaging/fill-manifests.sh "$VERSION" dist/SHA256SUMS.txt manifests

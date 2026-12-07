@@ -44,9 +44,10 @@ Why each of these was chosen is recorded in the
 - **Use the engine:** add `tessaly = "1"` to your `Cargo.toml` and follow
   [the guide](docs/guide/README.md).
 - **Download the tools:** each [release](https://github.com/DrummingBird1/tessaly/releases)
-  has the editor, the runtime, the asset cooker and Beacons, the demo game,
-  for Windows x86_64, Linux x86_64 and macOS arm64, and Beacons for Android,
-  with SHA-256 checksums and build provenance
+  has `tessaly-<version>-<platform>`, the editor, the runtime and the asset
+  cooker in one folder, for Windows x86_64, Linux x86_64 and macOS arm64;
+  each program on its own; and Beacons, the demo game, also for Android.
+  Every file has a SHA-256 checksum and build provenance
   (`gh attestation verify <file> --repo DrummingBird1/tessaly`).
 
 ## Try it
