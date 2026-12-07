@@ -58,7 +58,10 @@ archive() {
             elif command -v zip > /dev/null; then
                 (cd "$staging" && zip -qr9 "$out_dir/$name.zip" "$name")
             else
-                (cd "$staging" && powershell -NoProfile -Command \
+                # PowerShell 7 writes / in the paths; Windows PowerShell 5 writes \.
+                ps=powershell
+                command -v pwsh > /dev/null && ps=pwsh
+                (cd "$staging" && "$ps" -NoProfile -Command \
                     "Compress-Archive -Path '$name' -DestinationPath '$(cygpath -w "$out_dir/$name.zip")'")
             fi
             echo "$out_dir/$name.zip"

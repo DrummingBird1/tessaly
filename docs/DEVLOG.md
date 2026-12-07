@@ -4,6 +4,23 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-07: 1.0.0 released, and one download to start with
+
+- 1.0.0 is released: the tag, the GitHub release with the downloads, and
+  the 18 crates on crates.io. The Android signing secrets, set from
+  PowerShell, carried a byte-order mark; the release workflow now keeps
+  only the characters that belong in them, and dry runs that can read the
+  secrets check that they open the key.
+- Each release now has `tessaly-<version>-<platform>`, the editor, the
+  runtime and the cooker in one folder with a README that shows how to
+  make a game (`packaging/bundle.sh`), as the download to start with. The
+  per-program archives stay. The bundles are made from those archives, so
+  the **Add bundles to a release** workflow adds them to 1.0.0 with the
+  programs that were already released.
+- The runtime's README packaged a game without `--out`, which `package`
+  needs. Packaging on Windows prefers PowerShell 7, whose zip files use `/`
+  in their paths.
+
 ## 2026-12-06: Version 1.0.0, ready to release
 
 - The workspace is at version 1.0.0, and the changelog's section for it

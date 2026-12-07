@@ -5,6 +5,16 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
+## Unreleased
+
+### Downloads
+
+- Each release has `tessaly-<version>-<platform>`, the editor, the runtime
+  and the cooker in one folder with a README that shows how to make a game,
+  as the download to start with (`packaging/bundle.sh`). The 1.0.0 release
+  has them too.
+- The runtime's README packages a game with `--out`, which `package` needs.
+
 ## 1.0.0 (2026-12-07)
 
 The first published release, with milestones M0 to M6. This section
