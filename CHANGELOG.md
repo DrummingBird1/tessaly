@@ -15,6 +15,12 @@ break the API.
   has them too.
 - The runtime's README packages a game with `--out`, which `package` needs.
 
+### Security
+
+- The lock file takes `serde_json` 1.0.157, which fixes RUSTSEC-2026-0649
+  and RUSTSEC-2026-0650, so the programs of the next release are built
+  with it. The crates already allow it.
+
 ## 1.0.0 (2026-12-07)
 
 The first published release, with milestones M0 to M6. This section
