@@ -181,8 +181,14 @@ jobs:
         run: |
           keystore="$RUNNER_TEMP/release.keystore"
           if [ "$RELEASE" = true ] && [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE" | base64 -d > "$keystore"
-            password=$KEYSTORE_PASSWORD
+            # Secrets set from a Windows shell can end in CR LF; drop them.
+            password=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n')
+            echo "::add-mask::$password"
+            printf '%s' "$KEYSTORE" | tr -d '\r\n\t ' | base64 -d > "$keystore"
+            if ! keytool -list -keystore "$keystore" -storepass "$password" > /dev/null; then
+              echo "::error::ANDROID_RELEASE_KEYSTORE_PASSWORD does not open ANDROID_RELEASE_KEYSTORE."
+              exit 1
+            fi
           else
             if [ "$RELEASE" = true ]; then
               echo "::warning::The ANDROID_RELEASE_KEYSTORE secrets are not set: the APK is signed with a throwaway key."
