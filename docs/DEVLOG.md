@@ -4,6 +4,14 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-08: Web analytics without cookies, once there is a token
+
+- The website build adds Cloudflare Web Analytics, which sets no cookies,
+  to every page when the repository variable `CF_WEB_ANALYTICS_TOKEN`
+  holds the site's token, and says so in the landing page's footer.
+  Without the variable nothing changes. A token that is not 32 hex digits
+  fails the build.
+
 ## 2026-12-08: Eight downloads a release
 
 - A release no longer carries an archive for each program next to the
