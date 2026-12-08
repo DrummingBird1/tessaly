@@ -5,6 +5,12 @@ name: Website
 # on release tags and on demand, once the project lead has enabled Pages
 # with "GitHub Actions" as the source. Pull requests that touch the website
 # build it without deploying.
+#
+# Visits are counted with Cloudflare Web Analytics, which sets no cookies,
+# once the project lead has created the site in Cloudflare and stored its
+# token in the repository variable CF_WEB_ANALYTICS_TOKEN (Settings >
+# Secrets and variables > Actions > Variables; the token is public, it is in
+# every page). Until then the website has no analytics at all.
 
 on:
   push:
@@ -45,6 +51,26 @@ jobs:
           cp -R target/book _site/guide
           touch _site/.nojekyll
           find _site -maxdepth 2 | sort
+      - name: Web analytics
+        env:
+          TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "CF_WEB_ANALYTICS_TOKEN is not set: the website has no analytics."
+            exit 0
+          fi
+          if ! printf '%s' "$TOKEN" | grep -Eqx '[0-9a-f]{32}'; then
+            echo "::error::CF_WEB_ANALYTICS_TOKEN is not a Cloudflare Web Analytics token (32 hex digits)."
+            exit 1
+          fi
+          snippet="<script defer src=\"https://static.cloudflareinsights.com/beacon.min.js\" data-cf-beacon='{\"token\": \"$TOKEN\"}'></script>"
+          find _site -name '*.html' -print0 | while IFS= read -r -d '' page; do
+            SNIPPET="$snippet" perl -0pi -e 's|</body>|$ENV{SNIPPET}\n</body>|' "$page"
+          done
+          # The landing page says what is counted.
+          perl -0pi -e 's|This site sets no cookies\s+and has no tracking\.|This site sets no cookies. It counts visits with Cloudflare Web Analytics, which does not use cookies or follow you across sites.|' _site/index.html
+          grep -c cloudflareinsights _site/index.html
+          grep -A2 'sets no cookies' _site/index.html
       - name: Check the links between the pages
         run: |
           # Every local link of the landing page leads to a file.
