@@ -13,7 +13,8 @@ break the API.
   download for each platform, Beacons for each platform and for Android,
   and the checksums. The programs no longer have archives of their own,
   and the package-manager templates install the editor from the combined
-  download.
+  download. 1.0.0 and 1.0.1 lose those archives too; their combined
+  downloads have the same programs.
 
 ## 1.0.1 (2026-12-08)
 

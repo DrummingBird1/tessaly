@@ -12,7 +12,10 @@ request or a group of related ones. The milestones are described in
   so a release has the three bundles, Beacons for four platforms and
   `SHA256SUMS.txt`. The winget, Scoop, Homebrew and AUR templates install
   the editor from the bundle, and `fill-manifests.sh` takes its checksums.
-  1.0.0 and 1.0.1 keep their files, so links to them still work.
+  The **Trim a release** workflow, which replaces **Add bundles to a
+  release** (both old releases have their bundles), removes the three
+  archives from 1.0.0 and 1.0.1 and writes their checksums and Downloads
+  notes again; the other files and their attestations are unchanged.
 
 ## 2026-12-08: Version 1.0.1, ready to release
 

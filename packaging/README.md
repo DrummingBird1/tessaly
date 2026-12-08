@@ -35,8 +35,7 @@ provenance attestation for every file: eight files in all.
 `package.sh` makes an archive for each program
 (`tessaly-editor-<version>-<platform>`, `tessaly-runtime-…` and
 `tessaly-cook-…`), and `bundle.sh` combines them into the first one above.
-The release workflow then removes the three, which releases before 1.0.2
-also had on their own. Try the packaging on your machine
+The release workflow then removes the three. Try the packaging on your machine
 with the binaries of a release build (on Windows, in Git Bash):
 
 ```sh
@@ -45,10 +44,12 @@ packaging/package.sh 1.0.0 linux-x86_64 target/release dist
 packaging/bundle.sh 1.0.0 dist
 ```
 
-Releases made before the bundles existed get them from the **Add bundles
-to a release** workflow (`.github/workflows/release-bundles.yml`), run by
-hand with the release's tag. It makes them from the release's own
-archives, so the programs in them are the ones already released.
+1.0.0 and 1.0.1 were released with the three archives as well. The
+**Trim a release** workflow (`.github/workflows/release-trim.yml`), run by
+hand with a release's tag, removes them once the release has its bundles,
+and writes its `SHA256SUMS.txt` and Downloads notes again. (1.0.0 got its
+bundles from the release's own archives, with a workflow this one
+replaced.)
 
 ## Filling the templates
 
