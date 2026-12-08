@@ -19,9 +19,10 @@ sums=$2
 out=$3
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# The checksum of the editor's archive for one platform.
+# The checksum of the bundle (the editor, the runtime and the cooker) for
+# one platform.
 checksum() {
-    local file="tessaly-editor-$version-$1"
+    local file="tessaly-$version-$1"
     local sum
     sum=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$sums")
     if [ -z "$sum" ]; then

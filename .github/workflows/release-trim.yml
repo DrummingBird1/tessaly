@@ -1,0 +1,84 @@
+name: Trim a release
+
+# Removes the archives of the editor, the runtime and the cooker from a
+# release made before the release workflow stopped uploading them, such as
+# 1.0.0: the release's bundles (tessaly-<version>-<platform>) hold the same
+# programs. It checks first that the release has a bundle for every
+# platform, writes SHA256SUMS.txt without the removed files and attests it,
+# and replaces the Downloads section of the release notes. The other files
+# are not touched, so their checksums and attestations stay as they were.
+# Run it by hand from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-trim-${{ inputs.tag }}
+
+jobs:
+  trim:
+    name: Trim ${{ inputs.tag }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # edit the release's files and notes
+      id-token: write # sign the provenance attestation
+      attestations: write # store it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checksums without the programs' archives
+        id: sums
+        run: |
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::$TAG is not a release tag such as v1.0.0."; exit 1 ;;
+          esac
+          version=${TAG#v}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir old
+          for platform in windows-x86_64.zip linux-x86_64.tar.gz macos-arm64.tar.gz; do
+            if ! grep -Eq "^[0-9a-f]{64}  \*?tessaly-$version-$platform\$" old/SHA256SUMS.txt; then
+              echo "::error::$TAG has no bundle tessaly-$version-$platform; run nothing until it has."
+              exit 1
+            fi
+          done
+          mkdir dist
+          grep -Ev '  \*?tessaly-(editor|runtime|cook)-' old/SHA256SUMS.txt > dist/SHA256SUMS.txt
+          diff old/SHA256SUMS.txt dist/SHA256SUMS.txt || true
+          gh release view "$TAG" --json assets --jq '.assets[].name' \
+            | { grep -E '^tessaly-(editor|runtime|cook)-' || true; } > remove.txt
+          echo "To remove:"
+          cat remove.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/SHA256SUMS.txt
+      - name: Replace the checksums and remove the archives
+        run: |
+          gh release upload "$TAG" dist/SHA256SUMS.txt --clobber
+          while read -r name; do
+            gh release delete-asset "$TAG" "$name" --yes
+          done < remove.txt
+          # The release's files are now those in its checksums, and the
+          # checksums themselves.
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > files.txt
+          { awk '{ sub(/^\*/, "", $2); print $2 }' dist/SHA256SUMS.txt; echo SHA256SUMS.txt; } | sort > expected.txt
+          diff expected.txt files.txt
+      - name: Release notes
+        run: |
+          gh release view "$TAG" --json body --jq .body > old-notes.md
+          # Everything before the Downloads section, then the new one.
+          awk '/^## Downloads/ { exit } { print }' old-notes.md > notes.md
+          packaging/downloads-notes.sh "${{ steps.sums.outputs.version }}" "$GITHUB_REPOSITORY" >> notes.md
+          diff old-notes.md notes.md || true
+          gh release edit "$TAG" --notes-file notes.md

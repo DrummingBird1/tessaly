@@ -4,6 +4,19 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-08: Eight downloads a release
+
+- A release no longer carries an archive for each program next to the
+  bundle that already holds all three: the release workflow removes the
+  editor, runtime and cooker archives once `bundle.sh` has combined them,
+  so a release has the three bundles, Beacons for four platforms and
+  `SHA256SUMS.txt`. The winget, Scoop, Homebrew and AUR templates install
+  the editor from the bundle, and `fill-manifests.sh` takes its checksums.
+  The **Trim a release** workflow, which replaces **Add bundles to a
+  release** (both old releases have their bundles), removes the three
+  archives from 1.0.0 and 1.0.1 and writes their checksums and Downloads
+  notes again; the other files and their attestations are unchanged.
+
 ## 2026-12-08: Version 1.0.1, ready to release
 
 - The workspace is at 1.0.1, a patch release with the bundles, the

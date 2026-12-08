@@ -21,11 +21,11 @@ optdepends=(
 provides=('tessaly-editor')
 conflicts=('tessaly-editor')
 options=('!strip')
-source=("https://github.com/DrummingBird1/tessaly/releases/download/v${_version}/tessaly-editor-${_version}-linux-x86_64.tar.gz")
+source=("https://github.com/DrummingBird1/tessaly/releases/download/v${_version}/tessaly-${_version}-linux-x86_64.tar.gz")
 sha256sums=('@SHA256_LINUX_X86_64@')
 
 package() {
-    cd "tessaly-editor-${_version}-linux-x86_64"
+    cd "tessaly-${_version}-linux-x86_64"
     install -Dm755 tessaly_editor "$pkgdir/usr/bin/tessaly-editor"
     install -dm755 "$pkgdir/usr/share/tessaly-editor"
     cp -r demo "$pkgdir/usr/share/tessaly-editor/demo"

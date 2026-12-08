@@ -250,9 +250,12 @@ jobs:
           path: dist
           merge-multiple: true
       # The editor, the runtime and the cooker of each platform in one
-      # archive, the download to start with.
+      # archive, the download to start with. The bundles replace the
+      # archives of the three programs, which are not released on their own.
       - name: Bundles
-        run: packaging/bundle.sh "$VERSION" dist
+        run: |
+          packaging/bundle.sh "$VERSION" dist
+          rm -v dist/tessaly-editor-* dist/tessaly-runtime-* dist/tessaly-cook-*
       - name: Checksums
         working-directory: dist
         run: |

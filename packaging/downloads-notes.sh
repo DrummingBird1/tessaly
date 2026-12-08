@@ -23,7 +23,6 @@ or \`tessaly-$version-macos-arm64.tar.gz\` (Apple silicon). Its README
 shows how to make a game. Beacons, the demo game, has its own download,
 also for Android (arm64).
 
-Each program also has an archive of its own, for those who need only one.
 \`SHA256SUMS.txt\` has the checksums, and every file has a build
 provenance attestation: \`gh attestation verify <file> --repo $repo\`.
 The programs are not code-signed yet: Windows SmartScreen may warn about
