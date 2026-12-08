@@ -4,6 +4,24 @@ What changed in Tessaly, newest first. Each entry covers one merged pull
 request or a group of related ones. The milestones are described in
 [ROADMAP.md](ROADMAP.md); releases will also get a `CHANGELOG.md`.
 
+## 2026-12-08: Getting ready for code signing, and saying how Tessaly is made
+
+- `docs/CODE_SIGNING.md` is the code signing policy the SignPath
+  Foundation asks for: what is signed (the four Windows programs, built by
+  the release workflow), the team roles, the privacy statement and how to
+  remove the programs. The README, the website's footer and the release
+  notes link to it. Nothing is signed yet; the application is the project
+  lead's.
+- The Windows programs get their file properties (product name, a
+  description, the version) from one build script,
+  `apps/build/windows_resource.rs`, with the `winresource` crate. SignPath
+  requires them; Windows also shows them in Task Manager and the file's
+  properties.
+- The README and the website say in one line that Tessaly is built with
+  the help of AI and reviewed by the developer. Their claims about Metal
+  now match the platforms chapter of the guide: the Metal backend is built
+  in CI and has not run on a Mac yet.
+
 ## 2026-12-08: Eight downloads a release
 
 - A release no longer carries an archive for each program next to the
