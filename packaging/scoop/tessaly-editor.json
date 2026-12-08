@@ -6,9 +6,9 @@
     "notes": "Open the sample project with: tessaly-editor \"$dir\\demo\" --open scenes/demo.scene.ron",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/DrummingBird1/tessaly/releases/download/v@VERSION@/tessaly-editor-@VERSION@-windows-x86_64.zip",
+            "url": "https://github.com/DrummingBird1/tessaly/releases/download/v@VERSION@/tessaly-@VERSION@-windows-x86_64.zip",
             "hash": "@SHA256_WINDOWS_X86_64@",
-            "extract_dir": "tessaly-editor-@VERSION@-windows-x86_64"
+            "extract_dir": "tessaly-@VERSION@-windows-x86_64"
         }
     },
     "bin": [
@@ -23,8 +23,8 @@
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/DrummingBird1/tessaly/releases/download/v$version/tessaly-editor-$version-windows-x86_64.zip",
-                "extract_dir": "tessaly-editor-$version-windows-x86_64"
+                "url": "https://github.com/DrummingBird1/tessaly/releases/download/v$version/tessaly-$version-windows-x86_64.zip",
+                "extract_dir": "tessaly-$version-windows-x86_64"
             }
         },
         "hash": {

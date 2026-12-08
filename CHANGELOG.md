@@ -5,6 +5,16 @@ has the details of each pull request. Tessaly follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 break the API.
 
+## Unreleased
+
+### Downloads
+
+- A release has eight files: the editor, the runtime and the cooker in one
+  download for each platform, Beacons for each platform and for Android,
+  and the checksums. The programs no longer have archives of their own,
+  and the package-manager templates install the editor from the combined
+  download.
+
 ## 1.0.1 (2026-12-08)
 
 A patch release: one download to start with, a security update of a

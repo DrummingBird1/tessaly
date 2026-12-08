@@ -3,7 +3,7 @@ cask "tessaly-editor" do
   version "@VERSION@"
   sha256 "@SHA256_MACOS_ARM64@"
 
-  url "https://github.com/DrummingBird1/tessaly/releases/download/v#{version}/tessaly-editor-#{version}-macos-arm64.tar.gz"
+  url "https://github.com/DrummingBird1/tessaly/releases/download/v#{version}/tessaly-#{version}-macos-arm64.tar.gz"
   name "Tessaly Editor"
   desc "Editor of the Tessaly game and application engine"
   homepage "https://drummingbird1.github.io/tessaly/"
@@ -16,10 +16,10 @@ cask "tessaly-editor" do
   depends_on arch: :arm64
   depends_on macos: ">= :ventura"
 
-  binary "tessaly-editor-#{version}-macos-arm64/tessaly_editor", target: "tessaly-editor"
+  binary "tessaly-#{version}-macos-arm64/tessaly_editor", target: "tessaly-editor"
 
   caveats <<~EOS
     The sample project is in:
-      #{staged_path}/tessaly-editor-#{version}-macos-arm64/demo
+      #{staged_path}/tessaly-#{version}-macos-arm64/demo
   EOS
 end

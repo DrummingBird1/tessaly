@@ -8,16 +8,16 @@ hand, after publishing the GitHub release, as described below.
 | Path | What it is |
 |---|---|
 | `package.sh` | Packages one platform's release binaries into archives with a README and the licenses |
-| `bundle.sh` | Combines the editor, runtime and cooker archives of each platform into one, the download to start with |
+| `bundle.sh` | Combines the editor, runtime and cooker archives of each platform into one, the download |
 | `dist/` | The READMEs of the archives, and the launcher of Beacons, which points the game at its assets |
 | `about.toml`, `about.hbs` | The [cargo-about](https://github.com/EmbarkStudios/cargo-about) settings that write `THIRD-PARTY-LICENSES.html`, the notices of the libraries built into the programs |
 | `changelog-section.sh` | Prints a release's section of `CHANGELOG.md`: the release notes |
 | `downloads-notes.sh` | Prints the Downloads section that ends the release notes |
 | `fill-manifests.sh` | Fills the templates below with a release's version and checksums |
-| `winget/` | A [winget](https://github.com/microsoft/winget-pkgs) manifest for the editor |
-| `scoop/` | A [Scoop](https://scoop.sh) manifest for the editor |
-| `homebrew/` | A [Homebrew](https://brew.sh) cask for the editor on Apple silicon |
-| `aur/` | An [AUR](https://aur.archlinux.org) `PKGBUILD` for the editor (`tessaly-editor-bin`) |
+| `winget/` | A [winget](https://github.com/microsoft/winget-pkgs) manifest for the editor, from the bundle |
+| `scoop/` | A [Scoop](https://scoop.sh) manifest for the editor, from the bundle |
+| `homebrew/` | A [Homebrew](https://brew.sh) cask for the editor on Apple silicon, from the bundle |
+| `aur/` | An [AUR](https://aur.archlinux.org) `PKGBUILD` for the editor (`tessaly-editor-bin`), from the bundle |
 
 ## The archives
 
@@ -25,18 +25,18 @@ Each release has, for `windows-x86_64` (`.zip`), `linux-x86_64` and
 `macos-arm64` (`.tar.gz`):
 
 - `tessaly-<version>-<platform>`: the editor, the runtime and the cooker in
-  one folder, with the editor's sample project (`demo`); the download to
-  start with. `bundle.sh` makes it from the three archives below.
-- `tessaly-editor-<version>-<platform>`: the editor and its sample project
-  (`demo`).
+  one folder, with the editor's sample project (`demo`).
 - `beacons-<version>-<platform>`: the demo game with its assets and a
   launcher (`beacons` or `beacons.cmd`).
-- `tessaly-cook-<version>-<platform>`: the cooker.
-- `tessaly-runtime-<version>-<platform>`: the runtime, once `apps/runtime`
-  is no longer a placeholder.
 
 and `beacons-<version>-android-arm64.apk`, `SHA256SUMS.txt` and a build
-provenance attestation for every file. Try the packaging on your machine
+provenance attestation for every file: eight files in all.
+
+`package.sh` makes an archive for each program
+(`tessaly-editor-<version>-<platform>`, `tessaly-runtime-…` and
+`tessaly-cook-…`), and `bundle.sh` combines them into the first one above.
+The release workflow then removes the three, which releases before 1.0.2
+also had on their own. Try the packaging on your machine
 with the binaries of a release build (on Windows, in Git Bash):
 
 ```sh
