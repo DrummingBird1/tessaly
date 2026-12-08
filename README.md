@@ -39,6 +39,10 @@ improve it and ship with it.
 Why each of these was chosen is recorded in the
 [architecture decision records](docs/adr/README.md).
 
+**How it is made:** Tessaly is written with the help of AI (Claude). The
+project lead reviews and tests every change, and CI checks each one before
+it is merged.
+
 ## Get it
 
 - **Use the engine:** add `tessaly = "1"` to your `Cargo.toml` and follow
@@ -48,7 +52,9 @@ Why each of these was chosen is recorded in the
   cooker in one folder, for Windows x86_64, Linux x86_64 and macOS arm64,
   and Beacons, the demo game, also for Android.
   Every file has a SHA-256 checksum and build provenance
-  (`gh attestation verify <file> --repo DrummingBird1/tessaly`).
+  (`gh attestation verify <file> --repo DrummingBird1/tessaly`). The
+  programs are not code-signed yet; see the
+  [code signing policy](docs/CODE_SIGNING.md).
 
 ## Try it
 

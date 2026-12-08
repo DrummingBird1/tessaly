@@ -15,6 +15,16 @@ break the API.
   and the package-manager templates install the editor from the combined
   download. 1.0.0 and 1.0.1 lose those archives too; their combined
   downloads have the same programs.
+- The Windows programs carry their product name (Tessaly), a description
+  and their version in their file properties.
+- A [code signing policy](docs/CODE_SIGNING.md) says how the Windows
+  programs will be signed, through the SignPath Foundation. They are not
+  signed yet.
+
+### Documentation
+
+- The README and the website say that Tessaly is written with the help of
+  AI, and that the project lead reviews and tests every change.
 
 ## 1.0.1 (2026-12-08)
 
