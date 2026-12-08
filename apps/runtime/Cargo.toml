@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish = false
+build = "../build/windows_resource.rs"
 
 # Like the demo game, the runtime uses only the `tessaly` crate.
 [dependencies]
@@ -19,3 +20,6 @@ winit = "0.30"
 
 [lints]
 workspace = true
+
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }

@@ -26,7 +26,8 @@ also for Android (arm64).
 \`SHA256SUMS.txt\` has the checksums, and every file has a build
 provenance attestation: \`gh attestation verify <file> --repo $repo\`.
 The programs are not code-signed yet: Windows SmartScreen may warn about
-them, and the macOS programs are not notarized. The crates are on
+them, and the macOS programs are not notarized. See the
+[code signing policy](https://github.com/$repo/blob/main/docs/CODE_SIGNING.md). The crates are on
 [crates.io](https://crates.io/crates/tessaly) and their documentation on
 [docs.rs](https://docs.rs/tessaly).
 NOTES
