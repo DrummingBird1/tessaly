@@ -17,8 +17,10 @@ request or a group of related ones. The milestones are described in
   `apps/build/windows_resource.rs`, with the `winresource` crate. SignPath
   requires them; Windows also shows them in Task Manager and the file's
   properties.
-- The README and the website say in one line that Tessaly is written with
-  the help of AI and that the project lead reviews and tests every change.
+- The README and the website say in one line that Tessaly is built with
+  the help of AI and reviewed by the developer. Their claims about Metal
+  now match the platforms chapter of the guide: the Metal backend is built
+  in CI and has not run on a Mac yet.
 
 ## 2026-12-08: Eight downloads a release
 

@@ -9,8 +9,9 @@ improve it and ship with it.
 
 > **Status: 1.0.1, milestones M0 to M6 done.** Tessaly
 > renders cooked glTF scenes with physically based shading, cascaded
-> shadows, clustered lights and GPU-compressed textures on Vulkan,
-> Direct3D 12 and Metal, on Windows, Linux, macOS and Android, driven by a
+> shadows, clustered lights and GPU-compressed textures on Vulkan and
+> Direct3D 12, on Windows, Linux and Android (its Metal backend for macOS
+> is built in CI but has not run on a Mac yet), driven by a
 > job system and an ECS, with Jolt physics, hot-reload, an editor,
 > WebAssembly scripting, 3D audio, animation with skinning, in-game UI
 > with right-to-left text, and a runtime that packages games made in the
@@ -39,9 +40,8 @@ improve it and ship with it.
 Why each of these was chosen is recorded in the
 [architecture decision records](docs/adr/README.md).
 
-**How it is made:** Tessaly is written with the help of AI (Claude). The
-project lead reviews and tests every change, and CI checks each one before
-it is merged.
+**How it is made:** Tessaly is built with the help of AI and reviewed by
+the developer. CI builds and tests every change before it is merged.
 
 ## Get it
 
