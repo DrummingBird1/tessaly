@@ -23,6 +23,9 @@ break the API.
 
 ### Documentation
 
+- A [privacy notice](PRIVACY.md), in English and Hebrew, says what the
+  programs and the website store and send, and which permissions they ask
+  for.
 - The README and the website say that Tessaly is built with the help of AI
   and reviewed by the developer. They no longer say that it renders with
   Metal on macOS: that backend is built in CI but has not run on a Mac.

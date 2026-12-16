@@ -57,7 +57,8 @@ None of the programs collects data or connects to the network on its own.
 The release builds leave out the
 [Tracy](https://github.com/wolfpld/tracy) profiler, which listens for a
 local connection only when it is built in on purpose
-([`docs/PROFILING.md`](PROFILING.md)).
+([`docs/PROFILING.md`](PROFILING.md)). The
+[privacy notice](../PRIVACY.md) has the details.
 
 ## Installing and removing
 
