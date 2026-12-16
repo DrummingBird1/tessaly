@@ -179,4 +179,10 @@ intentionally submitted for inclusion in Tessaly by you, as defined in the
 Apache-2.0 license, shall be dual licensed as above, without any additional
 terms or conditions.
 
+## Privacy
+
+The programs send nothing over the network and ask for no permissions. The
+[privacy notice](PRIVACY.md) ([עברית](PRIVACY.md#פרטיות)) has the details,
+including how the website counts visits.
+
 Made by Solvaris · [More games, extensions and tools](https://solvaris-website.pages.dev)
