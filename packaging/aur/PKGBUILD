@@ -7,7 +7,7 @@ pkgver=@AUR_PKGVER@
 pkgrel=1
 pkgdesc="Editor of Tessaly, an open-source game and application engine written in Rust"
 arch=('x86_64')
-url="https://drummingbird1.github.io/tessaly/"
+url="https://solvaris-studio.github.io/tessaly/"
 license=('MIT OR Apache-2.0')
 depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'vulkan-icd-loader')
 optdepends=(
@@ -21,7 +21,7 @@ optdepends=(
 provides=('tessaly-editor')
 conflicts=('tessaly-editor')
 options=('!strip')
-source=("https://github.com/DrummingBird1/tessaly/releases/download/v${_version}/tessaly-${_version}-linux-x86_64.tar.gz")
+source=("https://github.com/solvaris-studio/tessaly/releases/download/v${_version}/tessaly-${_version}-linux-x86_64.tar.gz")
 sha256sums=('@SHA256_LINUX_X86_64@')
 
 package() {

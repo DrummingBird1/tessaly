@@ -6,7 +6,7 @@
 send nothing over the network. The website counts visits without cookies.
 
 This covers Tessaly 1.0.1's editor, runtime and cooker, the demo game
-Beacons, and the [website](https://drummingbird1.github.io/tessaly/).
+Beacons, and the [website](https://solvaris-studio.github.io/tessaly/).
 
 ## What is stored, and where
 
@@ -49,7 +49,7 @@ microphone, camera or location, and need no administrator rights.
 A game made by someone else with Tessaly can add its own code. Its developer
 is responsible for its privacy notice.
 
-Questions: [open an issue](https://github.com/DrummingBird1/tessaly/issues).
+Questions: [open an issue](https://github.com/solvaris-studio/tessaly/issues).
 Issues are public, so leave out personal details.
 
 <div dir="rtl" lang="he">
@@ -60,7 +60,7 @@ Issues are public, so leave out personal details.
 שולחות דבר ברשת. האתר סופר ביקורים בלי עוגיות.
 
 הנוסח חל על Tessaly 1.0.1: העורך, ה־runtime וה־cooker, משחק ההדגמה Beacons,
-ו[האתר](https://drummingbird1.github.io/tessaly/).
+ו[האתר](https://solvaris-studio.github.io/tessaly/).
 
 ## מה נשמר ואיפה
 
@@ -101,7 +101,7 @@ Issues are public, so leave out personal details.
 משחק שמישהו אחר בנה עם Tessaly יכול להוסיף קוד משלו. המפתח של המשחק אחראי
 להודעת הפרטיות שלו.
 
-שאלות: [פותחים issue](https://github.com/DrummingBird1/tessaly/issues). הדיונים
+שאלות: [פותחים issue](https://github.com/solvaris-studio/tessaly/issues). הדיונים
 שם ציבוריים, אז לא כותבים בהם פרטים אישיים.
 
 </div>

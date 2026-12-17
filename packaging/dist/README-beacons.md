@@ -1,6 +1,6 @@
 # Beacons
 
-A small game made with [Tessaly](https://github.com/DrummingBird1/tessaly),
+A small game made with [Tessaly](https://github.com/solvaris-studio/tessaly),
 an open-source game and application engine written in Rust. A robot walks
 a floating island at dusk and lights five beacons; each lit beacon raises
 the bridge to the next part of the island.
@@ -35,7 +35,7 @@ it while playing.
   release.
 
 The source code of the game is in `apps/demo` of the repository, and the
-guide that explains it is at https://drummingbird1.github.io/tessaly/guide/.
+guide that explains it is at https://solvaris-studio.github.io/tessaly/guide/.
 
 Tessaly and Beacons are licensed under either of the MIT license
 (`LICENSE-MIT`) or the Apache License 2.0 (`LICENSE-APACHE`), at your

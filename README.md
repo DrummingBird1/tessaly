@@ -47,12 +47,12 @@ the developer. CI builds and tests every change before it is merged.
 
 - **Use the engine:** add `tessaly = "1"` to your `Cargo.toml` and follow
   [the guide](docs/guide/README.md).
-- **Download the tools:** each [release](https://github.com/DrummingBird1/tessaly/releases)
+- **Download the tools:** each [release](https://github.com/solvaris-studio/tessaly/releases)
   has `tessaly-<version>-<platform>`, the editor, the runtime and the asset
   cooker in one folder, for Windows x86_64, Linux x86_64 and macOS arm64,
   and Beacons, the demo game, also for Android.
   Every file has a SHA-256 checksum and build provenance
-  (`gh attestation verify <file> --repo DrummingBird1/tessaly`). The
+  (`gh attestation verify <file> --repo solvaris-studio/tessaly`). The
   programs are not code-signed yet; see the
   [code signing policy](docs/CODE_SIGNING.md).
 

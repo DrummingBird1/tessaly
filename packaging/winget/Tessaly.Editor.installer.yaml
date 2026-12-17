@@ -10,7 +10,7 @@ NestedInstallerFiles:
     PortableCommandAlias: tessaly-editor
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/DrummingBird1/tessaly/releases/download/v@VERSION@/tessaly-@VERSION@-windows-x86_64.zip
+    InstallerUrl: https://github.com/solvaris-studio/tessaly/releases/download/v@VERSION@/tessaly-@VERSION@-windows-x86_64.zip
     InstallerSha256: "@SHA256_WINDOWS_X86_64@"
 ManifestType: installer
 ManifestVersion: 1.9.0

@@ -1,6 +1,6 @@
 # Tessaly editor
 
-The editor of [Tessaly](https://github.com/DrummingBird1/tessaly), an
+The editor of [Tessaly](https://github.com/solvaris-studio/tessaly), an
 open-source game and application engine written in Rust. It opens a
 project folder and edits the scenes in it, with a hierarchy, an inspector,
 an asset list, undo and redo, and Play, which runs physics and scripts
@@ -28,9 +28,9 @@ and press F to frame the selection.
 
 ## Learn more
 
-- The guide: https://drummingbird1.github.io/tessaly/guide/
+- The guide: https://solvaris-studio.github.io/tessaly/guide/
 - The API reference: https://docs.rs/tessaly
-- Questions and bugs: https://github.com/DrummingBird1/tessaly
+- Questions and bugs: https://github.com/solvaris-studio/tessaly
 
 Tessaly is licensed under either of the MIT license (`LICENSE-MIT`) or the
 Apache License 2.0 (`LICENSE-APACHE`), at your option.

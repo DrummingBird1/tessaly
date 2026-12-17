@@ -37,4 +37,4 @@ crate (`cargo test -p tessaly --doc`). Chapter 2's code is the example
 [`crates/tessaly/examples/first_game.rs`](../../crates/tessaly/examples/first_game.rs),
 and a test checks that the chapter quotes it exactly. If an example here
 does not work, that is a bug: please
-[open an issue](https://github.com/DrummingBird1/tessaly/issues).
+[open an issue](https://github.com/solvaris-studio/tessaly/issues).

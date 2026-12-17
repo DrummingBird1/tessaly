@@ -3,10 +3,10 @@ cask "tessaly-editor" do
   version "@VERSION@"
   sha256 "@SHA256_MACOS_ARM64@"
 
-  url "https://github.com/DrummingBird1/tessaly/releases/download/v#{version}/tessaly-#{version}-macos-arm64.tar.gz"
+  url "https://github.com/solvaris-studio/tessaly/releases/download/v#{version}/tessaly-#{version}-macos-arm64.tar.gz"
   name "Tessaly Editor"
   desc "Editor of the Tessaly game and application engine"
-  homepage "https://drummingbird1.github.io/tessaly/"
+  homepage "https://solvaris-studio.github.io/tessaly/"
 
   livecheck do
     url :url

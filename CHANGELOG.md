@@ -65,7 +65,7 @@ M2, which was never published (its section is at the end of
 polish rounds, and M6, platforms and 1.0.
 
 Upgrading from a 0.1 build of the repository: see the migration guide,
-[docs/guide/13-upgrading.md](https://github.com/DrummingBird1/tessaly/blob/main/docs/guide/13-upgrading.md#from-01-to-10).
+[docs/guide/13-upgrading.md](https://github.com/solvaris-studio/tessaly/blob/main/docs/guide/13-upgrading.md#from-01-to-10).
 
 ### Projects and the runtime
 

@@ -1,6 +1,6 @@
 # tessaly-cook
 
-The asset cooker of [Tessaly](https://github.com/DrummingBird1/tessaly),
+The asset cooker of [Tessaly](https://github.com/solvaris-studio/tessaly),
 an open-source game and application engine written in Rust. It turns a
 glTF scene into a cooked `.tscene` file that the engine loads quickly,
 compressing the textures on the GPU for the target platform:
@@ -12,7 +12,7 @@ tessaly-cook scene.gltf scene.tscene --target none     # uncompressed, no GPU ne
 ```
 
 Chapter 4 of the guide,
-https://drummingbird1.github.io/tessaly/guide/04-scenes-and-assets.html,
+https://solvaris-studio.github.io/tessaly/guide/04-scenes-and-assets.html,
 explains cooking.
 
 Compressing textures needs a GPU with a Vulkan 1.3 driver (on macOS,

@@ -93,7 +93,7 @@ publishes crates or makes the release public: those steps stay manual.
    pre-release. Rerunning the workflow updates the draft; it never changes
    a published release.
 3. Check the draft: the notes, the files, and that the programs start.
-   `gh attestation verify <file> --repo DrummingBird1/tessaly` checks a
+   `gh attestation verify <file> --repo solvaris-studio/tessaly` checks a
    file's provenance.
 4. Publish the crates to crates.io from the tagged commit. `cargo publish`
    publishes them in dependency order, ending with `tessaly`:

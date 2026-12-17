@@ -30,7 +30,7 @@ SHA-256 checksum and a build provenance attestation, which link it to the
 workflow run that built it:
 
 ```sh
-gh attestation verify <file> --repo DrummingBird1/tessaly
+gh attestation verify <file> --repo solvaris-studio/tessaly
 ```
 
 ## Team roles

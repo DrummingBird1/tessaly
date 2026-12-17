@@ -22,7 +22,7 @@
 Check your setup with an example from the repository:
 
 ```sh
-git clone https://github.com/DrummingBird1/tessaly
+git clone https://github.com/solvaris-studio/tessaly
 cd tessaly
 cargo run --release -p tessaly_render --example atrium
 ```
@@ -52,7 +52,7 @@ env_logger = "0.11"
 ```
 
 To follow the newest changes instead of a release, depend on the
-repository: `tessaly = { git = "https://github.com/DrummingBird1/tessaly" }`.
+repository: `tessaly = { git = "https://github.com/solvaris-studio/tessaly" }`.
 
 Most games need only the `tessaly` crate. It re-exports the engine's crates
 as modules: `tessaly::ecs`, `tessaly::render`, `tessaly::physics` and the

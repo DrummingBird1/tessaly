@@ -5,12 +5,12 @@ PackageIdentifier: Tessaly.Editor
 PackageVersion: "@VERSION@"
 PackageLocale: en-US
 Publisher: Tessaly contributors
-PublisherUrl: https://github.com/DrummingBird1/tessaly
-PublisherSupportUrl: https://github.com/DrummingBird1/tessaly/issues
+PublisherUrl: https://github.com/solvaris-studio/tessaly
+PublisherSupportUrl: https://github.com/solvaris-studio/tessaly/issues
 PackageName: Tessaly Editor
-PackageUrl: https://drummingbird1.github.io/tessaly/
+PackageUrl: https://solvaris-studio.github.io/tessaly/
 License: MIT OR Apache-2.0
-LicenseUrl: https://github.com/DrummingBird1/tessaly/blob/main/LICENSE-APACHE
+LicenseUrl: https://github.com/solvaris-studio/tessaly/blob/main/LICENSE-APACHE
 ShortDescription: The editor of Tessaly, an open-source game and application engine written in Rust.
 Description: >-
   The editor of Tessaly opens a project folder and edits its scenes, with a
@@ -24,6 +24,6 @@ Tags:
   - gamedev
   - rust
   - vulkan
-ReleaseNotesUrl: https://github.com/DrummingBird1/tessaly/releases/tag/v@VERSION@
+ReleaseNotesUrl: https://github.com/solvaris-studio/tessaly/releases/tag/v@VERSION@
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0

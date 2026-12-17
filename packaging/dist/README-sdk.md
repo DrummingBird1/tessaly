@@ -1,6 +1,6 @@
 # Tessaly
 
-The tools of [Tessaly](https://github.com/DrummingBird1/tessaly), an
+The tools of [Tessaly](https://github.com/solvaris-studio/tessaly), an
 open-source game and application engine written in Rust, in one folder:
 
 | Program | What it does |
@@ -52,9 +52,9 @@ Every program prints its options with `--help`.
 
 ## Learn more
 
-- The guide: https://drummingbird1.github.io/tessaly/guide/
+- The guide: https://solvaris-studio.github.io/tessaly/guide/
 - The API reference, for writing games in Rust: https://docs.rs/tessaly
-- Questions and bugs: https://github.com/DrummingBird1/tessaly
+- Questions and bugs: https://github.com/solvaris-studio/tessaly
 
 Tessaly is licensed under either of the MIT license (`LICENSE-MIT`) or the
 Apache License 2.0 (`LICENSE-APACHE`), at your option.

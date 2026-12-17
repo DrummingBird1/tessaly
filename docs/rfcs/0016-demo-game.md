@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-12-04)
 - **Author(s):** Tessaly contributors
-- **Pull request:** [#42](https://github.com/DrummingBird1/tessaly/pull/42)
+- **Pull request:** [#42](https://github.com/solvaris-studio/tessaly/pull/42)
 
 ## Summary
 

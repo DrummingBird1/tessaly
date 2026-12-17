@@ -23,8 +23,8 @@ command = "python3 site/mdbook-repo-links.py"
 
 [output.html]
 site-url = "/tessaly/guide/"
-git-repository-url = "https://github.com/DrummingBird1/tessaly"
-edit-url-template = "https://github.com/DrummingBird1/tessaly/edit/main/{path}"
+git-repository-url = "https://github.com/solvaris-studio/tessaly"
+edit-url-template = "https://github.com/solvaris-studio/tessaly/edit/main/{path}"
 
 # The examples need the engine, which the Rust playground does not have.
 [output.html.playground]
