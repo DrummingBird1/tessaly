@@ -16,7 +16,7 @@ import posixpath
 import re
 import sys
 
-REPOSITORY = "https://github.com/DrummingBird1/tessaly"
+REPOSITORY = "https://github.com/solvaris-studio/tessaly"
 GUIDE = "docs/guide"
 # Markdown links whose target starts with ../
 LINK = re.compile(r"\]\((\.\./[^)\s]*)\)")
